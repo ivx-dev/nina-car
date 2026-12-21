@@ -1,5 +1,8 @@
-// grpcport.h: her panel over gRPC (panel.v1 through QtGrpc, h2c): GetState at the start, Stream for her events (lost:
-// again after a pause, and GetState again: the record missed), Do, SetPrefs, SetScreen. Her token, when she has one,
+// grpcport.h: her panel over gRPC (panel.v1 through QtGrpc, h2c): Stream for her events, then GetState (lost: both
+// again after a pause), Do, SetPrefs, SetScreen. The stream first: its first event (her status, sent as it is taken)
+// says it is taken, and only then her state is asked; the view draws her state, then the events heard meanwhile. So
+// nothing falls between them: a card asked for as her state is drawn (a plugin answers at once) comes on a stream
+// already taken, and her state has everything said before it. Her token, when she has one,
 // goes as the calls' authorization metadata ("Bearer …", as her panel's HTTP header). Each typed message is given to
 // the view as its protobuf JSON (QProtobufJsonSerializer: json_name keys), its int64 numbers (Port::normal).
 #pragma once
@@ -29,7 +32,14 @@ private:
   fsttm::panel::v1::Panel::Client client_;
   std::unique_ptr<QGrpcServerStream> stream_;
   QTimer again_;
+  QTimer quiet_;                // a stream with no first event (a panel that says nothing at once): her state asked anyway
   bool up_ = false;
+  int run_ = 0;                 // this stream's: an answer for an older one is not this one's
+  bool asked_ = false;          // her state asked (the stream's first event came)
+  bool drawn_ = false;          // her state told: events go straight to the view
+  QList<QJsonObject> held_;     // the events heard before her state came
   void open();
+  void askState();
+  void heard(const QJsonObject &e);
   void lost(const QString &why);
 };

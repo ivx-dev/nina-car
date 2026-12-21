@@ -15,6 +15,9 @@ GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) :
   again_.setSingleShot(true);
   again_.setInterval(2000);
   connect(&again_, &QTimer::timeout, this, &GrpcPort::open);
+  quiet_.setSingleShot(true);
+  quiet_.setInterval(1000);
+  connect(&quiet_, &QTimer::timeout, this, [this] { if (stream_ && !asked_) { asked_ = true; askState(); } });
 }
 
 GrpcPort::~GrpcPort() = default;
@@ -32,30 +35,60 @@ bool GrpcPort::typed(const QJsonObject &o, QProtobufMessage *m) {
 void GrpcPort::start() { open(); }
 
 void GrpcPort::lost(const QString &why) {
-  stream_.reset();
+  ++run_;
+  quiet_.stop();
+  asked_ = drawn_ = false;
+  held_.clear();
+  if (stream_) { // not from inside its own signal: later
+    QGrpcServerStream *s = stream_.release();
+    s->disconnect(this);
+    if (!s->isFinished()) s->cancel();
+    s->deleteLater();
+  }
   if (up_) { up_ = false; emit link(false); }
   if (!why.isEmpty()) qInfo("panel: %s; again in 2 s", qPrintable(why));
   again_.start();
 }
 
-// open: her state, then her stream (the state first: a view starting, or back, draws what it missed)
+// open: her stream, then (its first event come: taken) her state
 void GrpcPort::open() {
+  const int run = ++run_;
+  asked_ = drawn_ = false;
+  held_.clear();
+  stream_ = client_.Stream(google::protobuf::Empty{});
+  auto *sp = stream_.get();
+  connect(sp, &QGrpcServerStream::messageReceived, this, [this, sp] {
+    if (const auto e = sp->read<Event>()) heard(normal(json(*e)));
+  });
+  connect(sp, &QGrpcServerStream::finished, this, [this, run](const QGrpcStatus &fs) {
+    if (run == run_) lost(fs.isOk() ? QString("her stream ended") : "her stream: " + fs.message());
+  }, Qt::SingleShotConnection);
+  quiet_.start();
+}
+
+// heard: an event of her stream: the view's once her state is drawn; before, held (the first asks her state)
+void GrpcPort::heard(const QJsonObject &e) {
+  if (drawn_) { emit event(e); return; }
+  held_.append(e);
+  if (!asked_) { asked_ = true; quiet_.stop(); askState(); }
+}
+
+// askState: her state, then the events heard while it was asked (each newer than it, or already in it: a status, a
+// prefs merge, a card, a screen record by its revision: told again, the same)
+void GrpcPort::askState() {
+  const int run = run_;
   std::unique_ptr<QGrpcCallReply> r = client_.GetState(google::protobuf::Empty{});
   auto *rp = r.get();
-  connect(rp, &QGrpcCallReply::finished, this, [this, r = std::move(r)](const QGrpcStatus &st) {
+  connect(rp, &QGrpcCallReply::finished, this, [this, run, r = std::move(r)](const QGrpcStatus &st) {
+    if (run != run_) return; // a stream since lost: its own state is asked
     if (!st.isOk()) { lost("GetState: " + st.message()); return; }
     const auto s = r->read<State>();
     if (!s) { lost("GetState: not a State"); return; }
-    stream_ = client_.Stream(google::protobuf::Empty{});
-    auto *sp = stream_.get();
-    connect(sp, &QGrpcServerStream::messageReceived, this, [this, sp] {
-      if (const auto e = sp->read<Event>()) emit event(normal(json(*e)));
-    });
-    connect(sp, &QGrpcServerStream::finished, this, [this](const QGrpcStatus &fs) {
-      lost(fs.isOk() ? QString("her stream ended") : "her stream: " + fs.message());
-    }, Qt::SingleShotConnection);
     if (!up_) { up_ = true; emit link(true); }
     emit state(normal(json(*s)));
+    drawn_ = true;
+    const QList<QJsonObject> held = std::exchange(held_, {});
+    for (const QJsonObject &e : held) emit event(e);
   }, Qt::SingleShotConnection);
 }
 
