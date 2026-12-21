@@ -1,5 +1,6 @@
-// Home and Settings: her status, the open card and the glyphs from what her screens show; a glyph's tap, a dock and a
-// close written back; her prefs drawn and set
+// Her panel (450x800): her face, the open card and the glyphs from what her screens show; a glyph's tap, a dock and a
+// close written back; ⌂ and the gear lay her home page and her settings over her face, "Nina" brings it back; her prefs
+// drawn and set
 import QtQuick
 import QtTest
 import Nina
@@ -9,10 +10,10 @@ TestCase {
     name: "Home"
     when: windowShown
     visible: true // a TestCase is not drawn by itself: its cards are, to be tapped
-    width: 1280; height: 400
+    width: 450; height: 800
 
-    Component { id: homeC; HomePage { width: 1216; height: 400 } }
-    Component { id: setC; SettingsPage { width: 1216; height: 400 } }
+    Component { id: homeC; Panel { width: 450; height: 800 } }
+    Component { id: setC; SettingsPage { width: 450; height: 744 } }
     property var page: null
 
     function item(name) { const x = findChild(page, name); verify(x, "no " + name); return x; }
@@ -34,6 +35,7 @@ TestCase {
         compare(lastCall("SetScreen").openGuest, "music");
         tryCompare(findChild(item("guest-open"), "title"), "text", "Music");
         compare(item("station").text, "Test FM");
+        waitForRendering(page);
         mouseClick(item("guest-close"));
         const stop = fake.calls().filter(c => c.call === "Do")[0];
         compare(stop.action, "music");
@@ -50,7 +52,26 @@ TestCase {
         fake.write({ from: "page-b", openGuest: "weather" });
         tryVerify(() => !!findChild(page, "guest-open") && findChild(findChild(page, "guest-open"), "title").text === "Weather");
     }
-    function test_4_herPrefsSet() {
+    function test_4_herPagesOverHerFace() {
+        page = createTemporaryObject(homeC, tc);
+        waitForRendering(page);
+        const face = item("view-nina");
+        verify(face.visible, "her face first");
+        mouseClick(item("page-home"));
+        tryVerify(() => item("view-home").visible && !face.visible);
+        verify(item("clock-time").text.length >= 4, "her home page: the clock");
+        verify(item("page-home").on, "⌂ lit on her home page");
+        mouseClick(item("page-settings"));
+        tryVerify(() => item("view-settings").visible && !item("view-home").visible);
+        verify(findChild(page, "card-host"), "her settings: the host's card");
+        mouseClick(item("page-nina"));
+        tryVerify(() => face.visible && !item("view-settings").visible);
+        mouseClick(item("page-home"));
+        tryVerify(() => item("view-home").visible);
+        mouseClick(item("page-home")); // ⌂ again: her face
+        tryVerify(() => face.visible);
+    }
+    function test_5_herPrefsSet() {
         page = createTemporaryObject(setC, tc);
         tryVerify(() => !!findChild(page, "pref-narration"));
         fake.clearCalls();

@@ -54,7 +54,7 @@ qt_add_qml_module(ninaview
   QML_FILES
     qml/Theme.qml
     qml/Main.qml
-    qml/Rail.qml
+    qml/Panel.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
     qml/HeadButton.qml
     qml/HerSwitch.qml

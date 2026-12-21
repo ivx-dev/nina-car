@@ -8,7 +8,7 @@ element), a plugin's card from its data (`qml/PluginCard.qml`), her settings (`q
 
     PATH=/path/to/qt6/tools/bin:$PATH cmake -S qt -B qt/build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6
     cmake --build qt/build && ctest --test-dir qt/build
-    qt/build/nina-qt --panel 127.0.0.1:8771 [--token T] [--size 1280x400]
+    qt/build/nina-qt --panel 127.0.0.1:8771 [--token T] [--size 450x800]
 
 Qt 6.8 or later: QtQuick, QuickControls2 (Basic), Svg, Network; QtGrpc and QtProtobuf (with their well-known types) for
 the gRPC port; protoc must take `optional` in proto3 (3.15, or 3.12 with `--experimental_allow_proto3_optional`). Her

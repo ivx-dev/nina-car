@@ -1,5 +1,5 @@
 // nina-qt: her screens as a Qt/QML view of her panel (panel.v1 over gRPC). nina-live docs/design/qt-view.md.
-//   nina-qt --panel 127.0.0.1:8771 [--token T] [--assets DIR] [--size 1280x400]
+//   nina-qt --panel 127.0.0.1:8771 [--token T] [--assets DIR] [--size 450x800]
 // --panel (or NINA_GRPC): her panel's gRPC address (h2c); --token (or NINA_TOKEN): her panel's token, sent as the
 // call's authorization; --assets (or NINA_ASSETS): her screens' www (scenes/, nina-icons.js). --fake: a panel faked in
 // the process, for a look at the view while developing it (the suite runs the gRPC port).
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
   cl.addOption({"token", "her panel's token", "token", qEnvironmentVariable("NINA_TOKEN")});
   cl.addOption({"assets", "her screens' www", "dir",
                 qEnvironmentVariable("NINA_ASSETS", QString::fromUtf8(NINA_ASSETS_DIR))});
-  cl.addOption({"size", "the window's size", "WxH", "1280x400"});
+  cl.addOption({"size", "the window's size", "WxH", "450x800"});
   cl.addOption({"fake", "a panel faked in the process, from DIR's *.protojson.json (development only)", "dir"});
   cl.process(app);
 
