@@ -89,6 +89,7 @@ signals:
   void refused(const QString &what); // an act not done: its words
 
 private:
+  void tellAside();
   static Presenter *s_instance;
   Port *port_;
   Screen *screen_;
@@ -99,6 +100,7 @@ private:
   bool setupDue_ = false;
   int raised_ = 0;
   int aside_ = -1; // -1: nothing to tell (no profile); 0 off, 1 on
+  bool asideOut_ = false, asideAgain_ = false; // tellAside: a call out; told again when its answer is back
   quint64 prefsWrites_ = 0, prefsHeard_ = 0; // her prefs: writes sent, prefs events heard (a reply's turn: below) // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;

@@ -16,6 +16,7 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
   connect(port, &Port::link, this, [this](bool up) {
     if (up_ == up) return;
     up_ = up;
+    asideOut_ = false; // a call out on the link gone: told again with the next state
     emit linkChanged();
   });
   connect(screen_, &Screen::refused, this, &Presenter::refused);
@@ -43,7 +44,7 @@ void Presenter::takeState(const QJsonObject &s) {
   takePlugins(facts.value("plugins").toArray());
   panel_ = facts.value("panel").toObject().toVariantMap();
   account_ = facts.value("account").toString();
-  if (aside_ >= 0) port_->doAction("aside", aside_ ? "on" : "off", [](const QJsonObject &, const QString &) {});
+  if (aside_ >= 0) { if (asideOut_) asideAgain_ = true; else tellAside(); } // her core started again: aside is not kept
   if (setupDue_ && !panel_.value("web").toString().isEmpty()) { setupDue_ = false; QMetaObject::invokeMethod(this, &Presenter::openSetup, Qt::QueuedConnection); }
   emit statusChanged();
   emit prefsChanged();
@@ -117,8 +118,22 @@ void Presenter::pluginCall(const QString &plugin, const QString &path, const QVa
 void Presenter::setAside(bool on) {
   if (aside_ == int(on)) return;
   aside_ = on;
-  if (up_) port_->doAction("aside", on ? "on" : "off", [this](const QJsonObject &, const QString &err) {
+  tellAside();
+}
+
+// tellAside: her core told aside_, one call at a time: two calls out together may reach her in either order (a state's
+// "off" overtook a window's "on" just after it: the window behind went on hearing); a change while one is out, or a
+// state that asks for it again, is told when its answer is back
+void Presenter::tellAside() {
+  if (aside_ < 0 || !up_) return;
+  if (asideOut_) { asideAgain_ = true; return; }
+  asideOut_ = true;
+  asideAgain_ = false;
+  const int sent = aside_;
+  port_->doAction("aside", sent ? "on" : "off", [this, sent](const QJsonObject &, const QString &err) {
+    asideOut_ = false;
     if (!err.isEmpty()) emit refused("aside: " + err);
+    if (asideAgain_ || aside_ != sent) tellAside();
   });
 }
 
