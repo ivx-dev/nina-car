@@ -14,7 +14,7 @@ Column {
             id: b
             required property var modelData
             required property int index
-            objectName: "page:" + modelData.name
+            objectName: "page-" + modelData.name
             width: 52; height: 52
             padding: 0
             focusPolicy: Qt.StrongFocus

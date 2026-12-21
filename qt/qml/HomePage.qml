@@ -8,7 +8,7 @@ import QtQuick.Layouts
 
 Item {
     id: home
-    objectName: "page-home"
+    objectName: "view-home"
     readonly property var screen: Presenter.screen
     readonly property var openGuest: screen.guests.find(g => g.key === screen.openGuest) || null
     readonly property bool stageOpen: !!screen.stage.what && !screen.stage.min
@@ -63,9 +63,9 @@ Item {
                     width: parent ? parent.width : 0
                     spacing: Theme.gap
                     Label { text: "Microphone"; color: Theme.label; font.pixelSize: Theme.font * 0.92 }
-                    HerSwitch { objectName: "mic"; checked: !!Presenter.prefs.mic; onToggled: Presenter.setPrefs({ mic: checked }) }
+                    HerSwitch { objectName: "home-mic"; checked: !!Presenter.prefs.mic; onToggled: Presenter.setPrefs({ mic: checked }) }
                     Label { text: "Voice"; color: Theme.label; font.pixelSize: Theme.font * 0.92; Layout.leftMargin: 8 }
-                    HerSwitch { objectName: "voice"; checked: !!Presenter.prefs.voice; onToggled: Presenter.setPrefs({ voice: checked }) }
+                    HerSwitch { objectName: "home-voice"; checked: !!Presenter.prefs.voice; onToggled: Presenter.setPrefs({ voice: checked }) }
                     Item { Layout.fillWidth: true }
                     Loader {
                         Component.onCompleted: setSource("EButton.qml", { d: { text: "Wake her", ghost: true, act: { path: "wake" } }, ctx: home, inRow: true })
@@ -120,7 +120,9 @@ Item {
         }
     }
 
-    // the acts of Home's own buttons, as a card's are (EButton: ctx.act)
+    // the acts of Home's own buttons, as a card's are (EButton: ctx.act), and their names
+    function buttonName(text, what) { return "home.button." + text; }
+    function nameOf(name) { return "home." + name; }
     function act(a) {
         if (a.path === "wake") Presenter.act("wake", "");
         else if (a.path === "type") send();

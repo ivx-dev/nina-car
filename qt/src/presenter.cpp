@@ -88,7 +88,15 @@ void Presenter::act(const QString &action, const QString &arg, const QJSValue &d
 }
 
 void Presenter::setPrefs(const QVariantMap &patch, const QJSValue &done) {
-  port_->setPrefs(QJsonObject::fromVariantMap(patch), answer(done, "prefs"));
+  // her answer: her prefs, all of them (a "prefs" event says the same to every screen)
+  const Port::Answer told = answer(done, "prefs");
+  port_->setPrefs(QJsonObject::fromVariantMap(patch), [this, told](const QJsonObject &a, const QString &err) {
+    if (err.isEmpty() && !a.isEmpty()) {
+      for (auto it = a.begin(); it != a.end(); ++it) prefs_.insert(it.key(), it.value().toVariant());
+      emit prefsChanged();
+    }
+    told(a, err);
+  });
 }
 
 void Presenter::pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done) {

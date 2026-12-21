@@ -7,6 +7,8 @@ Switch {
     id: s
     padding: 0
     spacing: 0
+    implicitWidth: 38 // its own size wherever it is (not stretched, not squeezed: nina-ui.js)
+    implicitHeight: 22
     focusPolicy: Qt.StrongFocus
     Keys.onReturnPressed: { toggle(); toggled(); }
     indicator: Rectangle {

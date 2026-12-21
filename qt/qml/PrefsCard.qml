@@ -29,6 +29,8 @@ CardFrame {
         return out;
     }
     property string msg: ""
+    function nameOf(name) { return "pref-" + name; }
+    function buttonName(text, what) { return "pref.button." + text; }
     function value(name) {
         const v = Presenter.prefs[name];
         if (bools.indexOf(name) >= 0) return v ? "true" : "false";

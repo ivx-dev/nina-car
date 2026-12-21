@@ -16,13 +16,16 @@ CardFrame {
     property string msg: ""
     property bool msgErr: false
     property string down: ""    // the plugin not running: its words
-    objectName: "plugin:" + plugin
+    objectName: "card-" + plugin
+    readonly property string text: title // the probe's text: its title
     title: card ? (card.title || plugin) : (fallbackTitle || plugin)
     sub: down ? "the " + plugin + " plugin is not running: " + down : (card ? card.sub || "" : "")
     icon: card && card.icon ? card.icon : "mdi:tune-variant"
     scene: card && card.scene ? card.scene : "explain"
     alert: card ? !!card.alert : false
 
+    function nameOf(name) { return plugin + "." + name; }
+    function buttonName(text, what) { return plugin + ".button." + text + (what ? "." + what : ""); }
     function value(name) { return vals[name] !== undefined ? vals[name] : ""; }
     function set(name, v) {
         const x = Object.assign({}, vals);

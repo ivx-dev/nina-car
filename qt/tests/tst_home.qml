@@ -20,46 +20,46 @@ TestCase {
 
     function test_1_theOpenCardAndTheGlyphs() {
         page = createTemporaryObject(homeC, tc);
-        tryVerify(() => !!findChild(page, "guest-card"));
-        compare(findChild(item("guest-card"), "title").text, "Weather");
+        tryVerify(() => !!findChild(page, "guest-open"));
+        compare(findChild(item("guest-open"), "title").text, "Weather");
         compare(item("words").text, "Sunny.");
-        item("glyph:music"); item("glyph:timers"); item("glyph:stage");
-        verify(!findChild(page, "glyph:weather"), "the open one has no glyph");
+        item("glyph-music"); item("glyph-timers"); item("glyph-stage");
+        verify(findChild(page, "glyph-weather"), "the open one's glyph stays: a tap on it docks it");
     }
     function test_2_aGlyphOpensADockDocksACloseDrops() {
         page = createTemporaryObject(homeC, tc);
-        tryVerify(() => !!findChild(page, "glyph:music"));
+        tryVerify(() => !!findChild(page, "glyph-music"));
         fake.clearCalls();
-        mouseClick(item("glyph:music"));
+        mouseClick(item("glyph-music"));
         compare(lastCall("SetScreen").openGuest, "music");
-        tryCompare(findChild(item("guest-card"), "title"), "text", "Music");
+        tryCompare(findChild(item("guest-open"), "title"), "text", "Music");
         compare(item("station").text, "Test FM");
-        mouseClick(item("Close"));
+        mouseClick(item("guest-close"));
         const stop = fake.calls().filter(c => c.call === "Do")[0];
         compare(stop.action, "music");
         compare(stop.arg, "stop");
         compare(lastCall("SetScreen").drop[0], "music");
-        tryVerify(() => !findChild(page, "glyph:music") && !findChild(page, "guest-card"));
-        mouseClick(item("glyph:timers"));
+        tryVerify(() => !findChild(page, "glyph-music") && !findChild(page, "guest-open"));
+        mouseClick(item("glyph-timers"));
         tryVerify(() => !!findChild(page, "time-left"));
-        mouseClick(item("Dock"));
+        mouseClick(item("guest-dock"));
         compare(lastCall("SetScreen").openGuest, "");
     }
     function test_3_anotherScreensWriteIsDrawn() {
         page = createTemporaryObject(homeC, tc);
         fake.write({ from: "page-b", openGuest: "weather" });
-        tryVerify(() => !!findChild(page, "guest-card") && findChild(findChild(page, "guest-card"), "title").text === "Weather");
+        tryVerify(() => !!findChild(page, "guest-open") && findChild(findChild(page, "guest-open"), "title").text === "Weather");
     }
     function test_4_herPrefsSet() {
         page = createTemporaryObject(setC, tc);
-        tryVerify(() => !!findChild(page, "narration"));
+        tryVerify(() => !!findChild(page, "pref-narration"));
         fake.clearCalls();
-        item("narration").probeSet("all");
+        item("pref-narration").probeSet("all");
         const p = lastCall("SetPrefs");
         compare(p.narration, "all");
-        item("mic").toggle(); item("mic").toggled();
+        item("pref-mic").toggle(); item("pref-mic").toggled();
         compare(typeof lastCall("SetPrefs").mic, "boolean");
-        verify(findChild(page, "plugin:host"), "the host plugin's card: its settings are data");
-        verify(!findChild(page, "plugin:tuya"), "tuya's are not");
+        verify(findChild(page, "card-host"), "the host plugin's card: its settings are data");
+        verify(!findChild(page, "card-tuya"), "tuya's are not");
     }
 }

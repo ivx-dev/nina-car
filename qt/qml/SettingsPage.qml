@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 
 Flickable {
     id: sp
-    objectName: "page-settings"
+    objectName: "view-settings"
     contentHeight: flow.implicitHeight + 2 * Theme.gap
     clip: true
     boundsBehavior: Flickable.StopAtBounds

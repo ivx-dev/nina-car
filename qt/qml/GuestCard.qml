@@ -7,7 +7,8 @@ import QtQuick.Controls.Basic
 CardFrame {
     id: card_
     required property var guest
-    objectName: "guest-card"
+    objectName: "guest-open"
+    readonly property string text: title // the probe's text: its title
     scene: guest.scene || ""
     icon: guest.kind === "music" ? "mdi:radio" : guest.kind === "timers" ? "mdi:timer-sand" : "mdi:lightbulb-outline"
     title: guest.title || ""
@@ -15,9 +16,9 @@ CardFrame {
     property real now: Date.now()
     Timer { interval: 1000; repeat: true; running: card_.guest.kind === "timers"; onTriggered: card_.now = Date.now() }
     controls: [
-        HeadButton { objectName: "Dock"; glyph: "↘"; Accessible.name: "to the edge"; onClicked: Presenter.screen.dock() },
+        HeadButton { objectName: "guest-dock"; glyph: "↘"; Accessible.name: "to the edge"; onClicked: Presenter.screen.dock() },
         HeadButton {
-            objectName: "Close"; glyph: "×"; Accessible.name: "close"
+            objectName: "guest-close"; glyph: "×"; Accessible.name: "close"
             onClicked: {
                 const k = card_.guest.key;
                 if (card_.guest.kind === "music") { Presenter.act("music", "stop"); Presenter.screen.close(k); }

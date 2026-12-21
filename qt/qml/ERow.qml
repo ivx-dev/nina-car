@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 RowLayout {
+    id: row
     property var d
     property var ctx
     property bool inRow
@@ -19,6 +20,11 @@ RowLayout {
     }
     Repeater {
         model: d.items || []
-        Element { required property var modelData; e: modelData; ctx: parent ? parent.ctx : null; inRow: true }
+        Element { required property var modelData; e: modelData; ctx: row.ctx; inRow: true }
+    }
+    // its controls from the left, as on the web (none of them taking the room left: the room after them)
+    Item {
+        Layout.fillWidth: true
+        visible: !(row.d.items || []).some(e => e.slider || e.text || (e.field && e.field.type !== "number"))
     }
 }

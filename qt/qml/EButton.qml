@@ -8,7 +8,8 @@ Button {
     property var d
     property var ctx
     property bool inRow
-    objectName: d.text || "button"
+    property string what: ""      // a list item's button: its item's name
+    objectName: ctx ? ctx.buttonName(d.text || "button", what) : (d.text || "button")
     text: d.text || ""
     focusPolicy: Qt.StrongFocus
     implicitHeight: Theme.control

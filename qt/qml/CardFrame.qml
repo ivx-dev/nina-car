@@ -94,7 +94,7 @@ FocusScope {
         Column {
             id: body
             Layout.fillWidth: true
-            spacing: 0
+            spacing: 4 // a form's rows apart (nina-ui.js .row: margin 8px 0, with the controls' own height)
         }
     }
 }

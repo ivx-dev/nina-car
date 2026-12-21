@@ -57,7 +57,7 @@ Column {
                 Loader {
                     active: !!item.modelData.button
                     Layout.alignment: Qt.AlignVCenter
-                    Component.onCompleted: if (active) setSource("EButton.qml", { d: item.modelData.button, ctx: l.ctx, inRow: true })
+                    Component.onCompleted: if (active) setSource("EButton.qml", { d: item.modelData.button, ctx: l.ctx, inRow: true, what: item.modelData.what || "" })
                 }
             }
         }

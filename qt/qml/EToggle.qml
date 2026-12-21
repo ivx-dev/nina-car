@@ -5,7 +5,7 @@ HerSwitch {
     property var d
     property var ctx
     property bool inRow
-    objectName: d.name || "toggle"
+    objectName: ctx ? ctx.nameOf(d.name) : (d.name || "toggle")
     function cardValue() { return ctx ? ctx.value(d.name) === "true" : !!d.on; }
     checked: cardValue()
     onToggled: { if (ctx) ctx.set(d.name, checked ? "true" : "false"); checked = Qt.binding(() => cardValue()); }

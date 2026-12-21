@@ -1,6 +1,7 @@
 // Element: one element of her catalog (nina-ui.js CATALOG; panel.v1 Element, a oneof: its one key), drawn by the
 // component of its kind (E<Kind>.qml). ctx: the card's values and acts (PluginCard, PrefsCard): value(name),
-// set(name, text), act(Act), plugin. In a row (inRow) a field, a slider and words take the room left.
+// set(name, text), act(Act), plugin, and the names its controls go by (nameOf(name), buttonName(text, what): the
+// suite's, nina-testing tests/qt/qt.mjs). In a row (inRow) a field, a slider and words take the room left.
 import QtQuick
 import QtQuick.Layouts
 

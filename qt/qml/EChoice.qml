@@ -9,6 +9,7 @@ Flow {
     property var ctx
     property bool inRow
     spacing: 14
+    objectName: ctx ? ctx.nameOf(d.name) : (d.name || "choice")
     readonly property var opts: (d.options || []).map(o => ({ text: o.text || o.value || "", value: o.value || "", on: !!o.on }))
     readonly property var chosen: {
         if (!ctx) return opts.filter(o => o.on).map(o => o.value);
@@ -27,7 +28,7 @@ Flow {
         AbstractButton {
             id: b
             required property var modelData
-            objectName: (c.d.name || "choice") + ":" + modelData.value
+            objectName: c.objectName + ":" + modelData.value
             text: modelData.text
             checkable: true
             checked: c.chosen.indexOf(modelData.value) >= 0

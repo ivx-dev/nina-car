@@ -23,7 +23,7 @@ TestCase {
         fake.refuse = "";
         fake.clearCalls();
         card = createTemporaryObject(cardC, tc);
-        tryVerify(() => !!Presenter.cards.host && !!findChild(card, "limit"));
+        tryVerify(() => !!Presenter.cards.host && !!findChild(card, "host.limit"));
         waitForRendering(card); // laid out: a tap lands where its button is
     }
 
@@ -33,14 +33,14 @@ TestCase {
         compare(JSON.parse(ask.arg).path, "/ui/card");
         compare(JSON.parse(ask.arg).plugin, "host");
         compare(item("title").text, "This machine");
-        compare(item("limit").text, "75");
-        compare(item("supervise").checked, true);
-        compare(item("zone").currentValue, "");
-        compare(item("zone").currentText, "the warmest");
+        compare(item("host.limit").text, "75");
+        compare(item("host.supervise").checked, true);
+        compare(item("host.zone").currentValue, "");
+        compare(item("host.zone").currentText, "the warmest");
         verify(findChild(card, "heading:Its sensors"));
     }
     function test_saveSendsTheCardsValues() {
-        mouseClick(item("Save"));
+        mouseClick(item("host.button.Save"));
         const c = lastDo();
         compare(JSON.parse(c.arg).path, "/ui/settings");
         const b = bodyOf(c);
@@ -52,7 +52,7 @@ TestCase {
         compare(b.name, "");
     }
     function test_typingKeptThroughARedraw() {
-        const f = item("limit");
+        const f = item("host.limit");
         f.forceActiveFocus();
         f.selectAll();
         keyClick(Qt.Key_7); keyClick(Qt.Key_0);
@@ -62,21 +62,21 @@ TestCase {
         again.sub = "a new reading";
         fake.push({ uiCard: { plugin: "host", card: again } });
         compare(item("sub").text, "a new reading");
-        compare(item("limit").text, "70");
-        mouseClick(item("Save"));
+        compare(item("host.limit").text, "70");
+        mouseClick(item("host.button.Save"));
         compare(bodyOf(lastDo()).limit, "70");
         // answered: the person's values give way to the plugin's card
-        tryCompare(item("limit"), "text", "75");
+        tryCompare(item("host.limit"), "text", "75");
     }
     function test_anActsArgsOverTheValues() {
-        mouseClick(item("Remove"));
+        mouseClick(item("host.button.Remove.Ana's phone"));
         const c = lastDo();
         compare(JSON.parse(c.arg).path, "/ui/unpair");
         compare(bodyOf(c).name, "Ana's phone");
     }
     function test_aRefusalIsSaid() {
         fake.refuse = "no plugin host";
-        mouseClick(item("Save"));
+        mouseClick(item("host.button.Save"));
         tryCompare(item("msg"), "text", "no plugin host");
         fake.refuse = "";
     }

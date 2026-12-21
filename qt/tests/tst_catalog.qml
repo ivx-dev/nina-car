@@ -17,6 +17,8 @@ TestCase {
     function set(n, v) { const x = Object.assign({}, vals); x[n] = v; vals = x; }
     function act(a) { acts = acts.concat([a]); }
     readonly property string plugin: "test"
+    function nameOf(n) { return "test." + n; }
+    function buttonName(t, what) { return "test.button." + t + (what ? "." + what : ""); }
 
     readonly property var all: [
         { row: { label: "A row", items: [{ field: { name: "f", type: "text" } }, { text: { text: "its words" } }] } },
@@ -51,44 +53,45 @@ TestCase {
     function item(name) { const x = findChild(col, name); verify(x, "no " + name); return x; }
 
     function test_everyElementWithItsName() {
-        for (const n of ["f", "n", "sel", "s", "t", "c:a", "c:b", "m:a", "m:b", "m:c", "Narration", "Save", "note", "warn",
-                         "heading:Its part", "text", "list", "item:first", "item:second", "Remove", "pill:open", "empty",
+        for (const n of ["test.f", "test.n", "test.sel", "test.s", "test.t", "test.c", "test.c:a", "test.c:b", "test.m:a",
+                         "test.m:b", "test.m:c", "test.button.Narration", "test.button.Save", "note", "warn", "heading:Its part",
+                         "text", "list", "item:first", "item:second", "test.button.Remove.second", "pill:open", "empty",
                          "image", "code:pairing"])
             item(n);
     }
     function test_valuesFromTheCard() {
-        compare(item("f").text, "typed");
-        compare(item("sel").currentValue, "y");
-        compare(item("t").checked, true);
-        compare(item("c:b").checked, true);
-        compare(item("c:a").checked, false);
-        compare(item("m:a").checked, true);
-        compare(item("m:b").checked, false);
-        compare(item("m:c").checked, true);
-        compare(item("Narration").checked, true);
+        compare(item("test.f").text, "typed");
+        compare(item("test.sel").currentValue, "y");
+        compare(item("test.t").checked, true);
+        compare(item("test.c:b").checked, true);
+        compare(item("test.c:a").checked, false);
+        compare(item("test.m:a").checked, true);
+        compare(item("test.m:b").checked, false);
+        compare(item("test.m:c").checked, true);
+        compare(item("test.button.Narration").checked, true);
         compare(item("empty").text, "Nothing yet.");
         verify(!item("code:pairing").visible, "no code before its event");
     }
     function test_changesAreTheCards() {
-        item("t").toggle(); item("t").toggled();
+        item("test.t").toggle(); item("test.t").toggled();
         compare(vals.t, "false");
-        item("c:a").toggle(); item("c:a").toggled();
+        item("test.c:a").toggle(); item("test.c:a").toggled();
         compare(vals.c, "a");
-        item("m:b").toggle(); item("m:b").toggled();
+        item("test.m:b").toggle(); item("test.m:b").toggled();
         compare(vals.m, "a,b,c"); // in the options' order
-        item("m:a").toggle(); item("m:a").toggled();
+        item("test.m:a").toggle(); item("test.m:a").toggled();
         compare(vals.m, "b,c");
-        item("sel").probeSet("x");
+        item("test.sel").probeSet("x");
         compare(vals.sel, "x");
-        item("s").probeSet(0.3);
+        item("test.s").probeSet(0.3);
         compare(vals.s, "0.3");
     }
     function test_actsAreTold() {
         acts = [];
-        mouseClick(item("Save"));
+        mouseClick(item("test.button.Save"));
         compare(acts.length, 1);
         compare(acts[0].path, "/ui/save");
-        mouseClick(item("Remove"));
+        mouseClick(item("test.button.Remove.second"));
         compare(acts[1].path, "/ui/rm");
     }
 }

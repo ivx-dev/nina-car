@@ -9,8 +9,8 @@ CardFrame {
     icon: stage.what === "photos" ? "mdi:image-multiple" : "mdi:youtube"
     title: stage.what === "photos" ? "Photos" : stage.what === "videos" ? "Videos" : (stage.what || "")
     controls: [
-        HeadButton { objectName: "Dock"; glyph: "↘"; onClicked: Presenter.screen.stageDock() },
-        HeadButton { objectName: "Close"; glyph: "×"; onClicked: Presenter.screen.stageClose() }
+        HeadButton { objectName: "stage-dock"; glyph: "↘"; onClicked: Presenter.screen.stageDock() },
+        HeadButton { objectName: "stage-close"; glyph: "×"; onClicked: Presenter.screen.stageClose() }
     ]
     OnYourPhone { what: sc.title; width: parent ? parent.width : 0 }
 }

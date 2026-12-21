@@ -17,7 +17,7 @@ Item {
         id: input
         visible: !f.select
         enabled: !f.select
-        objectName: f.select ? "" : (d.name || "field")
+        objectName: f.select ? "" : (f.ctx ? f.ctx.nameOf(d.name) : d.name || "field")
         anchors.fill: parent
         text: f.ctx ? f.ctx.value(d.name) : (d.value || "")
         placeholderText: d.placeholder || ""
@@ -41,7 +41,7 @@ Item {
         id: combo
         visible: f.select
         enabled: f.select
-        objectName: f.select ? (d.name || "field") : ""
+        objectName: f.select ? (f.ctx ? f.ctx.nameOf(d.name) : d.name || "field") : ""
         anchors.fill: parent
         model: f.opts
         textRole: "text"

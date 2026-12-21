@@ -11,7 +11,7 @@ RowLayout {
     spacing: 6
     Slider {
         id: s
-        objectName: d.name || "slider"
+        objectName: r.ctx ? r.ctx.nameOf(d.name) : (d.name || "slider")
         Layout.fillWidth: true
         from: d.min || 0
         to: d.max === undefined ? 1 : d.max
@@ -30,7 +30,7 @@ RowLayout {
         FocusRing {}
     }
     Label {
-        objectName: (d.name || "slider") + ":val"
+        objectName: (r.ctx ? r.ctx.nameOf(d.name) : (d.name || "slider")) + ":val"
         text: String(Math.round(s.value * 1e6) / 1e6)
         color: Theme.text
         horizontalAlignment: Text.AlignRight

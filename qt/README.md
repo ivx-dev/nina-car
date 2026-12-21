@@ -1,0 +1,30 @@
+# nina-qt: her screens as a Qt/QML view
+
+nina-live `docs/design/qt-view.md`: her core is the presenter; this is a view of her panel over gRPC (`panel.v1`,
+`proto/panel.proto`, a copy of fsttm-live's `api/panel/v1/panel.proto`). It draws what her panel says and sends what the
+person did: no logic of hers. The parts that go to the car: her card frame and catalog (`qml/E*.qml`, one component per
+element), a plugin's card from its data (`qml/PluginCard.qml`), her settings (`qml/PrefsCard.qml`), her pages
+(`qml/HomePage.qml`, `qml/SettingsPage.qml`).
+
+    PATH=/path/to/qt6/tools/bin:$PATH cmake -S qt -B qt/build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6
+    cmake --build qt/build && ctest --test-dir qt/build
+    qt/build/nina-qt --panel 127.0.0.1:8771 [--token T] [--size 1280x400]
+
+Qt 6.8 or later: QtQuick, QuickControls2 (Basic), Svg, Network; QtGrpc and QtProtobuf (with their well-known types) for
+the gRPC port; protoc must take `optional` in proto3 (3.15, or 3.12 with `--experimental_allow_proto3_optional`). Her
+scenes are WebP: without Qt's WebP image plugin (qtimageformats) a card shows her dark ground alone.
+
+- `src/port.h`: the one place that knows the transport. Every message comes to the view as its protojson (json_name
+  keys, keyed lists, a oneof as its one key), int64 read back as numbers in one place. `grpcport.*` (QtGrpc, h2c, her
+  token as `authorization: Bearer …`), `fakeport.*` (her panel's rules, for the unit tests).
+- `src/screen.*`: what her screens show, followed as `nina-presenter.js` follows it and written as the person changed
+  it (a card closed: a drop by its key; opened or docked: `open_guest` with `open_was`).
+- `src/probe.*`: the test probe, on only with `NINA_QT_PROBE=127.0.0.1:PORT` and only in a build with
+  `-DNINA_QT_PROBE=ON` (the default; a release build turns it off). Its contract and the objectNames are nina-testing's
+  `tests/qt/qt.mjs`.
+- `--fake DIR`: a panel faked in the process from DIR's `*.protojson.json`, for a look while developing (the suite runs
+  the gRPC port, through fsttm-live's panel-bridge).
+
+Tests (`ctest`, offscreen): `tst_port` (the reading; the copies equal fsttm-live's with `-DFSTTM_LIVE_DIR`),
+`tst_screen` (the record's rules), `tst_qml` (her catalog, the host's card, Home, Settings), `tst_grpcjson` (fsttm-live's
+protojson fixtures through QtProtobuf's typed messages and back, the same).

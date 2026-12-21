@@ -5,7 +5,7 @@ HerSwitch {
     property var d
     property var ctx
     property bool inRow
-    objectName: d.label || "switch"
+    objectName: ctx ? ctx.buttonName(d.label || "switch", "") : (d.label || "switch")
     checked: !!d.on
     Accessible.name: d.label || "on or off"
     onToggled: { if (ctx) ctx.act(d.act); checked = Qt.binding(() => !!d.on); }

@@ -51,8 +51,9 @@ void Probe::serve(QTcpSocket *s) {
     if (buf->size() < end + 4 + length) return;
     const QByteArray body = buf->mid(end + 4, length);
     QByteArray type = "application/json";
-    const QByteArray out = answer(first.value(0), first.value(1), body, &type);
-    s->write("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(out.size()) +
+    int code = 200;
+    const QByteArray out = answer(first.value(0), first.value(1), body, &type, &code);
+    s->write("HTTP/1.1 " + QByteArray(code == 200 ? "200 OK" : "404 Not Found") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(out.size()) +
              "\r\nConnection: close\r\n\r\n" + out);
     s->disconnectFromHost();
   });
@@ -67,14 +68,17 @@ static QString typeOf(QObject *o) {
 
 static void collect(QQuickItem *it, QJsonArray &out) {
   if (!it->objectName().isEmpty()) {
-    QJsonObject o{{"objectName", it->objectName()}, {"type", typeOf(it)}, {"visible", it->isVisible()},
+    QJsonObject o{{"name", it->objectName()}, {"type", typeOf(it)}, {"visible", it->isVisible()},
                   {"enabled", it->isEnabled()}, {"focus", it->hasActiveFocus()}};
     for (const char *p : {"text", "checked", "value", "currentText"}) {
       const QVariant v = it->property(p);
       if (v.isValid()) o.insert(QLatin1String(p) == QLatin1String("currentText") ? "text" : p, QJsonValue::fromVariant(v));
     }
     const QRectF r = it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
-    o.insert("geometry", QJsonObject{{"x", r.x()}, {"y", r.y()}, {"width", r.width()}, {"height", r.height()}});
+    o.insert("x", r.x());
+    o.insert("y", r.y());
+    o.insert("w", r.width());
+    o.insert("h", r.height());
     out.append(o);
   }
   for (QQuickItem *c : it->childItems()) collect(c, out);
@@ -103,14 +107,14 @@ static void inView(QQuickItem *it) {
 }
 
 static int keyOf(const QString &k) {
-  static const QHash<QString, int> keys{{"Enter", Qt::Key_Return}, {"Tab", Qt::Key_Tab}, {"Backtab", Qt::Key_Backtab},
+  static const QHash<QString, int> keys{{"Return", Qt::Key_Return}, {"Enter", Qt::Key_Return}, {"Tab", Qt::Key_Tab}, {"Backtab", Qt::Key_Backtab},
     {"Escape", Qt::Key_Escape}, {"Space", Qt::Key_Space}, {"Up", Qt::Key_Up}, {"Down", Qt::Key_Down},
     {"Left", Qt::Key_Left}, {"Right", Qt::Key_Right}, {"Backspace", Qt::Key_Backspace}};
   return keys.value(k, 0);
 }
 
-QByteArray Probe::answer(const QByteArray &method, const QByteArray &path, const QByteArray &body, QByteArray *type) {
-  auto err = [](const QString &e) { return QJsonDocument(QJsonObject{{"error", e}}).toJson(QJsonDocument::Compact); };
+QByteArray Probe::answer(const QByteArray &method, const QByteArray &path, const QByteArray &body, QByteArray *type, int *code) {
+  auto err = [code](const QString &e) { *code = 404; return QJsonDocument(QJsonObject{{"error", e}}).toJson(QJsonDocument::Compact); };
   auto ok = [] { return QByteArray(R"({"ok":true})"); };
   if (!win_) return err("no window");
   QQuickItem *root = win_->contentItem();
@@ -119,7 +123,7 @@ QByteArray Probe::answer(const QByteArray &method, const QByteArray &path, const
     collect(root, out);
     return QJsonDocument(out).toJson(QJsonDocument::Compact);
   }
-  if (method == "GET" && path == "/grab") {
+  if (method == "GET" && path == "/shot") {
     const QImage img = win_->grabWindow();
     QByteArray png;
     QBuffer b(&png);
