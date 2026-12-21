@@ -1,0 +1,97 @@
+#include "presenter.h"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QQmlEngine>
+#include <QUuid>
+
+Presenter *Presenter::s_instance = nullptr;
+
+Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
+    : QObject(parent), port_(port), assets_(assets) {
+  // this view, as its writes name it ("from"): her web pages' ids are 8 letters; a view's own, "qt-" first
+  screen_ = new Screen(port, "qt-" + QUuid::createUuid().toString(QUuid::Id128).left(8), this);
+  connect(port, &Port::state, this, &Presenter::takeState);
+  connect(port, &Port::event, this, &Presenter::takeEvent);
+  connect(port, &Port::link, this, [this](bool up) {
+    if (up_ == up) return;
+    up_ = up;
+    emit linkChanged();
+  });
+  connect(screen_, &Screen::refused, this, &Presenter::refused);
+}
+
+Presenter *Presenter::create(QQmlEngine *, QJSEngine *) {
+  QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
+  return s_instance;
+}
+
+QUrl Presenter::scene(const QString &name, int frame) const {
+  if (name.isEmpty()) return {};
+  return assets_.resolved(QUrl(QString("scenes/%1/%2.webp").arg(name).arg(frame)));
+}
+
+void Presenter::takeState(const QJsonObject &s) {
+  status_ = s.value("status").toObject().toVariantMap();
+  prefs_ = s.value("prefs").toObject().toVariantMap();
+  choices_.clear();
+  for (const auto &c : s.value("choices").toArray()) {
+    const QJsonObject o = c.toObject();
+    choices_.insert(o.value("key").toString(), o.value("values").toArray().toVariantList());
+  }
+  const QJsonObject facts = s.value("facts").toObject();
+  takePlugins(facts.value("plugins").toArray());
+  emit statusChanged();
+  emit prefsChanged();
+  emit stateChanged();
+  screen_->follow(facts.value("screen").toObject()); // at the start; after a reconnect, the record it missed
+}
+
+void Presenter::takePlugins(const QJsonArray &ps) {
+  plugins_ = ps.toVariantList();
+  emit pluginsChanged();
+}
+
+void Presenter::takeEvent(const QJsonObject &e) {
+  if (e.contains("status")) { status_ = e.value("status").toObject().toVariantMap(); emit statusChanged(); }
+  else if (e.contains("screen")) screen_->follow(e.value("screen").toObject());
+  else if (e.contains("prefs")) {
+    const QJsonObject p = e.value("prefs").toObject();
+    for (auto it = p.begin(); it != p.end(); ++it) prefs_.insert(it.key(), it.value().toVariant());
+    emit prefsChanged();
+  } else if (e.contains("uiCard")) {
+    const QJsonObject c = e.value("uiCard").toObject();
+    cards_.insert(c.value("plugin").toString(), c.value("card").toObject().toVariantMap());
+    emit cardsChanged();
+  } else if (e.contains("code")) { // a Code element's image and text (empty: gone), never in a card
+    const QJsonObject c = e.value("code").toObject();
+    const QString k = c.value("plugin").toString() + "/" + c.value("event").toString();
+    if (c.value("qr").toString().isEmpty() && c.value("text").toString().isEmpty()) codes_.remove(k);
+    else codes_.insert(k, QVariantMap{{"qr", c.value("qr").toString()}, {"text", c.value("text").toString()}});
+    emit cardsChanged();
+  } else if (e.contains("plugins")) takePlugins(e.value("plugins").toObject().value("plugins").toArray());
+  else if (e.contains("turn")) {
+    const QJsonObject t = e.value("turn").toObject();
+    if (!t.value("note").toBool()) { heard_ = t.value("text").toString().trimmed(); emit saidChanged(); }
+  } else if (e.contains("replyDone")) { said_ = e.value("replyDone").toObject().value("said").toString().trimmed(); emit saidChanged(); }
+  else if (e.contains("explanation")) { said_ = e.value("explanation").toObject().value("text").toString().trimmed(); emit saidChanged(); }
+}
+
+Port::Answer Presenter::answer(const QJSValue &done, const QString &what) {
+  return [this, done, what](const QJsonObject &, const QString &err) {
+    if (!err.isEmpty()) emit refused(what + ": " + err);
+    if (done.isCallable()) QJSValue(done).call({QJSValue(err)});
+  };
+}
+
+void Presenter::act(const QString &action, const QString &arg, const QJSValue &done) {
+  port_->doAction(action, arg, answer(done, action));
+}
+
+void Presenter::setPrefs(const QVariantMap &patch, const QJSValue &done) {
+  port_->setPrefs(QJsonObject::fromVariantMap(patch), answer(done, "prefs"));
+}
+
+void Presenter::pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done) {
+  const QJsonObject a{{"plugin", plugin}, {"path", path}, {"body", QJsonObject::fromVariantMap(body)}};
+  port_->doAction("plugin_call", QString::fromUtf8(QJsonDocument(a).toJson(QJsonDocument::Compact)), answer(done, plugin));
+}

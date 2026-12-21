@@ -1,0 +1,4 @@
+// int64names.h: made by CMake from proto/panel.proto (its int64 fields, by name). protojson writes an int64 as a
+// string; Port::normal reads these back as numbers, in this one place.
+#pragma once
+static const char *const kInt64Names[] = { @INT64_NAMES@ nullptr };

@@ -1,0 +1,156 @@
+// tst_screen: what her screens show, as this view follows it and writes it (nina-presenter.js's rules; the fake is her
+// panel's own rules: each write the next rev, a write from an older one refused with the record as it is now)
+#include "fakeport.h"
+#include "screen.h"
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QtTest>
+
+static QJsonObject fixture(const QString &name) {
+  QFile f(QString(FIXTURES) + "/" + name);
+  return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject{};
+}
+
+class TstScreen : public QObject {
+  Q_OBJECT
+  FakePort *fake = nullptr;
+  Screen *screen = nullptr;
+  QStringList keys() const {
+    QStringList k;
+    for (const auto &g : screen->guests()) k << g.toMap().value("key").toString();
+    return k;
+  }
+  QJsonObject lastCall() const { return fake->calls().last().toObject(); }
+  // a write of another screen's (page-b), taken by her panel and told to every screen
+  void other(QJsonObject w, bool tell = true) { w.insert("from", "page-b"); fake->write(w, tell); }
+
+private slots:
+  void init() {
+    fake = new FakePort(this);
+    screen = new Screen(fake, "qt-test", this);
+    connect(fake, &Port::event, screen, [this](const QJsonObject &e) { if (e.contains("screen")) screen->follow(e.value("screen").toObject()); });
+    connect(fake, &Port::state, screen, [this](const QJsonObject &s) { screen->follow(s.value("facts").toObject().value("screen").toObject()); });
+    QJsonObject a = fixture("ascreen.protojson.json");
+    QVERIFY(!a.isEmpty());
+    fake->write(a, false);
+    fake->start();
+  }
+  void cleanup() { delete screen; delete fake; }
+
+  void startsWithTheRecord() {
+    QCOMPARE(keys(), QStringList({"music", "timers", "weather"}));
+    QCOMPARE(screen->openGuest(), QString("weather"));
+    QCOMPARE(screen->stage().value("what").toString(), QString("videos"));
+    QCOMPARE(screen->rev(), Q_INT64_C(1));
+  }
+  void followsAnotherScreen() {
+    other({{"openGuest", "timers"}});
+    QCOMPARE(screen->openGuest(), QString("timers"));
+    QCOMPARE(screen->rev(), Q_INT64_C(2));
+  }
+  void anOlderRevisionIsNothing() {
+    other({{"openGuest", "timers"}});
+    QJsonObject old = fake->screen();
+    old.insert("rev", 1);
+    old.insert("openGuest", "music");
+    emit fake->event(QJsonObject{{"screen", old}});
+    QCOMPARE(screen->openGuest(), QString("timers"));
+  }
+  void anotherRunStartsAnew() { // her panel started again: rev 1 of the new run is after rev 2 of the old
+    other({{"openGuest", "timers"}});
+    fake->restart(1797900000000);
+    other({{"put", QJsonArray{QJsonObject{{"key", "news"}, {"kind", "info"}, {"title", "News"}}}}, {"openGuest", "news"}});
+    QCOMPARE(screen->rev(), Q_INT64_C(1));
+    QCOMPARE(screen->openGuest(), QString("news"));
+    QCOMPARE(keys(), QStringList({"news"}));
+  }
+  void aGlyphOpensItsCard() {
+    screen->open("music");
+    QCOMPARE(screen->openGuest(), QString("music"));
+    const QJsonObject w = lastCall();
+    QCOMPARE(w.value("call").toString(), QString("SetScreen"));
+    QCOMPARE(w.value("openGuest").toString(), QString("music"));
+    QCOMPARE(w.value("openWas").toString(), QString("weather"));
+    QVERIFY(!w.contains("rev"));
+    QCOMPARE(w.value("from").toString(), QString("qt-test"));
+    QCOMPARE(fake->screen().value("openGuest").toString(), QString("music"));
+  }
+  void theOpenGlyphDocks() {
+    screen->open("weather"); // open already: docked
+    QCOMPARE(screen->openGuest(), QString());
+    QVERIFY(!fake->screen().contains("openGuest"));
+  }
+  void itsOwnWriteToldBackIsNothing() {
+    int changes = 0;
+    connect(screen, &Screen::changed, this, [&changes] { ++changes; });
+    screen->dock();
+    QCOMPARE(changes, 1); // drawn at once; its event (from: this view) not drawn again
+    QCOMPARE(screen->rev(), Q_INT64_C(2));
+  }
+  void aCloseIsADropByKey() {
+    screen->close("music");
+    const QJsonObject w = lastCall();
+    QCOMPARE(w.value("drop").toArray(), QJsonArray({"music"}));
+    QVERIFY(!w.contains("rev")); // applied to the record as it is: nothing her core put meanwhile overwritten
+    QVERIFY(!w.contains("guests"));
+    QCOMPARE(keys(), QStringList({"timers", "weather"}));
+  }
+  void theLastCardClosesToo() {
+    screen->close("music");
+    screen->close("timers");
+    screen->close("weather"); // the open one, and the last: dropped, closed with it
+    QVERIFY(keys().isEmpty());
+    QCOMPARE(screen->openGuest(), QString());
+    QVERIFY(!fake->screen().contains("guests"));
+    QVERIFY(!fake->screen().contains("openGuest"));
+  }
+  // a record heard while its own write is out: held, then shown when it came after that write
+  void heardWhileWritingShownAfter() {
+    fake->hold(true);
+    screen->open("music");                        // taken by her panel (rev 2), its answer still on its way
+    other({{"openGuest", "timers"}});             // another screen's, after it (rev 3): held
+    QCOMPARE(screen->openGuest(), QString("music"));
+    fake->hold(false);
+    QCOMPARE(screen->openGuest(), QString("timers"));
+    QCOMPARE(screen->rev(), Q_INT64_C(3));
+  }
+  // a dock while her core opens another card: the dock names the card it saw (openWas), her core's stays open
+  void aDockNeverClosesWhatHerCoreOpened() {
+    fake->hold(true);
+    screen->dock(); // the weather's, as this view shows it
+    const QJsonObject w = lastCall();
+    QCOMPARE(w.value("openWas").toString(), QString("weather"));
+    QVERIFY(!w.contains("rev"));
+    QJsonObject core{{"put", QJsonArray{QJsonObject{{"key", "news"}, {"kind", "info"}, {"title", "News"}}}}, {"openGuest", "news"}};
+    fake->write(core); // her core's (from ""), after the dock: heard while the dock is out, held
+    QCOMPARE(screen->openGuest(), QString());
+    fake->hold(false);
+    QCOMPARE(screen->openGuest(), QString("news"));
+    QCOMPARE(fake->screen().value("openGuest").toString(), QString("news"));
+    // and the other way: her core's open first, the view's dock of what it saw (weather) after it: news stays open
+    other({{"openGuest", "weather"}});
+    other({{"openGuest", "timers"}}, false); // in flight
+    screen->dock();
+    QCOMPARE(fake->screen().value("openGuest").toString(), QString("timers"));
+  }
+  void theStageDocksAndCloses() {
+    screen->open("stage"); // docked in the fixture: over her face now, the open card closed
+    QCOMPARE(screen->stage().value("min").toBool(), false);
+    QCOMPARE(screen->openGuest(), QString());
+    screen->stageDock();
+    QCOMPARE(fake->screen().value("stg").toObject().value("min").toBool(), true);
+    screen->stageClose();
+    QVERIFY(!fake->screen().contains("stg"));
+    QVERIFY(screen->stage().isEmpty());
+  }
+  void aReconnectTakesTheRecordItMissed() {
+    fake->drop();
+    other({{"openGuest", "music"}}, false); // while the stream was down
+    fake->up();
+    QCOMPARE(screen->openGuest(), QString("music"));
+  }
+};
+
+QTEST_GUILESS_MAIN(TstScreen)
+#include "tst_screen.moc"

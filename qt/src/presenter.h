@@ -1,0 +1,81 @@
+// presenter.h: what the view knows of her, from her panel (Port): her status, prefs and choices, her plugins, the
+// plugins' cards (data), what her screens show (Screen), her last words; and the person's acts sent back. A view's
+// state only: no logic of hers (her core is the presenter; nina-live docs/design/qt-view.md).
+#pragma once
+#include "port.h"
+#include "screen.h"
+#include <QJSValue>
+#include <QObject>
+#include <QUrl>
+#include <QVariantMap>
+#include <qqmlintegration.h>
+
+class QQmlEngine;
+class QJSEngine;
+
+class Presenter : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  QML_SINGLETON
+  Q_PROPERTY(bool up READ up NOTIFY linkChanged)                    // her panel's stream up
+  Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)   // Status
+  Q_PROPERTY(QVariantMap prefs READ prefs NOTIFY prefsChanged)      // Prefs (the fields set)
+  Q_PROPERTY(QVariantMap choices READ choices NOTIFY stateChanged)  // a pref's key: what it may be
+  Q_PROPERTY(QVariantList plugins READ plugins NOTIFY pluginsChanged) // Plugin{name, title, data}
+  Q_PROPERTY(QVariantMap cards READ cards NOTIFY cardsChanged)      // a plugin's name: its Card
+  Q_PROPERTY(QVariantMap codes READ codes NOTIFY cardsChanged)      // "plugin/event": {qr, text} (a Code element's)
+  Q_PROPERTY(Screen *screen READ screen CONSTANT)
+  Q_PROPERTY(QString said READ said NOTIFY saidChanged)             // her last reply, or the person's last words
+  Q_PROPERTY(QString heard READ heard NOTIFY saidChanged)
+  Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
+public:
+  Presenter(Port *port, const QUrl &assets, QObject *parent = nullptr);
+  static Presenter *create(QQmlEngine *, QJSEngine *); // QML's: the one made in main (or a test's)
+  static void setInstance(Presenter *p) { s_instance = p; }
+
+  bool up() const { return up_; }
+  QVariantMap status() const { return status_; }
+  QVariantMap prefs() const { return prefs_; }
+  QVariantMap choices() const { return choices_; }
+  QVariantList plugins() const { return plugins_; }
+  QVariantMap cards() const { return cards_; }
+  QVariantMap codes() const { return codes_; }
+  Screen *screen() const { return screen_; }
+  QString said() const { return said_; }
+  QString heard() const { return heard_; }
+  QUrl assets() const { return assets_; }
+
+  // the person's acts; done(error): "" when done
+  Q_INVOKABLE void act(const QString &action, const QString &arg, const QJSValue &done = {});
+  Q_INVOKABLE void setPrefs(const QVariantMap &patch, const QJSValue &done = {});
+  // pluginCall: a plugin's path called (Do plugin_call {plugin, path, body}); body: the card's values as strings
+  Q_INVOKABLE void pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done = {});
+  Q_INVOKABLE void askCard(const QString &plugin) { pluginCall(plugin, "/ui/card", {}); }
+  Q_INVOKABLE QUrl scene(const QString &name, int frame = 1) const;
+
+  void start() { port_->start(); }
+
+signals:
+  void linkChanged();
+  void statusChanged();
+  void prefsChanged();
+  void stateChanged();
+  void pluginsChanged();
+  void cardsChanged();
+  void saidChanged();
+  void refused(const QString &what); // an act not done: its words
+
+private:
+  static Presenter *s_instance;
+  Port *port_;
+  Screen *screen_;
+  QUrl assets_;
+  bool up_ = false;
+  QVariantMap status_, prefs_, choices_, cards_, codes_;
+  QVariantList plugins_;
+  QString said_, heard_;
+  void takeState(const QJsonObject &s);
+  void takeEvent(const QJsonObject &e);
+  void takePlugins(const QJsonArray &ps);
+  Port::Answer answer(const QJSValue &done, const QString &what);
+};
