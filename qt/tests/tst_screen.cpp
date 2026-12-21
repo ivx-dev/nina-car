@@ -46,6 +46,26 @@ private slots:
     fake->start();
   }
   void cleanup() { delete screen; delete fake; }
+  // aside (another profile's window in front): told to her core, and again when she starts again (not kept there)
+  void asideToldAndToldAgain() {
+    FakePort port;
+    Presenter p(&port, QUrl());
+    port.start();
+    auto asides = [&] {
+      QStringList out;
+      for (const auto &c : port.calls()) if (c.toObject().value("action").toString() == "aside") out << c.toObject().value("arg").toString();
+      return out;
+    };
+    QCOMPARE(asides(), QStringList{});  // no profile: nothing told
+    p.setAside(true);
+    QCOMPARE(asides(), QStringList{"on"});
+    p.setAside(true);                   // the same: not again
+    QCOMPARE(asides().size(), 1);
+    port.up();                          // her core again: told again
+    QCOMPARE(asides(), (QStringList{"on", "on"}));
+    p.setAside(false);
+    QCOMPARE(asides().last(), QString("off"));
+  }
   void prefsTheEventBeforeItsAnswer() {
     Prefs t;
     t.p.setPrefs({{"mic", true}});

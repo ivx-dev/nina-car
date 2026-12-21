@@ -46,20 +46,6 @@ bool Core::live(const QString &path) {
   return up;
 }
 
-void Core::attach(const QString &path) {
-  sock_ = path;
-  up_ = true;
-  watch_.setInterval(2000);
-  disconnect(&watch_, nullptr, this, nullptr);
-  connect(&watch_, &QTimer::timeout, this, [this] {
-    if (live(sock_)) return;
-    watch_.stop();
-    up_ = false;
-    emit failed("her core stopped: the window that started her was closed (a profile's core is its first window's)");
-  });
-  watch_.start();
-  QTimer::singleShot(0, this, [this] { emit ready("unix://" + sock_); });
-}
 
 QString Core::lastWords() const { return last_.isEmpty() ? QString() : "\n" + last_.join('\n'); }
 
@@ -106,7 +92,6 @@ bool Core::run(const QString &bin, QStringList args) {
 
 void Core::stop() {
   wait_.stop();
-  watch_.stop();
   if (proc_.state() == QProcess::NotRunning) return;
   proc_.disconnect(this); // her stop is the app's: not a failure to show
   proc_.terminate();

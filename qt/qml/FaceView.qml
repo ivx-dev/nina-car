@@ -114,6 +114,14 @@ Item {
             contentItem: Label { text: setup.text; color: "white"; font.weight: Font.Medium }
             background: Rectangle { radius: height / 2; color: setup.down ? Theme.press : Theme.accent; FocusRing { r: setup.height / 2 } }
         }
+        Label { // another profile's window in front: it hears and speaks (the user: "one profile at a time from topmost window")
+            objectName: "aside"
+            visible: !!Presenter.status.aside
+            Layout.alignment: Qt.AlignHCenter
+            text: "Another Nina window has the microphone"
+            color: Theme.note
+            font.pixelSize: Theme.small
+        }
         Label {
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""

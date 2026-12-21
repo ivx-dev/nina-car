@@ -52,6 +52,7 @@ qt_add_qml_module(ninaview
     src/presenter.h src/presenter.cpp
     src/icons.h src/icons.cpp
     src/profiles.h src/profiles.cpp
+    src/instance.h src/instance.cpp
   QML_FILES
     qml/Theme.qml
     qml/Main.qml

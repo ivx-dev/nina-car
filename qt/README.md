@@ -15,9 +15,11 @@ element), a plugin's card from its data (`qml/PluginCard.qml`), her settings (`q
 
 Her profiles (nina-live docs/design/qt-view.md step 7b) are folders under `$XDG_DATA_HOME/nina-qt/profiles/<id>/`, each
 her core's home (`nina-local -home DIR`), each with its socket `$XDG_RUNTIME_DIR/nina-qt/<id>.sock` and its launcher
-`$XDG_DATA_HOME/applications/nina-<id>.desktop` ("Nina — <her account>"). A second window of a profile attaches to the
-core answering on its socket. Limit for now: a profile's core is its first window's, and stops when that window quits
-(the others say so).
+`$XDG_DATA_HOME/applications/nina-<id>.desktop` ("Nina — <her account>"). One window per profile: launched again
+(its launcher, the picker), its open window comes to the front (`<id>.app`, with the launch's activation token) and the
+launch ends. One profile hears at a time: the one whose window was activated last (`$XDG_RUNTIME_DIR/nina-qt/front`);
+the others are aside (her core's "aside": this machine's microphone and speaker hers no more; "Another Nina window has
+the microphone").
 
 Qt 6.8 or later: QtQuick, QuickControls2 (Basic), Svg, Network; QtGrpc and QtProtobuf (with their well-known types) for
 the gRPC port; protoc must take `optional` in proto3 (3.15, or 3.12 with `--experimental_allow_proto3_optional`). Her

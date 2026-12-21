@@ -43,6 +43,7 @@ void Presenter::takeState(const QJsonObject &s) {
   takePlugins(facts.value("plugins").toArray());
   panel_ = facts.value("panel").toObject().toVariantMap();
   account_ = facts.value("account").toString();
+  if (aside_ >= 0) port_->doAction("aside", aside_ ? "on" : "off", [](const QJsonObject &, const QString &) {});
   if (setupDue_ && !panel_.value("web").toString().isEmpty()) { setupDue_ = false; QMetaObject::invokeMethod(this, &Presenter::openSetup, Qt::QueuedConnection); }
   emit statusChanged();
   emit prefsChanged();
@@ -111,6 +112,14 @@ void Presenter::setPrefs(const QVariantMap &patch, const QJSValue &done) {
 void Presenter::pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done) {
   const QJsonObject a{{"plugin", plugin}, {"path", path}, {"body", QJsonObject::fromVariantMap(body)}};
   port_->doAction("plugin_call", QString::fromUtf8(QJsonDocument(a).toJson(QJsonDocument::Compact)), answer(done, plugin));
+}
+
+void Presenter::setAside(bool on) {
+  if (aside_ == int(on)) return;
+  aside_ = on;
+  if (up_) port_->doAction("aside", on ? "on" : "off", [this](const QJsonObject &, const QString &err) {
+    if (!err.isEmpty()) emit refused("aside: " + err);
+  });
 }
 
 void Presenter::openSetup() {

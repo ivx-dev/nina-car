@@ -1,6 +1,6 @@
 // nina-qt: her screens as a Qt/QML view of her panel (panel.v1 over gRPC). nina-live docs/design/qt-view.md.
 //   nina-qt [--core PATH] [--prepare CMD]     her profiles: a picker of them and "Add" (a browser's profiles)
-//   nina-qt --profile ID [--core PATH]        a profile's window: its core (nina-local -home DIR), started or attached
+//   nina-qt --profile ID [--core PATH]        a profile's window: its core (nina-local -home DIR); open: to the front
 //   nina-qt --core PATH [--config FILE]       her core started by the app, on a socket of its own
 //   nina-qt --panel ADDR [--token T]          a core already running (the car's, a test's bridge)
 //   [--assets DIR] [--size 450x800] [--stay SECONDS]
@@ -11,12 +11,15 @@
 // nina-icons.js). --stay: seconds a page stays over her face (600). --fake: a panel faked in the process, for a look
 // at the view while developing it (the suite runs the gRPC port).
 // Her profiles (Profiles: nina-live docs/design/qt-view.md step 7b): --profile ID (or the picker's choice) is her core
-// with -home its folder and its own stable socket; a second window of a profile attaches to the core answering there.
+// with -home its folder and its own stable socket. One window per profile: launched again, its open window comes to
+// the front and the launch ends (Instance). One profile hears at a time: the one whose window was activated last
+// (Front: the others aside).
 // --prepare (or NINA_QT_PREPARE): what prepares a new profile's folder (CMD prepare DIR). Its window's desktop file name
 // is nina-<id> (its GNOME launcher's StartupWMClass): its windows grouped apart.
 #include "fakeport.h"
 #include "icons.h"
 #include "presenter.h"
+#include "instance.h"
 #include "profiles.h"
 #include <QFileInfo>
 #ifdef NINA_QT_GRPC
@@ -63,6 +66,9 @@ static QJsonObject fixture(const QString &dir, const QString &name) {
 }
 
 int main(int argc, char **argv) {
+  // this launch's activation token (GNOME's, for the app it launched): given to the window it raises, if one is open;
+  // read before Qt does (its Wayland plugin takes it at the first activation)
+  const QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN", qEnvironmentVariable("DESKTOP_STARTUP_ID"));
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName("nina");
   QGuiApplication::setDesktopFileName("nina"); // the Wayland app_id
@@ -122,9 +128,18 @@ int main(int argc, char **argv) {
 
 #ifdef NINA_QT_GRPC
   // profile: its window, its core started on its folder or attached to the one answering on its socket
-  const auto profile = [&](const QString &id, bool fresh) -> bool {
-    if (!Profiles::validId(id) || !QFileInfo::exists(Profiles::dir(id))) { qCritical("nina-qt: no profile %s", qPrintable(id)); return false; }
-    if (cl.value("core").isEmpty()) { qCritical("nina-qt: --core PATH (nina-local): her profile's core"); return false; }
+  // profile: its window here (Opened), or its window already open told to come to the front (Raised: this launch
+  // ends), or not (Failed)
+  enum Opened { Failed, Raised, Opened_ };
+  const auto profile = [&](const QString &id, bool fresh) -> int {
+    if (!Profiles::validId(id) || !QFileInfo::exists(Profiles::dir(id))) { qCritical("nina-qt: no profile %s", qPrintable(id)); return Failed; }
+    if (Instance::tell(id, token)) { qInfo("nina-qt: her profile %s is open: brought to the front", qPrintable(id)); return Raised; }
+    if (cl.value("core").isEmpty()) { qCritical("nina-qt: --core PATH (nina-local): her profile's core"); return Failed; }
+    auto *instance = new Instance(id, &app);
+    if (!instance->listen()) { // opened meanwhile (two launches at once): that one's
+      delete instance;
+      return Instance::tell(id, token) ? Raised : Failed;
+    }
     QGuiApplication::setDesktopFileName("nina-" + id);
     const QString sock = Profiles::socketFor(id);
     auto *core = new Core(&app);
@@ -133,9 +148,22 @@ int main(int argc, char **argv) {
     QObject::connect(core, &Core::ready, p, [pr = p] { pr->setFault(""); pr->start(); });
     QObject::connect(core, &Core::failed, p, [pr = p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); pr->setFault(w); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &Core::stop);
-    if (Core::live(sock)) core->attach(sock); // her core, another window's: shared, as a browser profile's
-    else core->startHome(cl.value("core"), Profiles::dir(id));
-    return true;
+    // one profile hears at a time: the one whose window was activated last (Front)
+    auto *front = new Front(id, Front::path(), &app);
+    QObject::connect(front, &Front::asideChanged, p, [pr = p](bool aside) { pr->setAside(aside); });
+    auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+    QObject::connect(win, &QWindow::activeChanged, front, [front, win] { if (win->isActive()) front->take(); });
+    if (win->isActive()) front->take();
+    // a second launch of this profile: this window to the front (Wayland: with that launch's activation token)
+    QObject::connect(instance, &Instance::raise, win, [win, pr = p](const QString &t) {
+      if (!t.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", t.toUtf8());
+      win->show();
+      win->raise();
+      win->requestActivate();
+      pr->countRaise();
+    });
+    core->startHome(cl.value("core"), Profiles::dir(id));
+    return Opened_;
   };
 #endif
 
@@ -151,7 +179,9 @@ int main(int argc, char **argv) {
   }
 #ifdef NINA_QT_GRPC
   if (cl.isSet("profile")) {
-    if (!profile(cl.value("profile"), false)) return 2;
+    const int r = profile(cl.value("profile"), false);
+    if (r == Failed) return 2;
+    if (r == Raised) return 0;
     return app.exec();
   }
   if (!cl.value("panel").isEmpty()) {
@@ -174,7 +204,9 @@ int main(int argc, char **argv) {
   QQuickWindow *picker = show("Picker", {});
   if (!picker) return 1;
   QObject::connect(profiles, &Profiles::chosen, &app, [&, picker](const QString &id, bool fresh) {
-    if (!profile(id, fresh)) return;
+    const int r = profile(id, fresh);
+    if (r == Failed) return;
+    if (r == Raised) { app.quit(); return; } // its window, open: to the front; the picker done
     picker->close();
     picker->deleteLater();
   }, Qt::QueuedConnection);

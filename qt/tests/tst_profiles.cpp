@@ -1,9 +1,11 @@
 // tst_profiles: her profiles (nina-live docs/design/qt-view.md step 7b): a new one's folder (0700, profile.json) and its
 // GNOME launcher ("Nina — new", then her account's name; Exec --profile ID --core, StartupWMClass nina-<id>); its
-// folder prepared by the command given (CMD prepare DIR), a failed one told and taken away; its socket stable; a second
-// window of a profile attached to the core answering on it, told when that core stops.
+// folder prepared by the command given (CMD prepare DIR), a failed one told and taken away; its socket stable; one
+// window per profile (a second launch raises the first); one profile hearing (the front file).
 #include "core.h"
+#include "instance.h"
 #include "profiles.h"
+#include <QThread>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -86,22 +88,55 @@ private slots:
     QCOMPARE(ps.list().size(), before); // its folder taken away
   }
 
-  // a second window of a profile: her core answers on its socket, attached; that core gone, told
-  void aSecondWindowAttaches() {
-    const QString sock = Profiles::socketFor("abcd1234");
-    QLocalServer live;
-    QVERIFY(live.listen(sock));
-    QVERIFY(Core::live(sock));
-    Core c;
-    QSignalSpy ready(&c, &Core::ready), failed(&c, &Core::failed);
-    c.attach(sock);
-    QVERIFY(ready.wait(1000));
-    QCOMPARE(ready.at(0).at(0).toString(), "unix://" + sock);
-    QVERIFY(!c.owner());
-    live.close();
-    QVERIFY(failed.wait(5000));
-    QVERIFY(failed.at(0).at(0).toString().startsWith("her core stopped"));
-    QVERIFY(!Core::live(sock));
+  // one window per profile: a second launch finds it, tells it to raise (its activation token), and ends
+  void aSecondLaunchRaisesTheFirst() {
+    QVERIFY(!Instance::tell("abcd1234", "tok")); // none open: this launch opens it
+    Instance first("abcd1234");
+    QVERIFY(first.listen());
+    QCOMPARE(QFileInfo(Instance::path("abcd1234")).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions{});
+    Instance again("abcd1234");
+    QVERIFY(!again.listen()); // the first answers: not a second window
+    QSignalSpy raised(&first, &Instance::raise);
+    bool told = false;
+    QThread *t = QThread::create([&] { told = Instance::tell("abcd1234", "gnome-token-1"); });
+    t->start();
+    QVERIFY(raised.wait(3000));
+    t->wait();
+    delete t;
+    QVERIFY(told);
+    QCOMPARE(raised.at(0).at(0).toString(), QString("gnome-token-1"));
+  }
+  void aStaleInstanceIsTakenOver() {
+    {
+      QLocalServer gone; // a window killed: its socket left behind
+      gone.setSocketOptions(QLocalServer::UserAccessOption);
+      QVERIFY(gone.listen(Instance::path("dead0000")));
+      // destroyed without removeServer: QLocalServer removes it, so leave a plain file to be sure
+    }
+    QFile f(Instance::path("dead0000")); QVERIFY(f.open(QIODevice::WriteOnly)); f.close();
+    QVERIFY(!Instance::tell("dead0000", ""));
+    Instance i("dead0000");
+    QVERIFY(i.listen());
+  }
+  // one profile hears: the one whose window was activated last; the other aside; the front file left as it is
+  void theProfileInFrontHears() {
+    const QString file = home_.filePath("run/nina-qt/front-test");
+    Front a("aaaa1111", file), b("bbbb2222", file);
+    QSignalSpy aSide(&a, &Front::asideChanged), bSide(&b, &Front::asideChanged);
+    QTRY_COMPARE(aSide.size(), 1); // told at the start: no front yet, hers
+    QCOMPARE(aSide.at(0).at(0).toBool(), false);
+    a.take();
+    QCOMPARE(a.front(), QString("aaaa1111"));
+    QTRY_VERIFY(b.aside());
+    QVERIFY(!a.aside());
+    b.take();
+    QTRY_VERIFY(a.aside());
+    QVERIFY(!b.aside());
+    a.take();
+    QTRY_VERIFY(b.aside() && !a.aside());
+    const QString was = a.front();
+    { Front c("cccc3333", file); QTRY_VERIFY(c.aside()); } // a window opened and closed without being activated
+    QCOMPARE(a.front(), was);                                // the file as it was
   }
 };
 

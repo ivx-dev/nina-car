@@ -33,6 +33,7 @@ class Presenter : public QObject {
   Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
   Q_PROPERTY(QString profile READ profile CONSTANT)                 // the profile this window is ("": none)
   Q_PROPERTY(QString opened READ opened NOTIFY openedChanged)       // the last address opened in the browser (her setup)
+  Q_PROPERTY(int raised READ raised NOTIFY openedChanged)           // times a second launch brought this window to the front
 public:
   Presenter(Port *port, const QUrl &assets, QObject *parent = nullptr);
   static Presenter *create(QQmlEngine *, QJSEngine *); // QML's: the one made in main (or a test's)
@@ -54,6 +55,11 @@ public:
   QString account() const { return account_; }
   QString profile() const { return profile_; }
   QString opened() const { return opened_; }
+  int raised() const { return raised_; }
+  void countRaise() { ++raised_; emit openedChanged(); }
+  // setAside: another profile's window in front (Front): her core told "aside" on, else off; told again at each
+  // state (her core started again: aside is not kept)
+  void setAside(bool on);
   void setProfile(const QString &id, bool fresh) { profile_ = id; setupDue_ = fresh; }
   // openSetup: her guided setup (setup.html on her panel's web, as bound) in the default browser; with
   // NINA_QT_OPEN_LOG set (tests) only told (opened), no browser
@@ -91,6 +97,8 @@ private:
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
   QString fault_, account_, profile_, opened_;
   bool setupDue_ = false;
+  int raised_ = 0;
+  int aside_ = -1; // -1: nothing to tell (no profile); 0 off, 1 on
   quint64 prefsWrites_ = 0, prefsHeard_ = 0; // her prefs: writes sent, prefs events heard (a reply's turn: below) // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;

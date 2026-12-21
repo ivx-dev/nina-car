@@ -22,12 +22,9 @@ public:
   // startHome: a profile's core, BIN -home DIR -web 127.0.0.1:0 -grpc unix:SOCK (setSocket: its own, stable)
   bool startHome(const QString &bin, const QString &home);
   void setSocket(const QString &path) { sock_ = path; }
-  // live: a core answers on PATH now (a second window of a profile attaches to it)
+  // live: a core answers on PATH now (a stale socket is taken away before a core starts)
   static bool live(const QString &path);
-  // attach: her core another window started, on SOCK: ready at once; failed when she stops (the owner's window quit:
-  // a limit for now, the core is its owner's)
-  void attach(const QString &path);
-  bool owner() const { return proc_.state() != QProcess::NotRunning; }
+
   void stop();
   QString socket() const { return sock_; }
   // socketPath: a socket of this app's own, under DIR (its folder made 0700)
@@ -40,7 +37,6 @@ signals:
 private:
   QProcess proc_;
   QTimer wait_;
-  QTimer watch_;          // attached: her core still there
   QString sock_;
   QStringList last_;      // her last lines on stderr
   bool up_ = false;
