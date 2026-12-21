@@ -66,7 +66,8 @@ System UI imports `Nina` and places `CarPanel`; the module makes its own connect
 
 The IVX System UI starts her as its mandatory persona component (contract `ivx.persona/1`, ivx-hmi
 `system-ui/PersonaComponent.h`), in her own window, updated on her own. The car build installs her manifest,
-`share/ivx/components/nina.json`: `exec` is `nina-car --ivx-control` (relative to the manifest), `env` is
+`share/ivx/components/nina.json`: `exec` is `nina-car --ivx-control` (absolute: the prefix installed to, DESTDIR
+not in it), `env` is
 `NINA_GRPC` (`-DNINA_IVX_GRPC=...`, by default `127.0.0.1:8771`); `NINA_TOKEN` comes from the System UI's own
 environment, never from the manifest. Her www (`share/nina/www`: personas/, nina-icons.js) and the module are found
 beside her binary, wherever the prefix is.

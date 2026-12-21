@@ -96,8 +96,8 @@ int main(int argc, char **argv) {
       fake->push({{"said", QJsonObject{{"text", "Twenty-four minutes, "}}}});
       fake->push({{"said", QJsonObject{{"text", "with light traffic on the ring road."}}}});
       fake->push({{"replyDone", QJsonObject{{"said", "Twenty-four minutes, with light traffic on the ring road."}}}});
-      fake->push({{"turn", QJsonObject{{"text", "Make it a bit warmer."}}}});
-      fake->push({{"said", QJsonObject{{"text", "Done: 22 degrees."}}}});
+      fake->push({{"turn", QJsonObject{{"text", "Will it rain when I get there?"}}}}); // read-only: the car acts on nothing
+      fake->push({{"said", QJsonObject{{"text", "Not before evening: dry until nine."}}}});
     });
   }
 
