@@ -10,8 +10,8 @@ using namespace fsttm::panel::v1;
 
 GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) : Port(parent) {
   QGrpcChannelOptions opts;
-  if (!token.isEmpty()) opts.setMetadata(QHash<QByteArray, QByteArray>{{"authorization", "Bearer " + token.toUtf8()}});
-  client_.attachChannel(std::make_shared<QGrpcHttp2Channel>(QUrl("http://" + addr), opts));
+  if (!token.isEmpty()) opts.setMetadata(QMultiHash<QByteArray, QByteArray>{{"authorization", "Bearer " + token.toUtf8()}});
+  client_.attachChannel(std::make_shared<QGrpcHttp2Channel>(url(addr), opts));
   again_.setSingleShot(true);
   again_.setInterval(2000);
   connect(&again_, &QTimer::timeout, this, &GrpcPort::open);
@@ -21,6 +21,18 @@ GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) :
 }
 
 GrpcPort::~GrpcPort() = default;
+
+// url: her gRPC address as QtGrpc's channel takes it: "unix:/path" or "unix:///path" (a socket: unix:///path),
+// "unix-abstract:name" as it is, "http(s)://…" as it is, "host:port" over h2c (http://host:port)
+QUrl GrpcPort::url(const QString &addr) {
+  if (addr.startsWith("unix:")) {
+    QString path = addr.mid(5);
+    while (path.startsWith("//")) path.remove(0, 1);
+    return QUrl("unix://" + path);
+  }
+  if (addr.startsWith("unix-abstract:") || addr.startsWith("http://") || addr.startsWith("https://")) return QUrl(addr);
+  return QUrl("http://" + addr);
+}
 
 QJsonObject GrpcPort::json(const QProtobufMessage &m) {
   QProtobufJsonSerializer s;

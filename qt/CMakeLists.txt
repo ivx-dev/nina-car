@@ -54,7 +54,7 @@ qt_add_qml_module(ninaview
   QML_FILES
     qml/Theme.qml
     qml/Main.qml
-    qml/Panel.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
+    qml/Panel.qml qml/PanelCard.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
     qml/HeadButton.qml
     qml/HerSwitch.qml
@@ -85,7 +85,7 @@ endif()
 if(NINA_QT_GRPC)
   qt_add_protobuf(ninaview PROTO_FILES proto/panel.proto)
   qt_add_grpc(ninaview CLIENT PROTO_FILES proto/panel.proto)
-  target_sources(ninaview PRIVATE src/grpcport.h src/grpcport.cpp)
+  target_sources(ninaview PRIVATE src/grpcport.h src/grpcport.cpp src/core.h src/core.cpp)
   target_compile_definitions(ninaview PUBLIC NINA_QT_GRPC=1)
   target_link_libraries(ninaview PUBLIC Qt6::Protobuf Qt6::ProtobufWellKnownTypes Qt6::Grpc)
 endif()

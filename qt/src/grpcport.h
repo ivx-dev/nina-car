@@ -24,6 +24,7 @@ public:
   void setPrefs(const QJsonObject &prefs, Answer done) override;
   void setScreen(const QJsonObject &write, Answer done) override;
 
+  static QUrl url(const QString &addr);
   // json: a typed message as protojson; typed: protojson into a typed message (false: not one)
   static QJsonObject json(const QProtobufMessage &m);
   static bool typed(const QJsonObject &o, QProtobufMessage *m);

@@ -17,7 +17,8 @@ ApplicationWindow {
         base: Theme.field; button: Theme.field; highlight: Theme.accent; highlightedText: Theme.text
         placeholderText: Qt.rgba(1, 1, 1, 0.45); dark: Theme.accent; mid: Theme.track
     }
-    Panel { anchors.fill: parent; focus: true }
+    property int stay: 600              // --stay: seconds a page stays over her face
+    Panel { anchors.fill: parent; focus: true; stay: w.stay }
     Label { // an act not done: its words, for a while
         id: refusal
         objectName: "refusal"

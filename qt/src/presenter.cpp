@@ -40,6 +40,7 @@ void Presenter::takeState(const QJsonObject &s) {
   }
   const QJsonObject facts = s.value("facts").toObject();
   takePlugins(facts.value("plugins").toArray());
+  panel_ = facts.value("panel").toObject().toVariantMap();
   emit statusChanged();
   emit prefsChanged();
   emit stateChanged();

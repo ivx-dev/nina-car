@@ -71,6 +71,30 @@ TestCase {
         mouseClick(item("page-home")); // ⌂ again: her face
         tryVerify(() => face.visible);
     }
+    Component { id: quickC; Panel { width: 450; height: 800; stay: 1; warn: 2 } }
+    function test_6_aPageGoesBackToHerFaceAfterItsTime() {
+        page = createTemporaryObject(quickC, tc);
+        waitForRendering(page);
+        mouseClick(item("page-home"));
+        tryVerify(() => item("view-home").visible);
+        tryVerify(() => item("soon").visible, 2000, "its time over: the warning");
+        compare(item("soon-secs").text, "Back to Nina in 2 s: tap to stay");
+        mouseClick(item("soon"));
+        verify(!item("soon").visible && item("view-home").visible, "a tap: her page stays");
+        tryVerify(() => item("soon").visible, 2000, "its time again");
+        tryVerify(() => item("view-nina").visible && !item("view-home").visible, 3500, "no tap: her face again");
+        verify(!item("soon").visible);
+    }
+    function test_7_herPanelWhereItIs() {
+        const s = fixtures.json("state.protojson.json"), was = JSON.parse(JSON.stringify(s));
+        s.facts.panel = { web: "127.0.0.1:43123", grpc: "unix:///run/user/1000/nina-qt/7-x.sock" };
+        fake.setState(s); fake.up();
+        page = createTemporaryObject(setC, tc);
+        tryCompare(item("panel-web"), "text", "http://127.0.0.1:43123");
+        compare(item("panel-grpc").text, "unix:///run/user/1000/nina-qt/7-x.sock");
+        fake.setState(was); fake.up();
+        tryCompare(item("panel-web"), "text", "");
+    }
     function test_5_herPrefsSet() {
         page = createTemporaryObject(setC, tc);
         tryVerify(() => !!findChild(page, "pref-narration"));

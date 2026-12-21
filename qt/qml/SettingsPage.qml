@@ -29,5 +29,6 @@ Flickable {
                 fallbackTitle: modelData.title || modelData.name
             }
         }
+        PanelCard { width: sp.cardWidth }
     }
 }

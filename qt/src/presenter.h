@@ -28,6 +28,8 @@ class Presenter : public QObject {
   Q_PROPERTY(QString said READ said NOTIFY saidChanged)             // her last reply, or the person's last words
   Q_PROPERTY(QString heard READ heard NOTIFY saidChanged)
   Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
+  Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
+  Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
 public:
   Presenter(Port *port, const QUrl &assets, QObject *parent = nullptr);
   static Presenter *create(QQmlEngine *, QJSEngine *); // QML's: the one made in main (or a test's)
@@ -44,6 +46,9 @@ public:
   QString said() const { return said_; }
   QString heard() const { return heard_; }
   QUrl assets() const { return assets_; }
+  QVariantMap panel() const { return panel_; }
+  QString fault() const { return fault_; }
+  void setFault(const QString &f) { if (f != fault_) { fault_ = f; emit faultChanged(); } }
 
   // the person's acts; done(error): "" when done
   Q_INVOKABLE void act(const QString &action, const QString &arg, const QJSValue &done = {});
@@ -63,6 +68,7 @@ signals:
   void pluginsChanged();
   void cardsChanged();
   void saidChanged();
+  void faultChanged();
   void refused(const QString &what); // an act not done: its words
 
 private:
@@ -71,7 +77,8 @@ private:
   Screen *screen_;
   QUrl assets_;
   bool up_ = false;
-  QVariantMap status_, prefs_, choices_, cards_, codes_;
+  QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
+  QString fault_;
   QVariantList plugins_;
   QString said_, heard_;
   void takeState(const QJsonObject &s);

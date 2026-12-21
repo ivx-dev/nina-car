@@ -1,6 +1,10 @@
 // tst_grpcjson: the gRPC port's JSON is exactly protojson of panel.v1 (json_name keys, keyed lists, a oneof's one key):
 // fsttm-live's fixtures (made by its own projection) read into the typed messages QtProtobuf made, and written back,
 // give the same JSON (fields at their defaults aside: protojson leaves them out)
+#include "core.h"
+#include <QFileInfo>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include "grpcport.h"
 #include <QFile>
 #include <QJsonArray>
@@ -49,6 +53,16 @@ template <typename M> static void roundTrip(const QJsonObject &in) {
 
 class TstGrpcJson : public QObject {
   Q_OBJECT
+  static QString script(QTemporaryDir &d, const QString &name, const QString &body) {
+    const QString p = d.filePath(name);
+    QFile f(p);
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    f.write(("#!/bin/sh\n" + body).toUtf8());
+    f.close();
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    return p;
+  }
+
 private slots:
   void card() { roundTrip<Event>(fixture("host-card.protojson.json")); } // its ui_card event
   void screen() { roundTrip<Screen>(fixture("ascreen.protojson.json")); }
@@ -62,6 +76,52 @@ private slots:
       QVERIFY(GrpcPort::typed(e.toObject(), &m));
       QCOMPARE(GrpcPort::json(m).keys(), e.toObject().keys());
     }
+  }
+  // her gRPC address as QtGrpc's channel takes it
+  void addresses() {
+    QCOMPARE(GrpcPort::url("127.0.0.1:8771"), QUrl("http://127.0.0.1:8771"));
+    QCOMPARE(GrpcPort::url("unix:/run/user/1000/nina-qt/1-a.sock"), QUrl("unix:///run/user/1000/nina-qt/1-a.sock"));
+    QCOMPARE(GrpcPort::url("unix:///run/user/1000/nina-qt/1-a.sock"), QUrl("unix:///run/user/1000/nina-qt/1-a.sock"));
+    QCOMPARE(GrpcPort::url("unix-abstract:nina"), QUrl("unix-abstract:nina"));
+    QCOMPARE(GrpcPort::url("http://10.0.2.2:8771"), QUrl("http://10.0.2.2:8771"));
+  }
+  // her core started by the app: a socket of its own each time, in a folder only she and the app read
+  void aSocketOfItsOwn() {
+    QTemporaryDir d;
+    const QString dir = d.filePath("nina-qt"), a = Core::socketPath(dir), b = Core::socketPath(dir);
+    QVERIFY(a != b);
+    QVERIFY(a.startsWith(dir + "/" + QString::number(QCoreApplication::applicationPid()) + "-"));
+    QCOMPARE(QFileInfo(dir).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::WriteOther), QFileDevice::Permissions{});
+  }
+  // a stand-in for her core: told -config, -web 127.0.0.1:0 and -grpc unix:SOCK; opens "her socket" (a file there), and
+  // stops on SIGTERM; the app connects when it is there, and stops her with it
+  void herCoreStartsAndStops() {
+    QTemporaryDir d;
+    qputenv("XDG_RUNTIME_DIR", d.path().toUtf8());
+    const QString bin = script(d, "core.sh",
+        "[ \"$1 $3 $4 $5\" = \"-config -web 127.0.0.1:0 -grpc\" ] || { echo \"args: $*\" >&2; exit 9; }\n"
+        "s=${6#unix:}; trap 'rm -f \"$s\"; exit 0' TERM; : > \"$s\"; while :; do sleep 0.1; done\n");
+    Core c;
+    QSignalSpy ready(&c, &Core::ready), failed(&c, &Core::failed);
+    QVERIFY(c.start(bin, "her.yaml"));
+    QVERIFY(ready.wait(5000));
+    QCOMPARE(ready.at(0).at(0).toString(), "unix://" + c.socket());
+    QVERIFY(c.socket().startsWith(d.path() + "/nina-qt/"));
+    QVERIFY(QFileInfo::exists(c.socket()));
+    c.stop();
+    QVERIFY(!QFileInfo::exists(c.socket())); // she was told to stop (SIGTERM) and waited for
+    QCOMPARE(failed.size(), 0);              // the app's stop: not a failure
+  }
+  // her core stopping before her socket: her last words told, not a panel that waits
+  void herCoreFailingIsTold() {
+    QTemporaryDir d;
+    qputenv("XDG_RUNTIME_DIR", d.path().toUtf8());
+    Core c;
+    QSignalSpy failed(&c, &Core::failed);
+    QVERIFY(c.start(script(d, "bad.sh", "echo 'config: no such file' >&2; exit 3\n"), "none.yaml"));
+    QVERIFY(failed.wait(5000));
+    const QString w = failed.at(0).at(0).toString();
+    QVERIFY2(w.contains("could not start: exited (3)") && w.contains("config: no such file"), qPrintable(w));
   }
   void aWriteTyped() { // the view's writes: rev as a number, put and drop
     ScreenWrite w;
