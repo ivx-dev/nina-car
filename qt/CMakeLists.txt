@@ -74,8 +74,8 @@ qt_add_qml_module(ninaview
     qml/StageCard.qml
     qml/OnYourPhone.qml
 )
-# her face's shader (FaceView: the frames over the depth map), compiled to .qsb at build
-qt_add_shaders(ninaview "ninaview_shaders" PREFIX "/qt/qml/Nina" FILES shaders/face.frag)
+# her face's shaders (FaceView: a grid her depth map turns, her frames on it), compiled to .qsb at build
+qt_add_shaders(ninaview "ninaview_shaders" PREFIX "/qt/qml/Nina" FILES shaders/face.vert shaders/face.frag)
 target_include_directories(ninaview PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(ninaview PUBLIC NINA_ASSETS_DIR="${NINA_ASSETS_DIR}"
   NINA_PROTO="${CMAKE_CURRENT_SOURCE_DIR}/proto/panel.proto")

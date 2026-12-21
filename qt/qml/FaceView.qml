@@ -38,9 +38,10 @@ Item {
     // Her face (nina-card.js face, animate, gl3d), natively: five frames drawn as edits of one portrait that differ only at
     // the mouth and the eyes; the base never leaves, an overlay's weight eases in and out (70 ms the mouth, 110 the eyes,
     // 400 the smile). While she speaks her mouth cycles at random (no lip sync), she blinks every few seconds, and her
-    // head drifts a little over the persona's depth map (one shader, face.frag); asleep, her eyes settle closed and the
-    // drawing rests until she wakes. After a reply she may smile. With her voice off, her face "speaks" her written reply
-    // as long as saying it would take. No depth map, or no shader: the frames crossfade and sway as the web's CSS face.
+    // head turns a little: a grid over her face whose points her depth map moves, her nose more than her hair, the room
+    // and her shoulders not at all (face.vert, face.frag). Asleep, her eyes settle closed and the drawing rests until she
+    // wakes. After a reply she may smile. With her voice off, her face "speaks" her written reply as long as saying it
+    // would take. No depth map, or no shader (Qt's software renderer): the frames crossfade and sway as the CSS face.
     readonly property var st: Presenter.status
     readonly property bool asleep: !st.mind && !st.awake
     readonly property bool lean: !!st.hearing && !st.speaking        // she listens: her head leans in
@@ -60,6 +61,7 @@ Item {
     property real tTalkA: 0; property real tTalkB: 0; property real tBlink: 0; property real tSmile: 0
     property real wTalkA: 0; property real wTalkB: 0; property real wBlink: 0; property real wSmile: 0
     property real ox: 0; property real oy: 0; property real zoom: 1.05
+    property real turnGain: 2.2 // her head's turn per unit of drift (face.vert): her nose ~2.5% of the window at most
     property bool wasSpeaking: false
     function talking() { return !!st.speaking || Date.now() < talkUntil; }
     onAsleepChanged: tBlink = asleep ? 1 : 0
@@ -151,7 +153,9 @@ Item {
         id: gl
         objectName: "face-gl"
         anchors.fill: parent
+        // Qt's software renderer (a machine without a GPU; the tests' offscreen) runs no shader: the frames themselves
         readonly property bool on: base.there && depth.there && status !== ShaderEffect.Error
+                                   && GraphicsInfo.api !== GraphicsInfo.Software
         visible: on
         // a persona without an overlay yet: the base in its place, weight 0
         property var t0: base
@@ -165,12 +169,16 @@ Item {
         property real w3: blink.there ? face.wBlink : 0
         property real w4: smile.there ? face.wSmile : 0
         property real zoom: face.zoom
-        property vector2d off: Qt.vector2d(face.ox, face.oy)
+        // her head's turn (face.vert): the drift, larger than the web's pixel shift, since here her features move whole
+        property vector2d turn: Qt.vector2d(face.ox * face.turnGain, face.oy * face.turnGain)
+        property vector2d size: Qt.vector2d(width, height)
         // object-fit: cover, object-position 50% 35%
         readonly property real ia: base.implicitHeight > 0 ? base.implicitWidth / base.implicitHeight : 1
         readonly property real ca: height > 0 ? width / height : 1
         property vector2d vis: ca > ia ? Qt.vector2d(1, ia / ca) : Qt.vector2d(ca / ia, 1)
         property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * 0.35)
+        mesh: GridMesh { resolution: Qt.size(48, 80) }
+        vertexShader: "qrc:/qt/qml/Nina/shaders/face.vert.qsb"
         fragmentShader: "qrc:/qt/qml/Nina/shaders/face.frag.qsb"
         onStatusChanged: if (status === ShaderEffect.Error) console.warn("nina-qt: her face's shader:", log)
     }
