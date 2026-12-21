@@ -39,3 +39,25 @@ scenes are WebP: without Qt's WebP image plugin (qtimageformats) a card shows he
 Tests (`ctest`, offscreen): `tst_port` (the reading; the copies equal fsttm-live's with `-DFSTTM_LIVE_DIR`),
 `tst_screen` (the record's rules), `tst_qml` (her catalog, the host's card, Home, Settings), `tst_grpcjson` (fsttm-live's
 protojson fixtures through QtProtobuf's typed messages and back, the same).
+
+## Her car panel (`-DNINA_QT_CAR=ON`)
+
+A car's System UI hosts her panel as an item: `CarPanel` (module `Nina`), 370×336, the right column of a 1280×400
+display under the System UI's own title bar. Her face and conversation, compact; her tools' cards over her face; no top
+bar, pages, glyphs or typing of its own; hidden (minimized), her stream and state run on. Tab, Backtab and Return move
+through its controls (a dial).
+
+    cmake -S qt -B build-car -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6 -DNINA_QT_CAR=ON -DNINA_QML_DIR=lib/qt6/qml
+    cmake --build build-car && ctest --test-dir build-car && cmake --install build-car --prefix /usr
+
+The car build is the module `Nina` shared (`NINA_QML_DIR/Nina`: its plugin, backing library, qmldir, types) and
+`nina-car`, without the desktop's parts (profiles, senses, the core launcher, the probe, `Main` and `Picker`). The
+System UI imports `Nina` and places `CarPanel`; the module makes its own connection from the environment: `NINA_GRPC`
+(her core's panel, `unix:/path` or `host:port`), `NINA_TOKEN`, `NINA_ASSETS` (her www: personas/, nina-icons.js).
+
+    import Nina
+    CarPanel { x: 910; y: 64; width: 370; height: 336 }
+
+`nina-car` shows it by itself and renders it (both builds):
+
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=rhi nina-car --fake qt/tests/fixtures --talk [--card] --shot car.png

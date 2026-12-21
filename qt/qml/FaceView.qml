@@ -10,6 +10,10 @@ Item {
     id: face
     objectName: "view-nina"
     property real topInset: 56                 // her top bar, over her face
+    // car: her panel in a car's System UI (CarPanel): compact, her voice the way in: no glyphs (the System UI has its
+    // own controls), no typing, no profile's setup; more of her conversation
+    property bool car: false
+    readonly property real glyphRoom: car ? 0 : 52
     readonly property var screen: Presenter.screen
     readonly property var openGuest: screen.guests.find(g => g.key === screen.openGuest) || null
     readonly property bool stageOpen: !!screen.stage.what && !screen.stage.min
@@ -230,7 +234,7 @@ Item {
         // what her screen shows open: over her lower half
         Flickable {
             Layout.fillWidth: true
-            Layout.rightMargin: 52 // her glyphs
+            Layout.rightMargin: face.glyphRoom // her glyphs
             Layout.preferredHeight: Math.min(shown.implicitHeight, face.height * 0.5)
             visible: !!shown.item && shown.implicitHeight > 0
             contentHeight: shown.implicitHeight
@@ -244,14 +248,14 @@ Item {
         }
         Chat { // the conversation, in her lower part: less of it while a card is open over her
             Layout.fillWidth: true
-            Layout.rightMargin: 52 // her glyphs
-            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? 0.16 : 0.3))
+            Layout.rightMargin: face.glyphRoom // her glyphs
+            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? (face.car ? 0.22 : 0.16) : (face.car ? 0.42 : 0.3)))
             visible: count > 0
         }
         Button { // a new profile: her setup (a Google account linked names it)
             id: setup
             objectName: "setup-open"
-            visible: Presenter.profile !== "" && Presenter.account === "" && !!Presenter.panel.web
+            visible: !face.car && Presenter.profile !== "" && Presenter.account === "" && !!Presenter.panel.web
             text: "Set her up"
             Layout.alignment: Qt.AlignHCenter
             focusPolicy: Qt.StrongFocus
@@ -263,7 +267,7 @@ Item {
         }
         Label { // another profile's window in front: it hears and speaks (the user: "one profile at a time from topmost window")
             objectName: "aside"
-            visible: !!Presenter.status.aside
+            visible: !face.car && !!Presenter.status.aside
             Layout.alignment: Qt.AlignHCenter
             text: "Another Nina window has the microphone"
             color: Theme.note
@@ -272,11 +276,12 @@ Item {
         Label {
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""
-            text: "Say “Nina”, or write to her."
+            text: face.car ? "Say “Nina”." : "Say “Nina”, or write to her."
             color: Theme.empty
         }
         RowLayout {
             Layout.fillWidth: true
+            visible: !face.car
             spacing: 8
             TextField {
                 id: say
@@ -294,7 +299,7 @@ Item {
     }
 
     // the glyphs on her right edge, under her top bar (after her words in Tab's order: the open card, her line, then these)
-    Glyphs { anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: face.topInset + 8 } }
+    Glyphs { visible: !face.car; anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: face.topInset + 8 } }
 
     Component { id: guestC; GuestCard { guest: face.openGuest } }
     Component { id: stageC; StageCard { stage: face.screen.stage } }

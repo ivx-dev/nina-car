@@ -11,7 +11,9 @@
 #include <QQuickStyle>
 #include <QtQuickTest>
 
+#ifndef NINA_QT_SHARED_MODULE
 Q_IMPORT_QML_PLUGIN(NinaPlugin)
+#endif
 
 class Fixtures : public QObject {
   Q_OBJECT

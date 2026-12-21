@@ -1,9 +1,15 @@
 #include "presenter.h"
+#include "icons.h"
 #include <QDesktopServices>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQmlEngine>
 #include <QUuid>
+#include <QCoreApplication>
+#include <QDir>
+#ifdef NINA_QT_GRPC
+#include "grpcport.h"
+#endif
 
 Presenter *Presenter::s_instance = nullptr;
 
@@ -23,7 +29,22 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
   connect(screen_, &Screen::refused, this, &Presenter::refused);
 }
 
-Presenter *Presenter::create(QQmlEngine *, QJSEngine *) {
+// create: the one made by the app (or a test), else, in a host that imports the module alone (a car's System UI
+// placing CarPanel), one of its own on her panel's gRPC from the environment: NINA_GRPC (host:port or unix:/path),
+// NINA_TOKEN, NINA_ASSETS (her www; the build's by default). It lives with the application, so an item hidden or
+// gone leaves her stream and state running.
+Presenter *Presenter::create(QQmlEngine *engine, QJSEngine *) {
+#ifdef NINA_QT_GRPC
+  if (!s_instance && !qEnvironmentVariable("NINA_GRPC").isEmpty()) {
+    auto *port = new GrpcPort(qEnvironmentVariable("NINA_GRPC"), qEnvironmentVariable("NINA_TOKEN"), QCoreApplication::instance());
+    const QString www = qEnvironmentVariable("NINA_ASSETS", QString::fromUtf8(NINA_ASSETS_DIR));
+    s_instance = new Presenter(port, QUrl::fromLocalFile(QDir(www).absolutePath() + "/"), QCoreApplication::instance());
+    s_instance->start();
+  }
+#endif
+  if (!s_instance) qWarning("Nina: no Presenter (set NINA_GRPC, her panel's gRPC address)");
+  // her line icons (image://icon/...), from her www: the host's engine has them without asking
+  else if (engine && !engine->imageProvider("icon")) engine->addImageProvider("icon", new Icons(s_instance->assets().toLocalFile()));
   QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
   return s_instance;
 }

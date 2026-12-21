@@ -14,6 +14,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(NINA_QT_GRPC "the panel.v1 gRPC port (QtGrpc)" ON)
 option(NINA_QT_PROBE "the test probe (on only with NINA_QT_PROBE set): OFF in a release build" ON)
+# NINA_QT_CAR: her car panel only (ivx's System UI hosts CarPanel, 370x336): the module Nina as a shared QML module to
+# install (port, Presenter, Screen, her face and chat, her catalog), and nina-car (CarPanel by itself, a render); no
+# profiles, no senses, no core launcher, no probe, no window (Main, Picker), no nina-qt
+option(NINA_QT_CAR "her car panel only: the module Nina shared and installed, nina-car; no desktop parts" OFF)
+if(NINA_QT_CAR)
+  set(NINA_QT_PROBE OFF)
+endif()
 set(FSTTM_LIVE_DIR "" CACHE PATH "a checkout of fsttm-live: its api/panel/v1/panel.proto must equal proto/panel.proto")
 # her screens' assets (scenes, icons): the web's own tree, not a copy
 set(NINA_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ha-ui/www/nina" CACHE PATH "her screens' www (scenes/, nina-icons.js)")
@@ -38,7 +45,24 @@ foreach(l IN LISTS INT64_LINES)
 endforeach()
 configure_file(src/int64names.h.in ${CMAKE_CURRENT_BINARY_DIR}/int64names.h @ONLY)
 
-qt_add_library(ninaview STATIC)
+# what an executable links: the module with its plugin, linked in (a static module); shared (the car's), the backing
+# library alone, its plugin loaded from the QML import path
+set(NINA_LINK ninaview ninaviewplugin)
+if(NINA_QT_CAR)
+  set(NINA_LINK ninaview)
+endif()
+# the desktop's parts (profiles and their windows, her face's senses) and windows: not in the car's build
+set(_nina_desktop_sources src/profiles.h src/profiles.cpp src/instance.h src/instance.cpp src/senses.h src/senses.cpp)
+set(_nina_desktop_qml qml/Main.qml qml/Picker.qml)
+if(NINA_QT_CAR)
+  set(_nina_desktop_sources "")
+  set(_nina_desktop_qml "")
+  qt_add_library(ninaview SHARED)
+  # its users find the module on the QML import path (the build's Nina/, or where it is installed), not linked in
+  target_compile_definitions(ninaview PUBLIC NINA_QT_SHARED_MODULE=1)
+else()
+  qt_add_library(ninaview STATIC)
+endif()
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(ninaview
   URI Nina
@@ -51,13 +75,12 @@ qt_add_qml_module(ninaview
     src/screen.h src/screen.cpp
     src/presenter.h src/presenter.cpp
     src/icons.h src/icons.cpp
-    src/profiles.h src/profiles.cpp
-    src/instance.h src/instance.cpp
-    src/senses.h src/senses.cpp
+    ${_nina_desktop_sources}
   QML_FILES
     qml/Theme.qml
-    qml/Main.qml
-    qml/Panel.qml qml/Chat.qml qml/PanelCard.qml qml/Picker.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
+    ${_nina_desktop_qml}
+    qml/CarPanel.qml
+    qml/Panel.qml qml/Chat.qml qml/PanelCard.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
     qml/HeadButton.qml
     qml/HerSwitch.qml
@@ -90,27 +113,49 @@ endif()
 if(NINA_QT_GRPC)
   qt_add_protobuf(ninaview PROTO_FILES proto/panel.proto)
   qt_add_grpc(ninaview CLIENT PROTO_FILES proto/panel.proto)
-  target_sources(ninaview PRIVATE src/grpcport.h src/grpcport.cpp src/core.h src/core.cpp)
+  target_sources(ninaview PRIVATE src/grpcport.h src/grpcport.cpp)
+  if(NOT NINA_QT_CAR)
+    target_sources(ninaview PRIVATE src/core.h src/core.cpp) # her core started by the app: the desktop's
+  endif()
   target_compile_definitions(ninaview PUBLIC NINA_QT_GRPC=1)
   target_link_libraries(ninaview PUBLIC Qt6::Protobuf Qt6::ProtobufWellKnownTypes Qt6::Grpc)
 endif()
 
-qt_add_executable(nina-qt src/main.cpp)
-target_link_libraries(nina-qt PRIVATE ninaview ninaviewplugin)
+if(NOT NINA_QT_CAR)
+  qt_add_executable(nina-qt src/main.cpp)
+  target_link_libraries(nina-qt PRIVATE ${NINA_LINK})
+else()
+  # the car's module, installed where the System UI's QML engine finds it (NINA_QML_DIR: its import path, e.g.
+  # /usr/lib/qt6/qml): Nina/ with its plugin, qmldir and types; the backing library beside the plugin
+  set(NINA_QML_DIR "lib/qt6/qml" CACHE PATH "where the module Nina is installed (a QML import path)")
+  install(TARGETS ninaview ninaviewplugin LIBRARY DESTINATION ${NINA_QML_DIR}/Nina)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Nina/qmldir ${CMAKE_CURRENT_BINARY_DIR}/Nina/ninaview.qmltypes
+          DESTINATION ${NINA_QML_DIR}/Nina)
+  set_target_properties(ninaview PROPERTIES INSTALL_RPATH "$ORIGIN")
+  set_target_properties(ninaviewplugin PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+# nina-car: her car panel by itself (both builds): a look at it, and its render (--shot)
+qt_add_executable(nina-car src/car.cpp)
+target_link_libraries(nina-car PRIVATE ${NINA_LINK})
+
 
 # tests (ctest): the port's reading, the screen record's rules, the catalog and a plugin's card in QML; offscreen
 enable_testing()
 set(TEST_ENV "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-foreach(t port screen senses)
+set(_nina_unit_tests port screen senses)
+if(NINA_QT_CAR)
+  set(_nina_unit_tests port screen)
+endif()
+foreach(t IN LISTS _nina_unit_tests)
   qt_add_executable(tst_${t} tests/tst_${t}.cpp)
-  target_link_libraries(tst_${t} PRIVATE ninaview ninaviewplugin Qt6::Test)
+  target_link_libraries(tst_${t} PRIVATE ${NINA_LINK} Qt6::Test)
   target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
     FSTTM_LIVE_DIR="${FSTTM_LIVE_DIR}")
   add_test(NAME ${t} COMMAND tst_${t})
   set_tests_properties(${t} PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endforeach()
 qt_add_executable(tst_qml tests/tst_qml.cpp)
-target_link_libraries(tst_qml PRIVATE ninaview ninaviewplugin Qt6::QuickTest)
+target_link_libraries(tst_qml PRIVATE ${NINA_LINK} Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests"
   FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
 add_test(NAME qml COMMAND tst_qml)
@@ -119,12 +164,17 @@ set_tests_properties(qml PROPERTIES ENVIRONMENT "${TEST_ENV}")
 # the typed messages read and written as protojson by the gRPC port: fsttm-live's fixtures, typed and back, the same
 if(NINA_QT_GRPC)
   qt_add_executable(tst_grpcjson tests/tst_grpcjson.cpp)
-  target_link_libraries(tst_grpcjson PRIVATE ninaview ninaviewplugin Qt6::Test)
+  target_link_libraries(tst_grpcjson PRIVATE ${NINA_LINK} Qt6::Test)
   target_compile_definitions(tst_grpcjson PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  if(NINA_QT_CAR) # the core launcher is the desktop's: its test brings it along
+    target_sources(tst_grpcjson PRIVATE src/core.h src/core.cpp)
+  endif()
   add_test(NAME grpcjson COMMAND tst_grpcjson)
   set_tests_properties(grpcjson PROPERTIES ENVIRONMENT "${TEST_ENV}")
+endif()
+if(NINA_QT_GRPC AND NOT NINA_QT_CAR)
   qt_add_executable(tst_profiles tests/tst_profiles.cpp)
-  target_link_libraries(tst_profiles PRIVATE ninaview ninaviewplugin Qt6::Test)
+  target_link_libraries(tst_profiles PRIVATE ${NINA_LINK} Qt6::Test)
   add_test(NAME profiles COMMAND tst_profiles)
   set_tests_properties(profiles PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()

@@ -1,0 +1,70 @@
+// Her car panel (CarPanel, 370x336: ivx's System UI, the right column of a 1280x400 display under its own title bar):
+// no top bar, title, glyphs or typing of its own; her face and conversation inside it, her reply growing as she says
+// it; hidden (minimized), her stream and state run on; its controls in Tab order
+import QtQuick
+import QtTest
+import Nina
+
+TestCase {
+    id: tc
+    name: "Car"
+    when: windowShown
+    visible: true
+    width: 370; height: 336
+
+    Component { id: carC; CarPanel { width: 370; height: 336 } }
+    property var car: null
+
+    function shown(name) { const x = findChild(car, name); return !!x && x.visible; }
+    function inside(x) {
+        const p = x.mapToItem(car, 0, 0);
+        return p.x >= -0.5 && p.y >= -0.5 && p.x + x.width <= car.width + 0.5 && p.y + x.height <= car.height + 0.5;
+    }
+
+    function test_1_noBarTitleGlyphsOrTypingOfItsOwn() {
+        car = createTemporaryObject(carC, tc);
+        compare(car.implicitWidth, 370); compare(car.implicitHeight, 336);
+        verify(!findChild(car, "top"), "the System UI's title bar, not one of its own");
+        verify(!shown("say"), "no typing: her voice the way in");
+        verify(!findChild(car, "glyph-weather") || !shown("glyph-weather"), "no glyphs");
+        verify(!shown("setup-open")); verify(!shown("aside"));
+        verify(shown("face"), "her face");
+    }
+    function test_2_herReplyGrowsInsideIt() {
+        car = createTemporaryObject(carC, tc);
+        fake.push({ turn: { text: "How long to the office?" } });
+        fake.push({ said: { text: "Twenty-four minutes, " } });
+        tryVerify(() => shown("chat"));
+        fake.push({ said: { text: "with light traffic on the ring road." } });
+        tryCompare(Presenter.conversation[Presenter.conversation.length - 1], "text",
+                   "Twenty-four minutes, with light traffic on the ring road.");
+        const chat = findChild(car, "chat");
+        wait(100);
+        verify(inside(chat), "the chat inside the panel");
+        verify(chat.width <= 370, "by its width");
+    }
+    function test_3_hiddenItsStreamRunsOn() {
+        car = createTemporaryObject(carC, tc);
+        const n = Presenter.conversation.length;
+        car.visible = false; // minimized
+        fake.push({ turn: { text: "Are you there?" } });
+        tryCompare(Presenter.conversation, "length", Math.min(20, n + 1));
+        verify(Presenter.up, "her link up while hidden");
+        car.visible = true;
+        tryVerify(() => shown("chat"));
+    }
+    function test_4_theOpenCardInsideAndReachedByTab() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => shown("guest-open"));
+        tryVerify(() => inside(findChild(car, "guest-open")), 2000, "her open card inside the panel");
+        car.forceActiveFocus();
+        let reached = false;
+        for (let i = 0; i < 12 && !reached; i++) {
+            keyClick(Qt.Key_Tab);
+            const f = car.Window.activeFocusItem;
+            reached = !!f && f !== car && car.contentItem && isAncestor(car, f);
+        }
+        verify(reached, "Tab reaches a control of hers inside the panel");
+    }
+    function isAncestor(a, b) { for (let x = b; x; x = x.parent) if (x === a) return true; return false; }
+}
