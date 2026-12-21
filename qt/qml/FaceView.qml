@@ -102,7 +102,7 @@ Item {
         onTriggered: {
             if (face.talking() && face.synced()) { // by her voice: opening with its loudness
                 const o = face.voice, c = (v) => Math.max(0, Math.min(1, v));
-                face.tTalkA = c((o - 0.12) / 0.25) * (1 - c((o - 0.5) / 0.3)); face.tTalkB = c((o - 0.45) / 0.35);
+                face.tTalkA = c((o - 0.12) / 0.25) * (1 - c((o - 0.5) / 0.3)); face.tTalkB = 0.7 * c((o - 0.45) / 0.35); // the wide frame never whole (the user: "opened too much")
                 face.wasSpeaking = true; motion.wake();
                 interval = 40;
             } else if (face.talking()) { // no voice to follow (written, or no senses): at random

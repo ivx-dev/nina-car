@@ -113,6 +113,9 @@ private:
   QString said_, heard_;
   QVariantList conversation_;
   void say(const QString &who, const QString &text); // a line of the conversation, the oldest let go past 20
+  void grow(const QString &text);                     // her reply's line as she speaks it
+  QString saying_;                                    // her reply so far (its "said" pieces)
+  int sayingAt_ = -1, conversationDropped_ = 0;       // its line, counted from the first ever
   void takeState(const QJsonObject &s);
   void takeEvent(const QJsonObject &e);
   void takePlugins(const QJsonArray &ps);

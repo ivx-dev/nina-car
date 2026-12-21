@@ -81,13 +81,36 @@ void Presenter::takeEvent(const QJsonObject &e) {
   else if (e.contains("turn")) {
     const QJsonObject t = e.value("turn").toObject();
     if (!t.value("note").toBool()) { heard_ = t.value("text").toString().trimmed(); say("you", heard_); }
-  } else if (e.contains("replyDone")) { said_ = e.value("replyDone").toObject().value("said").toString().trimmed(); say("nina", said_); }
+    saying_.clear(); sayingAt_ = -1; // her reply to it: a new line
+  } else if (e.contains("said")) { // a piece of her reply as she speaks it: her line grows (as her pages')
+    saying_ += e.value("said").toObject().value("text").toString();
+    grow(saying_.trimmed());
+  } else if (e.contains("replyDone")) {
+    said_ = e.value("replyDone").toObject().value("said").toString().trimmed();
+    if (said_.isEmpty()) said_ = saying_.trimmed();
+    grow(said_); // the whole, in the line it grew in
+    saying_.clear(); sayingAt_ = -1;
+    emit saidChanged();
+  }
   else if (e.contains("explanation")) { said_ = e.value("explanation").toObject().value("text").toString().trimmed(); say("nina", said_); }
+}
+
+// grow: her line of this reply (made at its first piece), its text now this
+void Presenter::grow(const QString &text) {
+  if (text.isEmpty()) return;
+  const int base = conversationDropped_;
+  if (sayingAt_ < 0 || sayingAt_ - base < 0 || sayingAt_ - base >= conversation_.size()) {
+    say("nina", text);
+    sayingAt_ = conversationDropped_ + int(conversation_.size()) - 1;
+    return;
+  }
+  conversation_[sayingAt_ - base] = QVariantMap{{"who", "nina"}, {"text", text}};
+  emit saidChanged();
 }
 
 void Presenter::say(const QString &who, const QString &text) {
   if (!text.isEmpty()) conversation_.append(QVariantMap{{"who", who}, {"text", text}});
-  while (conversation_.size() > 20) conversation_.removeFirst();
+  while (conversation_.size() > 20) { conversation_.removeFirst(); ++conversationDropped_; }
   emit saidChanged();
 }
 
