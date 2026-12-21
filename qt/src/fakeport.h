@@ -33,6 +33,8 @@ public:
   Q_INVOKABLE void clearCalls() { calls_ = {}; }
   // hold: the answers wait until hold(false) (a write taken by her panel, its answer still on its way); a Do waits whole
   Q_INVOKABLE void hold(bool on);
+  Q_INVOKABLE void release(int i);                      // one held answer, the i-th held (answers in any order)
+  bool quiet = false;                                   // no prefs event (her stream down): the answers alone
   QString refuse; // Do refused with these words when set (a test sets it)
 
 private:

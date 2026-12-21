@@ -59,6 +59,7 @@ void Presenter::takeEvent(const QJsonObject &e) {
   if (e.contains("status")) { status_ = e.value("status").toObject().toVariantMap(); emit statusChanged(); }
   else if (e.contains("screen")) screen_->follow(e.value("screen").toObject());
   else if (e.contains("prefs")) {
+    ++prefsHeard_;
     const QJsonObject p = e.value("prefs").toObject();
     for (auto it = p.begin(); it != p.end(); ++it) prefs_.insert(it.key(), it.value().toVariant());
     emit prefsChanged();
@@ -92,10 +93,14 @@ void Presenter::act(const QString &action, const QString &arg, const QJSValue &d
 }
 
 void Presenter::setPrefs(const QVariantMap &patch, const QJSValue &done) {
-  // her answer: her prefs, all of them (a "prefs" event says the same to every screen)
+  // her answer: her prefs as this write left them. Her stream's prefs event says the same, in her order; the answers
+  // come in any order (a unary reply each, before or after the events, a later write's before an earlier's). So an
+  // answer is drawn only when it is the last write's and no prefs event came since it was sent (her stream down, or
+  // slower): else the events, in her order, have drawn it or something newer
   const Port::Answer told = answer(done, "prefs");
-  port_->setPrefs(QJsonObject::fromVariantMap(patch), [this, told](const QJsonObject &a, const QString &err) {
-    if (err.isEmpty() && !a.isEmpty()) {
+  const quint64 mine = ++prefsWrites_, heard = prefsHeard_;
+  port_->setPrefs(QJsonObject::fromVariantMap(patch), [this, told, mine, heard](const QJsonObject &a, const QString &err) {
+    if (err.isEmpty() && !a.isEmpty() && mine == prefsWrites_ && heard == prefsHeard_) {
       for (auto it = a.begin(); it != a.end(); ++it) prefs_.insert(it.key(), it.value().toVariant());
       emit prefsChanged();
     }

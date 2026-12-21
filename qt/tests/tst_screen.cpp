@@ -1,6 +1,7 @@
 // tst_screen: what her screens show, as this view follows it and writes it (nina-presenter.js's rules; the fake is her
 // panel's own rules: each write the next rev, a write from an older one refused with the record as it is now)
 #include "fakeport.h"
+#include "presenter.h"
 #include "screen.h"
 #include <QFile>
 #include <QJsonArray>
@@ -25,6 +26,14 @@ class TstScreen : public QObject {
   // a write of another screen's (page-b), taken by her panel and told to every screen
   void other(QJsonObject w, bool tell = true) { w.insert("from", "page-b"); fake->write(w, tell); }
 
+  // her prefs: the event (her order) and the answer (no order) in either order end on the last write's
+  struct Prefs {
+    FakePort port;
+    Presenter p{&port, QUrl()};
+    Prefs() { port.setState(QJsonObject{{"prefs", QJsonObject{{"mic", false}, {"voice", true}}}}); port.start(); port.hold(true); }
+    bool mic() const { return p.prefs().value("mic").toBool(); }
+  };
+
 private slots:
   void init() {
     fake = new FakePort(this);
@@ -37,6 +46,46 @@ private slots:
     fake->start();
   }
   void cleanup() { delete screen; delete fake; }
+  void prefsTheEventBeforeItsAnswer() {
+    Prefs t;
+    t.p.setPrefs({{"mic", true}});
+    QVERIFY(t.mic());       // her prefs event first
+    t.port.release(0);      // then its answer: the same
+    QVERIFY(t.mic());
+  }
+  void prefsTwoQuickTogglesEndOnTheSecond() {
+    Prefs t;
+    t.p.setPrefs({{"mic", true}});  // A
+    t.p.setPrefs({{"mic", false}}); // B: its event before A's answer
+    QVERIFY(!t.mic());
+    t.port.release(1);              // B's answer first
+    t.port.release(0);              // then A's: not drawn over B
+    QVERIFY2(!t.mic(), "A's answer, late, drawn over B");
+  }
+  void prefsTwoQuickTogglesAnswersInOrder() {
+    Prefs t;
+    t.p.setPrefs({{"mic", true}});
+    t.p.setPrefs({{"mic", false}});
+    t.port.release(0);
+    QVERIFY(!t.mic());
+    t.port.release(0);
+    QVERIFY(!t.mic());
+  }
+  void prefsWithoutHerStreamTheAnswersDraw() {
+    Prefs t;
+    t.port.quiet = true;            // no prefs event: the answers alone
+    t.p.setPrefs({{"mic", true}});
+    QVERIFY(!t.mic());              // nothing told yet
+    t.port.release(0);
+    QVERIFY(t.mic());               // its answer drawn
+    t.p.setPrefs({{"mic", false}}); // A
+    t.p.setPrefs({{"voice", false}, {"mic", true}}); // B
+    t.port.release(1);              // B's answer
+    t.port.release(0);              // A's, late: not drawn
+    QVERIFY(t.mic());
+    QVERIFY(!t.p.prefs().value("voice").toBool());
+  }
+
 
   void startsWithTheRecord() {
     QCOMPARE(keys(), QStringList({"music", "timers", "weather"}));

@@ -90,7 +90,8 @@ private:
   bool up_ = false;
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
   QString fault_, account_, profile_, opened_;
-  bool setupDue_ = false; // a new profile: her setup opened once her web is known
+  bool setupDue_ = false;
+  quint64 prefsWrites_ = 0, prefsHeard_ = 0; // her prefs: writes sent, prefs events heard (a reply's turn: below) // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;
   void takeState(const QJsonObject &s);

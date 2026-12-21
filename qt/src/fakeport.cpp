@@ -11,6 +11,12 @@ void FakePort::answer(std::function<void()> f) {
   else f();
 }
 
+void FakePort::release(int i) {
+  if (i < 0 || i >= held_.size()) return;
+  const auto f = held_.takeAt(i);
+  f();
+}
+
 void FakePort::hold(bool on) {
   holding_ = on;
   if (on) return;
@@ -100,11 +106,11 @@ void FakePort::setPrefs(const QJsonObject &p, Answer done) {
   QJsonObject c = p;
   c.insert("call", "SetPrefs");
   calls_.append(c);
-  answer([this, p, done] {
-    QJsonObject prefs = state_.value("prefs").toObject();
-    for (auto it = p.begin(); it != p.end(); ++it) prefs.insert(it.key(), it.value());
-    state_.insert("prefs", prefs);
-    emit event(QJsonObject{{"prefs", prefs}});
-    done(prefs, {});
-  });
+  // taken at once and told to every screen (her panel's prefs event), its answer (her prefs as this write left them)
+  // on its own way: held, it comes after the event, or after a later write's (a unary reply has no order)
+  QJsonObject prefs = state_.value("prefs").toObject();
+  for (auto it = p.begin(); it != p.end(); ++it) prefs.insert(it.key(), it.value());
+  state_.insert("prefs", prefs);
+  if (!quiet) emit event(QJsonObject{{"prefs", prefs}});
+  answer([prefs, done] { done(prefs, {}); });
 }
