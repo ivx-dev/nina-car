@@ -125,3 +125,24 @@ if(NINA_QT_GRPC)
   add_test(NAME profiles COMMAND tst_profiles)
   set_tests_properties(profiles PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()
+
+# A static Qt (one binary to hand out, no Qt beside it): a static app holds only the plugins it imports, and Qt's
+# default is the one platform it was configured for. Every executable here gets X11 and Wayland (a GNOME desktop,
+# either session), offscreen (the tests, a headless run), and the image, icon, input and theme plugins her screens use.
+get_target_property(_nina_qt_core_type Qt6::Core TYPE)
+if(_nina_qt_core_type STREQUAL "STATIC_LIBRARY")
+  set(_nina_qt_plugins
+    Qt6::QXcbIntegrationPlugin Qt6::QXcbGlxIntegrationPlugin Qt6::QXcbEglIntegrationPlugin
+    Qt6::QWaylandIntegrationPlugin Qt6::QWaylandXdgShellIntegrationPlugin Qt6::QWaylandEglClientBufferPlugin
+    Qt6::QWaylandBradientDecorationPlugin
+    Qt6::QOffscreenIntegrationPlugin Qt6::QMinimalIntegrationPlugin
+    Qt6::QSvgPlugin Qt6::QSvgIconPlugin Qt6::QJpegPlugin Qt6::QGifPlugin Qt6::QWebpPlugin
+    Qt6::QComposePlatformInputContextPlugin Qt6::QIbusPlatformInputContextPlugin Qt6::QXdgDesktopPortalThemePlugin)
+  get_property(_nina_qt_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(t IN LISTS _nina_qt_targets)
+    get_target_property(_type ${t} TYPE)
+    if(_type STREQUAL "EXECUTABLE")
+      qt_import_plugins(${t} INCLUDE ${_nina_qt_plugins})
+    endif()
+  endforeach()
+endif()
