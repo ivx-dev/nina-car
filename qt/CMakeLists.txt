@@ -7,7 +7,8 @@
 # environment's NINA_QT_PROBE=127.0.0.1:PORT; a release build turns it off), FSTTM_LIVE_DIR (a checkout of fsttm-live:
 # its panel.proto checked equal to the copy here).
 cmake_minimum_required(VERSION 3.25)
-project(nina-qt VERSION 0.1 LANGUAGES CXX)
+project(nina-qt VERSION 0.1.0 LANGUAGES CXX)
+include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -134,9 +135,36 @@ else()
   set_target_properties(ninaview PROPERTIES INSTALL_RPATH "$ORIGIN")
   set_target_properties(ninaviewplugin PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()
-# nina-car: her car panel by itself (both builds): a look at it, and its render (--shot)
-qt_add_executable(nina-car src/car.cpp)
+# nina-car: her car panel by itself (both builds): a look at it, and its render (--shot); with --ivx-control, the IVX
+# System UI's persona component (ivx.persona/1) in her own window
+qt_add_executable(nina-car src/car.cpp src/ivxcontrol.h src/ivxcontrol.cpp)
 target_link_libraries(nina-car PRIVATE ${NINA_LINK})
+set(_nina_assets_rel "")
+set(_nina_qml_rel "")
+if(NINA_QT_CAR)
+  # installed, she finds her www and the module beside her binary, wherever the prefix is: paths relative to bin/
+  file(RELATIVE_PATH _nina_assets_rel "/${CMAKE_INSTALL_BINDIR}" "/${CMAKE_INSTALL_DATADIR}/nina/www")
+  if(IS_ABSOLUTE "${NINA_QML_DIR}")
+    set(_nina_qml_rel "${NINA_QML_DIR}")
+  else()
+    file(RELATIVE_PATH _nina_qml_rel "/${CMAKE_INSTALL_BINDIR}" "/${NINA_QML_DIR}")
+  endif()
+  if(IS_ABSOLUTE "${NINA_QML_DIR}") # the backing library, beside the module's plugin
+    set_target_properties(nina-car PROPERTIES INSTALL_RPATH "${NINA_QML_DIR}/Nina")
+  else()
+    set_target_properties(nina-car PROPERTIES INSTALL_RPATH "$ORIGIN/${_nina_qml_rel}/Nina")
+  endif()
+  install(TARGETS nina-car RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  # her www as the car needs it: her personas' faces and her line icons (her tools' scenes: her cards, later IVI Core's)
+  install(DIRECTORY ${NINA_ASSETS_DIR}/personas DESTINATION ${CMAKE_INSTALL_DATADIR}/nina/www)
+  install(FILES ${NINA_ASSETS_DIR}/nina-icons.js DESTINATION ${CMAKE_INSTALL_DATADIR}/nina/www)
+  # her component manifest for the IVX System UI (ivx.persona/1): mandatory, started with L8; exec relative to it
+  set(NINA_IVX_GRPC "127.0.0.1:8771" CACHE STRING "her panel's gRPC in the car, in her manifest's env (NINA_GRPC)")
+  file(RELATIVE_PATH NINA_IVX_EXEC "/${CMAKE_INSTALL_DATADIR}/ivx/components" "/${CMAKE_INSTALL_BINDIR}/nina-car")
+  configure_file(ivx/nina.json.in ${CMAKE_CURRENT_BINARY_DIR}/ivx/nina.json @ONLY)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ivx/nina.json DESTINATION ${CMAKE_INSTALL_DATADIR}/ivx/components)
+endif()
+target_compile_definitions(nina-car PRIVATE NINA_ASSETS_REL="${_nina_assets_rel}" NINA_QML_REL="${_nina_qml_rel}")
 
 
 # tests (ctest): the port's reading, the screen record's rules, the catalog and a plugin's card in QML; offscreen
@@ -154,6 +182,14 @@ foreach(t IN LISTS _nina_unit_tests)
   add_test(NAME ${t} COMMAND tst_${t})
   set_tests_properties(${t} PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endforeach()
+# nina-car --ivx-control as the IVX System UI drives it: the real binary, her panel faked
+qt_add_executable(tst_ivx tests/tst_ivx.cpp)
+target_link_libraries(tst_ivx PRIVATE Qt6::Test)
+target_compile_definitions(tst_ivx PRIVATE NINA_CAR="$<TARGET_FILE:nina-car>"
+  FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+add_dependencies(tst_ivx nina-car)
+add_test(NAME ivx COMMAND tst_ivx)
+set_tests_properties(ivx PROPERTIES ENVIRONMENT "${TEST_ENV}")
 qt_add_executable(tst_qml tests/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE ${NINA_LINK} Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests"

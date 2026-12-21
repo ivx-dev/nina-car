@@ -37,7 +37,7 @@ scenes are WebP: without Qt's WebP image plugin (qtimageformats) a card shows he
   the gRPC port, through fsttm-live's panel-bridge).
 
 Tests (`ctest`, offscreen): `tst_port` (the reading; the copies equal fsttm-live's with `-DFSTTM_LIVE_DIR`),
-`tst_screen` (the record's rules), `tst_qml` (her catalog, the host's card, Home, Settings), `tst_grpcjson` (fsttm-live's
+`tst_screen` (the record's rules), `tst_ivx` (nina-car --ivx-control as the System UI drives it), `tst_qml` (her catalog, the host's card, Home, Settings), `tst_grpcjson` (fsttm-live's
 protojson fixtures through QtProtobuf's typed messages and back, the same).
 
 ## Her car panel (`-DNINA_QT_CAR=ON`)
@@ -61,3 +61,25 @@ System UI imports `Nina` and places `CarPanel`; the module makes its own connect
 `nina-car` shows it by itself and renders it (both builds):
 
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=rhi nina-car --fake qt/tests/fixtures --talk [--card] --shot car.png
+
+### In her own window: the IVX persona component (`--ivx-control`)
+
+The IVX System UI starts her as its mandatory persona component (contract `ivx.persona/1`, ivx-hmi
+`system-ui/PersonaComponent.h`), in her own window, updated on her own. The car build installs her manifest,
+`share/ivx/components/nina.json`: `exec` is `nina-car --ivx-control` (relative to the manifest), `env` is
+`NINA_GRPC` (`-DNINA_IVX_GRPC=...`, by default `127.0.0.1:8771`); `NINA_TOKEN` comes from the System UI's own
+environment, never from the manifest. Her www (`share/nina/www`: personas/, nina-icons.js) and the module are found
+beside her binary, wherever the prefix is.
+
+On stdin/stdout, one line each way (at most 256 bytes; anything else on stdin is ignored):
+
+    nina-car -> System UI   ivx.persona/1 ready ivx-nina                 her frameless window exists (app id ivx-nina)
+    System UI -> nina-car   place <rev> <x> <y> <w> <h> <visible 0|1>    the persona region, global coordinates
+    nina-car -> System UI   applied <rev> <x> <y> <w> <h> 1              shown there, after the next frame
+                            applied <rev> <x> <y> <w> <h> 0              hidden, at once; her core, stream and state run on
+
+stdin closed: she ends within 1 s. She never restarts herself (the System UI does). Under Wayland (AGL) the
+compositor places her by app id (`--app-id`, default `ivx-nina`), so the position she reports is the placed one. On
+the host, with the System UI too:
+
+    nina-car --ivx-control --fake qt/tests/fixtures --talk        # or --panel ADDR (NINA_GRPC)

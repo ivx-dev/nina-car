@@ -1,0 +1,1 @@
+{"id":"nina","kind":"persona","contract":"ivx.persona/1","mandatory":true,"version":"@PROJECT_VERSION@","appId":"ivx-nina","exec":["@NINA_IVX_EXEC@","--ivx-control"],"env":{"NINA_GRPC":"@NINA_IVX_GRPC@"}}

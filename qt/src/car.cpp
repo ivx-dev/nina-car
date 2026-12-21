@@ -5,9 +5,14 @@
 //                                               a short conversation in it, her reply as she says it; --card: her
 //                                               tools' card open over her face
 //   [--size 370x336] [--assets DIR] [--shot FILE.png [--after MS]]: the view drawn into FILE after MS (1500), then done
+//   --ivx-control [--app-id ivx-nina]: the IVX System UI's persona component (contract ivx.persona/1, ivxcontrol.h):
+//                                               her own frameless window, placed and shown by the System UI's lines
+//                                               on stdin, reported on stdout; stdin closed: she ends
+// Installed (the car build): her www and the module Nina are found beside her (../share/nina/www, the QML dir).
 // Offscreen: QT_QPA_PLATFORM=offscreen; her face's shader needs QT_QUICK_BACKEND=rhi there (the software renderer draws
 // her plain frames).
 #include "fakeport.h"
+#include "ivxcontrol.h"
 #include "presenter.h"
 #ifdef NINA_QT_GRPC
 #include "grpcport.h"
@@ -22,6 +27,10 @@
 #include <QQuickStyle>
 #include <QQuickView>
 #include <QTimer>
+#include <chrono>
+#include <cstdio>
+#include <thread>
+#include <unistd.h>
 
 #ifndef NINA_QT_SHARED_MODULE
 Q_IMPORT_QML_PLUGIN(NinaPlugin) // the module linked in (the desktop build); shared (the car's): found on the import path
@@ -30,6 +39,12 @@ Q_IMPORT_QML_PLUGIN(NinaPlugin) // the module linked in (the desktop build); sha
 static QJsonObject fixture(const QString &dir, const QString &name) {
   QFile f(dir + "/" + name);
   return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject{};
+}
+
+// a path relative to her binary (the car build's installed layout), if it is there
+static QString besideHer(const char *rel) {
+  const QString d = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QString::fromUtf8(rel));
+  return *rel && QDir(d).exists() ? QDir::cleanPath(d) : QString();
 }
 
 int main(int argc, char **argv) {
@@ -44,11 +59,17 @@ int main(int argc, char **argv) {
   cl.addOption({"fake", "her panel faked from DIR's fixtures", "dir"});
   cl.addOption({"talk", "with --fake: a short conversation"});
   cl.addOption({"card", "with --fake: her tools' card open (the fixtures' screen record)"});
-  cl.addOption({"assets", "her screens' www", "dir", qEnvironmentVariable("NINA_ASSETS", QString::fromUtf8(NINA_ASSETS_DIR))});
+  QString www = besideHer(NINA_ASSETS_REL);
+  if (www.isEmpty()) www = QString::fromUtf8(NINA_ASSETS_DIR);
+  cl.addOption({"assets", "her screens' www", "dir", qEnvironmentVariable("NINA_ASSETS", www)});
   cl.addOption({"size", "the panel's size", "WxH", "370x336"});
   cl.addOption({"shot", "draw the view into FILE.png and end", "file"});
   cl.addOption({"after", "the shot after MS", "ms", "1500"});
+  cl.addOption({"ivx-control", "the IVX System UI's persona component (ivx.persona/1 on stdin/stdout)"});
+  cl.addOption({"app-id", "with --ivx-control: her window's app id (Wayland app_id)", "id", "ivx-nina"});
   cl.process(app);
+  const bool ivx = cl.isSet("ivx-control");
+  if (ivx) QGuiApplication::setDesktopFileName(cl.value("app-id")); // before her window: agl-shell places her by it
 
   Port *port = nullptr;
   FakePort *fake = nullptr;
@@ -85,8 +106,23 @@ int main(int argc, char **argv) {
   view.setResizeMode(QQuickView::SizeRootObjectToView);
   view.setColor(Qt::black);
   view.resize(wh.value(0).toInt(), wh.value(1).toInt());
+  if (const QString qml = besideHer(NINA_QML_REL); !qml.isEmpty()) view.engine()->addImportPath(qml);
   view.loadFromModule("Nina", "CarPanel");
   if (view.status() == QQuickView::Error) return 1;
+  if (ivx) { // her window exists, hidden until the System UI places it
+    view.setFlags(Qt::Window | Qt::FramelessWindowHint);
+    view.setTitle(cl.value("app-id"));
+    view.create();
+    auto *control = new IvxControl(&view, STDIN_FILENO, stdout, [&app] {
+      std::thread([] { // ended within 1 s, whatever her shutdown does
+        std::this_thread::sleep_for(std::chrono::milliseconds(900));
+        ::_exit(0);
+      }).detach();
+      app.quit();
+    }, &app);
+    control->ready(cl.value("app-id"));
+    return app.exec();
+  }
   view.show();
   if (cl.isSet("shot")) {
     const QString file = cl.value("shot");
