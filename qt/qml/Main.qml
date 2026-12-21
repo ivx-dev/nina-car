@@ -19,7 +19,7 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent
         spacing: 0
-        Rail { id: rail; Layout.fillHeight: true; Layout.preferredWidth: 64; leftPadding: 6 }
+        Rail { id: rail; focus: true; Layout.fillHeight: true; Layout.preferredWidth: 64; leftPadding: 6 }
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

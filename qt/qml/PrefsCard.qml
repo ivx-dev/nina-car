@@ -15,14 +15,14 @@ CardFrame {
     readonly property var labels: ({ language: "Language", voice_name: "Her voice", narration: "Narration",
         local: "Local voice", rhvoice: "RHVoice", paradee: "Paradee", mic_front: "Microphone front" })
     readonly property var tree: {
-        const ch = Presenter.choices, out = [];
+        const ch = Presenter.choices, out = [], has = (k) => (ch[k] || []).length > 0; // none (her state's null): not here
         const toggle = (key, label, words) => out.push({ row: { label: label, items: [{ toggle: { name: key } }, { text: { text: words } }] } });
         toggle("mic", "Microphone", "she hears this room");
         toggle("voice", "Her voice", "she speaks aloud");
-        if (ch.wake_word) toggle("wake_word", "Wake word", "she sleeps until she hears her name (at her next start)");
-        if (ch.noise_filter) toggle("noise_filter", "Noise filter", "taps, clicks and typing never reach her: only a voice does");
+        if (has("wake_word")) toggle("wake_word", "Wake word", "she sleeps until she hears her name (at her next start)");
+        if (has("noise_filter")) toggle("noise_filter", "Noise filter", "taps, clicks and typing never reach her: only a voice does");
         for (const key of ["language", "voice_name", "narration", "local", "rhvoice", "paradee", "mic_front"]) {
-            if (!ch[key]) continue;
+            if (!has(key)) continue;
             out.push({ row: { label: labels[key], items: [{ field: { name: key, type: "select",
                 options: ch[key].map(v => ({ value: v, text: v === "" ? "none" : v })) } }] } });
         }

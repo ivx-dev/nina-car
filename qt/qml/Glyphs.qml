@@ -16,8 +16,12 @@ Column {
         if (s.stage.what) out.unshift({ key: "stage", icon: s.stage.what === "photos" ? "mdi:image-multiple" : "mdi:youtube", end: 0, open: !s.stage.min });
         return out.slice(0, 5);
     }
-    // tap: the stage's glyph: docked when open, else opened; a card's: Screen.open (the open one's: docked)
-    function tap(key) {
+    // tap: the stage's glyph: docked when open, else opened; a card's: Screen.open (the open one's: docked). Its glyph is
+    // drawn anew with the record: it keeps her focus (refocus) when it had it, so Tab goes on from it
+    property string refocus: ""
+    Timer { id: forget; interval: 2000; onTriggered: g.refocus = "" }
+    function tap(key, focused) {
+        if (focused) { g.refocus = key; forget.restart(); }
         if (key === "stage") { if (Presenter.screen.stage.min) Presenter.screen.open("stage"); else Presenter.screen.stageDock(); return; }
         Presenter.screen.open(key);
     }
@@ -42,8 +46,9 @@ Column {
                 width: 44; height: 44
                 padding: 0
                 focusPolicy: Qt.StrongFocus
-                onClicked: g.tap(modelData.key)
-                Keys.onReturnPressed: g.tap(modelData.key)
+                onClicked: g.tap(modelData.key, b.activeFocus)
+                Keys.onReturnPressed: g.tap(modelData.key, true)
+                Component.onCompleted: if (g.refocus === modelData.key) b.forceActiveFocus()
                 background: Rectangle { radius: 22; color: b.down || modelData.open ? Theme.accent : Qt.rgba(0, 0, 0, 0.55); border.color: Theme.fieldBorder; FocusRing { r: 22 } }
                 contentItem: Item { Image { anchors.centerIn: parent; source: "image://icon/" + modelData.icon; sourceSize: Qt.size(24, 24) } }
             }

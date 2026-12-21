@@ -19,6 +19,7 @@ Column {
             padding: 0
             focusPolicy: Qt.StrongFocus
             Accessible.name: modelData.title
+            focus: index === 0 // where her focus starts: Tab goes on from here (a rotary binding too)
             onClicked: r.current = index
             Keys.onReturnPressed: r.current = index
             background: Rectangle {
