@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QtTest>
+#include <QSignalSpy>
 
 static QJsonObject fixture(const QString &name) {
   QFile f(QString(FIXTURES) + "/" + name);
@@ -46,6 +47,26 @@ private slots:
     fake->start();
   }
   void cleanup() { delete screen; delete fake; }
+  // her setup opened here, then her core's restart (the link lost, her state again): done, once. CONTROL: a link lost
+  // and back without her setup opened here is no setup's end
+  void setupDoneAfterItsRestart() {
+    qputenv("NINA_QT_OPEN_LOG", "1");
+    FakePort port;
+    Presenter p(&port, QUrl());
+    QSignalSpy done(&p, &Presenter::setupDone);
+    port.setState(QJsonObject{{"facts", QJsonObject{{"panel", QJsonObject{{"web", "127.0.0.1:41241"}}}}}});
+    port.start();
+    port.drop(); port.start();
+    QCOMPARE(done.count(), 0); // CONTROL: no setup opened here
+    p.openSetup();
+    QCOMPARE(p.opened(), QString("http://127.0.0.1:41241/nina/setup.html?app=qt"));
+    port.start(); // a state while her setup is open (no restart): not done
+    QCOMPARE(done.count(), 0);
+    port.drop(); port.start(); // her setup's restart
+    QCOMPARE(done.count(), 1);
+    port.drop(); port.start(); // a later restart: not her setup's
+    QCOMPARE(done.count(), 1);
+  }
   // aside (another profile's window in front): told to her core, and again when she starts again (not kept there)
   void asideToldAndToldAgain() {
     FakePort port;

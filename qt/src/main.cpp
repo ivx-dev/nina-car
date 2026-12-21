@@ -162,6 +162,8 @@ int main(int argc, char **argv) {
       win->requestActivate();
       pr->countRaise();
     });
+    // her setup done in the browser (her core back from its restart): her window to the front again
+    QObject::connect(p, &Presenter::setupDone, win, [win] { win->show(); win->raise(); win->requestActivate(); });
     core->startHome(cl.value("core"), Profiles::dir(id));
     return Opened_;
   };

@@ -87,6 +87,9 @@ signals:
   void faultChanged();
   void openedChanged();
   void refused(const QString &what); // an act not done: its words
+  // setupDone: her setup, opened from here, ended: her core restarted with her keys and is back (main: her window to
+  // the front, the browser's page left behind; the user, 2026-12-21: "we need some go back mechanism")
+  void setupDone();
 
 private:
   void tellAside();
@@ -98,6 +101,7 @@ private:
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
   QString fault_, account_, profile_, opened_;
   bool setupDue_ = false;
+  bool inSetup_ = false, setupRestart_ = false; // her setup opened here; her core gone since (her setup's restart)
   int raised_ = 0;
   int aside_ = -1; // -1: nothing to tell (no profile); 0 off, 1 on
   bool asideOut_ = false, asideAgain_ = false; // tellAside: a call out; told again when its answer is back

@@ -16,6 +16,7 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
   connect(port, &Port::link, this, [this](bool up) {
     if (up_ == up) return;
     up_ = up;
+    if (!up && inSetup_) setupRestart_ = true; // her setup's end: she restarts with her keys
     asideOut_ = false; // a call out on the link gone: told again with the next state
     emit linkChanged();
   });
@@ -50,6 +51,7 @@ void Presenter::takeState(const QJsonObject &s) {
   emit prefsChanged();
   emit stateChanged();
   screen_->follow(facts.value("screen").toObject()); // at the start; after a reconnect, the record it missed
+  if (setupRestart_) { inSetup_ = setupRestart_ = false; emit setupDone(); } // back from her setup's restart
 }
 
 void Presenter::takePlugins(const QJsonArray &ps) {
@@ -140,7 +142,8 @@ void Presenter::tellAside() {
 void Presenter::openSetup() {
   const QString web = panel_.value("web").toString();
   if (web.isEmpty() || web.startsWith("unix:")) { emit refused("her panel's web address is not known yet"); return; }
-  opened_ = (web.contains("://") ? web : "http://" + web) + "/nina/setup.html";
+  opened_ = (web.contains("://") ? web : "http://" + web) + "/nina/setup.html?app=qt";
+  inSetup_ = true;
   emit openedChanged();
   if (qEnvironmentVariableIsSet("NINA_QT_OPEN_LOG")) qInfo("open: %s", qPrintable(opened_));
   else QDesktopServices::openUrl(QUrl(opened_));
