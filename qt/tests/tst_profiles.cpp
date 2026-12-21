@@ -13,6 +13,8 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -137,6 +139,67 @@ private slots:
     const QString was = a.front();
     { Front c("cccc3333", file); QTRY_VERIFY(c.aside()); } // a window opened and closed without being activated
     QCOMPARE(a.front(), was);                                // the file as it was
+  }
+  // shared (another Nina on this machine, --house; the user 2026-12-21: "window in front gets it"): the window in front
+  // hears; given up (behind, closed), no profile hears. CONTROL: a window not in front gives nothing up
+  void sharedTheWindowInFrontHearsAndGivesItUp() {
+    const QString file = home_.filePath("run/nina-qt/front-shared");
+    Front a("aaaa1111", file), b("bbbb2222", file);
+    a.setShared(true); b.setShared(true);
+    QTRY_VERIFY(a.aside() && b.aside()); // no window in front yet: the house's hears
+    QSignalSpy aIn(&a, &Front::inFrontChanged), aGone(&a, &Front::released);
+    a.take();
+    QTRY_VERIFY(!a.aside() && a.inFront());
+    QTRY_VERIFY(b.aside());
+    QCOMPARE(aIn.size(), 1);
+    b.release(); // CONTROL: B not in front: nothing given up
+    QCOMPARE(a.front(), QString("aaaa1111"));
+    a.release(); // A behind
+    QCOMPARE(aGone.size(), 1);
+    QCOMPARE(a.front(), QString());
+    QTRY_VERIFY(a.aside() && !a.inFront() && b.aside());
+    b.take();
+    QTRY_VERIFY(!b.aside() && a.aside());
+  }
+  // House: told "aside for:20s" when a window of this app comes in front and again while it stays; "off" when the front
+  // goes to no one; nothing when this window goes behind another of hers (that one tells it)
+  void theHouseIsToldAside() {
+    QTcpServer srv;
+    QVERIFY(srv.listen(QHostAddress::LocalHost));
+    QStringList bodies;
+    connect(&srv, &QTcpServer::newConnection, this, [&] {
+      while (QTcpSocket *c = srv.nextPendingConnection()) {
+        connect(c, &QTcpSocket::readyRead, c, [&bodies, c] {
+          const QByteArray all = c->property("buf").toByteArray() + c->readAll();
+          c->setProperty("buf", all);
+          const int h = all.indexOf("\r\n\r\n");
+          if (h < 0) return;
+          const QByteArray head = all.left(h).toLower();
+          const int at = head.indexOf("content-length:");
+          const int len = at < 0 ? 0 : head.mid(at + 15, head.indexOf("\r\n", at) - at - 15).trimmed().toInt();
+          if (all.size() < h + 4 + len) return;
+          QVERIFY(all.startsWith("POST /api/do "));
+          bodies << QString::fromUtf8(all.mid(h + 4, len));
+          c->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+          c->disconnectFromHost();
+        });
+      }
+    });
+    House h(QUrl(QString("http://127.0.0.1:%1").arg(srv.serverPort())));
+    QSignalSpy answers(&h, &House::answered);
+    h.inFront(true);
+    QTRY_COMPARE(bodies.size(), 1);
+    QCOMPARE(bodies.at(0), QString(R"({"action":"aside","arg":"for:20s"})"));
+    QTRY_VERIFY_WITH_TIMEOUT(bodies.size() >= 2, 10000); // renewed while in front (every 8 s)
+    QCOMPARE(bodies.at(1), bodies.at(0));
+    h.inFront(false); // behind another window of hers: no renewal, no off
+    const int n = bodies.size();
+    QTest::qWait(300);
+    QCOMPARE(bodies.size(), n);
+    h.free();
+    QTRY_COMPARE(bodies.size(), n + 1);
+    QCOMPARE(bodies.last(), QString(R"({"action":"aside","arg":"off"})"));
+    QTRY_VERIFY(answers.size() == bodies.size() && answers.last().at(1).toBool());
   }
 };
 

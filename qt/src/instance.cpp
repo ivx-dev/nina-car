@@ -1,9 +1,14 @@
 #include "instance.h"
 #include "profiles.h"
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocalSocket>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QSaveFile>
 #include <QTimer>
 
@@ -76,12 +81,58 @@ void Front::take() {
   look();
 }
 
-// look: aside when another profile is in front (none yet: hers, as a window alone is)
+void Front::release() {
+  if (front() != id_) return;
+  QSaveFile f(file_);
+  if (f.open(QIODevice::WriteOnly)) { f.write(""); f.commit(); }
+  look();
+  emit released();
+}
+
+// look: aside when another profile is in front (none yet: hers, as a window alone is); shared: aside unless in front
 void Front::look() {
   const QString f = front();
-  const bool aside = !f.isEmpty() && f != id_;
+  const bool in = f == id_;
+  if (in != inFront_) { inFront_ = in; emit inFrontChanged(in); }
+  const bool aside = shared_ ? !in : !f.isEmpty() && !in;
   if (told_ && aside == aside_) return;
   told_ = true;
   aside_ = aside;
   emit asideChanged(aside);
+}
+
+House::House(const QUrl &panel, QObject *parent) : QObject(parent), url_(panel.resolved(QUrl("/api/do"))) {
+  renew_.setInterval(8000);
+  connect(&renew_, &QTimer::timeout, this, [this] { tell("for:20s"); });
+}
+
+void House::inFront(bool on) {
+  if (!on) { renew_.stop(); return; }
+  tell("for:20s");
+  renew_.start();
+}
+
+void House::free() {
+  renew_.stop();
+  tell("off");
+}
+
+void House::tell(const QString &arg) {
+  QNetworkRequest q(url_);
+  q.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+  q.setTransferTimeout(4000);
+  ++told_;
+  QNetworkReply *r = net_.post(q, QJsonDocument(QJsonObject{{"action", "aside"}, {"arg", arg}}).toJson(QJsonDocument::Compact));
+  connect(r, &QNetworkReply::finished, this, [this, r, arg] {
+    const bool ok = r->error() == QNetworkReply::NoError;
+    if (!ok) qWarning("nina-qt: the house's Nina, aside %s: %s", qPrintable(arg), qPrintable(r->errorString()));
+    emit answered(arg, ok);
+    r->deleteLater();
+  });
+  if (quitting_) {
+    QEventLoop wait;
+    connect(r, &QNetworkReply::finished, &wait, &QEventLoop::quit);
+    QTimer::singleShot(1500, &wait, &QEventLoop::quit);
+    wait.exec();
+  }
 }

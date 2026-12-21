@@ -87,6 +87,8 @@ int main(int argc, char **argv) {
                 qEnvironmentVariable("NINA_ASSETS", QString::fromUtf8(NINA_ASSETS_DIR))});
   cl.addOption({"size", "the window's size", "WxH", "450x800"});
   cl.addOption({"stay", "seconds a page stays over her face", "seconds", qEnvironmentVariable("NINA_QT_STAY", "600")});
+  cl.addOption({"house", "another Nina on this machine (her panel's URL, e.g. http://127.0.0.1:8770): aside while a profile's "
+                         "window is in front, and the microphone the window's only while it is", "url", qEnvironmentVariable("NINA_QT_HOUSE")});
   cl.addOption({"fake", "a panel faked in the process, from DIR's *.protojson.json (development only)", "dir"});
   cl.process(app);
   quitOnSignal(&app);
@@ -96,6 +98,7 @@ int main(int argc, char **argv) {
   QQmlApplicationEngine engine;
   engine.addImageProvider("icon", new Icons(assets));
   auto *profiles = new Profiles(QCoreApplication::applicationFilePath(), cl.value("core").isEmpty() ? QString() : QFileInfo(cl.value("core")).absoluteFilePath(), cl.value("prepare"), &app);
+  profiles->setHouse(cl.value("house"));
   Profiles::setInstance(profiles);
 #ifdef NINA_QT_PROBE
   Probe *probe = nullptr;
@@ -154,6 +157,21 @@ int main(int argc, char **argv) {
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
     QObject::connect(win, &QWindow::activeChanged, front, [front, win] { if (win->isActive()) front->take(); });
     if (win->isActive()) front->take();
+    // another Nina on this machine (the house's): the microphone this window's only while it is in front; she aside
+    // meanwhile (House), and hearing again when no profile's window is in front
+    if (const QUrl house(cl.value("house")); house.isValid() && !house.isEmpty()) {
+      auto *h = new House(house, &app);
+      QObject::connect(front, &Front::inFrontChanged, h, &House::inFront);
+      QObject::connect(front, &Front::released, h, &House::free);
+      front->setShared(true);
+      if (front->inFront()) h->inFront(true);
+      // behind (another app in front, the window closed): the front given up, unless another window of hers took it
+      QObject::connect(win, &QWindow::activeChanged, front, [front, win] {
+        if (!win->isActive()) QTimer::singleShot(400, front, [front, win] { if (!win->isActive()) front->release(); });
+      });
+      QObject::connect(&app, &QCoreApplication::aboutToQuit, h, &House::quitting);
+      QObject::connect(&app, &QCoreApplication::aboutToQuit, front, &Front::release);
+    }
     // a second launch of this profile: this window to the front (Wayland: with that launch's activation token)
     QObject::connect(instance, &Instance::raise, win, [win, pr = p](const QString &t) {
       if (!t.isEmpty()) qputenv("XDG_ACTIVATION_TOKEN", t.toUtf8());

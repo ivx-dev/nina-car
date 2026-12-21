@@ -27,6 +27,7 @@ public:
   // app: this program (its launchers' Exec); core: her core (nina-local), named in them too
   Profiles(const QString &app, const QString &core, const QString &prepare, QObject *parent = nullptr);
   static Profiles *create(QQmlEngine *, QJSEngine *);
+  void setHouse(const QString &url) { house_ = url; } // --house, named in the launchers too
   static void setInstance(Profiles *p) { s_instance = p; }
 
   static QString dataHome();                      // $XDG_DATA_HOME, else ~/.local/share
@@ -56,7 +57,7 @@ signals:
 
 private:
   static Profiles *s_instance;
-  QString app_, core_, prepare_, busy_, fault_;
+  QString app_, core_, prepare_, house_, busy_, fault_;
   QProcess prep_;
   bool writeProfile(const QString &id, const QString &account) const;
 };

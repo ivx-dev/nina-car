@@ -80,7 +80,8 @@ bool Profiles::writeLauncher(const QString &id) const {
   if (!f.open(QIODevice::WriteOnly)) return false;
   f.write(QString("[Desktop Entry]\nType=Application\nName=%1\nComment=Nina, her profile %2\n"
                   "Exec=\"%3\" --profile %2%4\nIcon=nina\nTerminal=false\nCategories=Utility;\nStartupWMClass=nina-%2\n")
-              .arg(name, id, app_, core_.isEmpty() ? QString() : " --core \"" + core_ + "\"").toUtf8());
+              .arg(name, id, app_, (core_.isEmpty() ? QString() : " --core \"" + core_ + "\"")
+                                       + (house_.isEmpty() ? QString() : " --house \"" + house_ + "\"")).toUtf8());
   return f.commit();
 }
 
