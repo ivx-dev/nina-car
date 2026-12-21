@@ -50,7 +50,7 @@ CardFrame {
     }
     Loader { // her guided setup, in the browser on her web
         active: !!pc.web && !pc.web.startsWith("unix:")
-        sourceComponent: Component { EButton { d: ({ text: "Set her up", ghost: true, act: { path: "setup" } }); ctx: pc; inRow: false } }
+        sourceComponent: Component { EButton { d: ({ text: Presenter.account ? "Set her up again" : "Set her up", ghost: true, act: { path: "setup" } }); ctx: pc; inRow: false } }
     }
     function buttonName(text, what) { return "panel-setup"; }
     function nameOf(name) { return "panel." + name; }

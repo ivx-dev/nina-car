@@ -77,7 +77,12 @@ void Presenter::takeEvent(const QJsonObject &e) {
     if (c.value("qr").toString().isEmpty() && c.value("text").toString().isEmpty()) codes_.remove(k);
     else codes_.insert(k, QVariantMap{{"qr", c.value("qr").toString()}, {"text", c.value("text").toString()}});
     emit cardsChanged();
-  } else if (e.contains("plugins")) takePlugins(e.value("plugins").toObject().value("plugins").toArray());
+  } else if (e.contains("plugins")) { // her settings: her plugins, and her account when she signed in since her state
+    const QJsonObject p = e.value("plugins").toObject();
+    const QString a = p.value("account").toString();
+    if (!a.isEmpty() && a != account_) { account_ = a; emit stateChanged(); }
+    takePlugins(p.value("plugins").toArray());
+  }
   else if (e.contains("turn")) {
     const QJsonObject t = e.value("turn").toObject();
     if (!t.value("note").toBool()) { heard_ = t.value("text").toString().trimmed(); say("you", heard_); }
