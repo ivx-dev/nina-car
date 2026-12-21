@@ -18,7 +18,7 @@ set(FSTTM_LIVE_DIR "" CACHE PATH "a checkout of fsttm-live: its api/panel/v1/pan
 # her screens' assets (scenes, icons): the web's own tree, not a copy
 set(NINA_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ha-ui/www/nina" CACHE PATH "her screens' www (scenes/, nina-icons.js)")
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg Test QuickTest)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg ShaderTools Test QuickTest)
 if(NINA_QT_GRPC)
   find_package(Qt6 6.8 COMPONENTS Protobuf ProtobufWellKnownTypes Grpc)
   if(NOT Qt6Grpc_FOUND OR NOT Qt6ProtobufWellKnownTypes_FOUND)
@@ -74,6 +74,8 @@ qt_add_qml_module(ninaview
     qml/StageCard.qml
     qml/OnYourPhone.qml
 )
+# her face's shader (FaceView: the frames over the depth map), compiled to .qsb at build
+qt_add_shaders(ninaview "ninaview_shaders" PREFIX "/qt/qml/Nina" FILES shaders/face.frag)
 target_include_directories(ninaview PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(ninaview PUBLIC NINA_ASSETS_DIR="${NINA_ASSETS_DIR}"
   NINA_PROTO="${CMAKE_CURRENT_SOURCE_DIR}/proto/panel.proto")

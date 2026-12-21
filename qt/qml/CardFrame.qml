@@ -1,6 +1,6 @@
 // CardFrame: her card's frame (nina-ui.js Base.frame): her dark ground, a scene's frames behind (the first, then the
 // next after 4 s), darkened at the top; a head (its icon in a glass circle, title, subtitle, controls on the right);
-// its content. A scene not drawn (no WebP plugin in this Qt): her ground alone.
+// its content. A scene not drawn (a Qt without its WebP plugin): her ground alone.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts

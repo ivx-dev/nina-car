@@ -1,7 +1,7 @@
 // FaceView: her face, the whole panel (nina-card.js upright): her persona's face (its frames: neutral, talking while she
-// speaks, a blink now and then; her dark ground and her orb where the frames can't be read), what the person said and
-// her answer at the bottom with a line to write to her; the card her screen shows open over her lower half (a tool's,
-// the stage) and the glyphs of the others on the edge (Glyphs).
+// speaks, a blink now and then, her head's drift over its depth map; her dark ground and her orb where the frames can't be
+// read), what the person said and her answer at the bottom with a line to write to her; the card her screen shows open
+// over her lower half (a tool's, the stage) and the glyphs of the others on the edge (Glyphs).
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -23,7 +23,7 @@ Item {
     function frame(name) { return Presenter.assets.toString().replace(/\/?$/, "/") + "personas/" + persona + "/" + name + ".webp"; }
 
     Rectangle { anchors.fill: parent; color: Theme.ground }
-    Rectangle { // her orb, large, where her face can't be shown (no WebP reader)
+    Rectangle { // her orb, large, while her face loads or where it can't be read
         visible: base.status !== Image.Ready
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -parent.height * 0.12
@@ -34,24 +34,154 @@ Item {
         }
         opacity: Presenter.status.awake ? 0.9 : 0.45
     }
-    Image {
-        id: base
-        objectName: "face"
-        anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        verticalAlignment: Image.AlignTop
-        asynchronous: true
-        source: face.frame("neutral")
+
+    // Her face (nina-card.js face, animate, gl3d), natively: five frames drawn as edits of one portrait that differ only at
+    // the mouth and the eyes; the base never leaves, an overlay's weight eases in and out (70 ms the mouth, 110 the eyes,
+    // 400 the smile). While she speaks her mouth cycles at random (no lip sync), she blinks every few seconds, and her
+    // head drifts a little over the persona's depth map (one shader, face.frag); asleep, her eyes settle closed and the
+    // drawing rests until she wakes. After a reply she may smile. With her voice off, her face "speaks" her written reply
+    // as long as saying it would take. No depth map, or no shader: the frames crossfade and sway as the web's CSS face.
+    readonly property var st: Presenter.status
+    readonly property bool asleep: !st.mind && !st.awake
+    readonly property bool lean: !!st.hearing && !st.speaking        // she listens: her head leans in
+    property double talkUntil: 0
+    property string lastSaid: ""
+    Connections {
+        target: Presenter
+        function onSaidChanged() {
+            if (Presenter.said === face.lastSaid) return;
+            face.lastSaid = Presenter.said;
+            if (Presenter.prefs.voice === false && Presenter.said)
+                face.talkUntil = Math.max(face.talkUntil, Date.now() + Math.min(20000, 600 + Presenter.said.length * 65));
+        }
+        function onStatusChanged() { motion.wake(); }
     }
-    Image { // her mouth while she speaks, her eyes now and then
-        id: over
+    // targets (0 or 1) her timers set; weights eased towards them each frame
+    property real tTalkA: 0; property real tTalkB: 0; property real tBlink: 0; property real tSmile: 0
+    property real wTalkA: 0; property real wTalkB: 0; property real wBlink: 0; property real wSmile: 0
+    property real ox: 0; property real oy: 0; property real zoom: 1.05
+    property bool wasSpeaking: false
+    function talking() { return !!st.speaking || Date.now() < talkUntil; }
+    onAsleepChanged: tBlink = asleep ? 1 : 0
+
+    Timer { // her blinks: every 2.5–6.3 s awake, now and then a double one
+        id: blinker
+        interval: 1500; repeat: false; running: face.visible && base.status === Image.Ready
+        onTriggered: {
+            if (!face.asleep) {
+                face.tBlink = 1; blinkOff.start();
+                if (Math.random() < 0.15) blinkAgain.start();
+            }
+            interval = 2500 + Math.random() * 3800; start();
+        }
+    }
+    Timer { id: blinkOff; interval: 120; onTriggered: face.tBlink = face.asleep ? 1 : 0 }
+    Timer { id: blinkAgain; interval: 300; onTriggered: { face.tBlink = 1; blinkOff.interval = 110; blinkOff.start(); } }
+    Timer { // her mouth while she speaks: a or b or closed, at random every 85–180 ms; after, maybe a smile
+        id: mouther
+        interval: 120; repeat: false; running: face.visible && base.status === Image.Ready
+        onTriggered: {
+            if (face.talking()) {
+                const r = Math.random();
+                face.tTalkA = r < 0.4 ? 1 : 0; face.tTalkB = r >= 0.4 && r < 0.75 ? 1 : 0;
+                face.wasSpeaking = true; motion.wake();
+                interval = 85 + Math.random() * 95;
+            } else {
+                if (face.wasSpeaking) {
+                    face.wasSpeaking = false; face.tTalkA = 0; face.tTalkB = 0;
+                    if (Math.random() < 0.55) { face.tSmile = 1; smileOff.interval = 1400 + Math.random() * 1200; smileOff.start(); }
+                }
+                interval = 120;
+            }
+            start();
+        }
+    }
+    Timer { id: smileOff; onTriggered: face.tSmile = 0 }
+    Timer { // her frames: 30 a second while she listens or speaks, 15 awake and quiet; asleep and settled, none
+        id: motion
+        property double last: Date.now()
+        property int still: 0
+        function wake() { still = 0; if (!running && face.visible) { last = Date.now(); start(); } }
+        interval: (face.st.speaking || face.st.hearing || face.talking()) ? 33 : 66
+        repeat: true
+        running: face.visible && base.status === Image.Ready
+        onTriggered: {
+            const now = Date.now(), dt = Math.min(250, now - last); last = now;
+            const ease = (w, t, tau) => w + (t - w) * Math.min(1, dt / tau);
+            face.wTalkA = ease(face.wTalkA, face.tTalkA, 70); face.wTalkB = ease(face.wTalkB, face.tTalkB, 70);
+            face.wBlink = ease(face.wBlink, face.tBlink, 110); face.wSmile = ease(face.wSmile, face.tSmile, 400);
+            const settled = Math.abs(face.tTalkA - face.wTalkA) + Math.abs(face.tTalkB - face.wTalkB)
+                          + Math.abs(face.tBlink - face.wBlink) + Math.abs(face.tSmile - face.wSmile) < 0.02;
+            if (face.asleep && settled) { if (++still > 8) { stop(); return; } } else still = 0;
+            const s = now / 1000, slow = face.asleep, fast = !!face.st.speaking;
+            const amp = slow ? 0.012 : fast ? 0.03 : 0.025, sp = slow ? 0.6 : fast ? 1.4 : 1;
+            const tx = amp * Math.sin(s * sp * 2 * Math.PI / 9) + (face.lean ? 0.02 : 0);
+            const ty = amp * 0.5 * Math.sin(s * sp * 2 * Math.PI / 13 + 1);
+            face.ox += (tx - face.ox) * Math.min(1, dt / 600); face.oy += (ty - face.oy) * Math.min(1, dt / 600);
+            face.zoom = 1.05 + 0.004 * Math.sin(s * 2 * Math.PI / 4.5);
+        }
+    }
+
+    Item { // the frames: the shader's textures (an Image hidden gives none: they stay shown, under it), and themselves the
+        // face where the shader is not
+        id: rig
         anchors.fill: parent
-        fillMode: Image.PreserveAspectCrop
-        verticalAlignment: Image.AlignTop
-        visible: base.status === Image.Ready && source != ""
-        property int n: 0
-        source: Presenter.status.speaking ? face.frame(n % 2 ? "talk-b" : "talk-a") : n % 30 === 29 ? face.frame("blink") : ""
-        Timer { interval: Presenter.status.speaking ? 160 : 140; repeat: true; running: base.status === Image.Ready; onTriggered: over.n++ }
+        transform: gl.on ? [] : sway
+        readonly property list<QtObject> sway: [
+            Rotation { origin.x: rig.width / 2; origin.y: rig.height * 0.62; angle: face.ox * 28 },
+            Translate { x: face.ox * rig.width * 0.12; y: face.oy * rig.height * 0.12 },
+            Scale { origin.x: rig.width / 2; origin.y: rig.height * 0.62; xScale: face.zoom - 0.01; yScale: face.zoom - 0.01 }
+        ]
+        component Frame: Image {
+            anchors.fill: parent
+            fillMode: Image.PreserveAspectCrop
+            verticalAlignment: Image.AlignTop
+            asynchronous: true
+            smooth: true
+            property bool there: status === Image.Ready
+        }
+        Frame { id: base; objectName: "face"; source: face.frame("neutral") }
+        Frame { id: talkA; source: face.frame("talk-a"); opacity: face.wTalkA }
+        Frame { id: talkB; source: face.frame("talk-b"); opacity: face.wTalkB }
+        Frame { id: smile; source: face.frame("smile"); opacity: face.wSmile }
+        Frame { id: blink; source: face.frame("blink"); opacity: face.wBlink }
+        Frame { id: depth; source: face.frame("depth"); visible: false }
+    }
+    ShaderEffect {
+        id: gl
+        objectName: "face-gl"
+        anchors.fill: parent
+        readonly property bool on: base.there && depth.there && status !== ShaderEffect.Error
+        visible: on
+        // a persona without an overlay yet: the base in its place, weight 0
+        property var t0: base
+        property var t1: talkA.there ? talkA : base
+        property var t2: talkB.there ? talkB : base
+        property var t3: blink.there ? blink : base
+        property var t4: smile.there ? smile : base
+        property var td: depth
+        property real w1: talkA.there ? face.wTalkA : 0
+        property real w2: talkB.there ? face.wTalkB : 0
+        property real w3: blink.there ? face.wBlink : 0
+        property real w4: smile.there ? face.wSmile : 0
+        property real zoom: face.zoom
+        property vector2d off: Qt.vector2d(face.ox, face.oy)
+        // object-fit: cover, object-position 50% 35%
+        readonly property real ia: base.implicitHeight > 0 ? base.implicitWidth / base.implicitHeight : 1
+        readonly property real ca: height > 0 ? width / height : 1
+        property vector2d vis: ca > ia ? Qt.vector2d(1, ia / ca) : Qt.vector2d(ca / ia, 1)
+        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * 0.35)
+        fragmentShader: "qrc:/qt/qml/Nina/shaders/face.frag.qsb"
+        onStatusChanged: if (status === ShaderEffect.Error) console.warn("nina-qt: her face's shader:", log)
+    }
+    Rectangle { // darker at the top (her bar) and at the bottom (nina-card.js .face::after)
+        anchors.fill: parent
+        visible: base.there
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.rgba(20 / 255, 16 / 255, 14 / 255, 0.55) }
+            GradientStop { position: 0.18; color: "transparent" }
+            GradientStop { position: 1; color: "transparent" }
+        }
     }
     Rectangle { // her lower part darker, her words read on it
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
