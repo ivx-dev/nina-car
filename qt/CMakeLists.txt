@@ -53,10 +53,11 @@ qt_add_qml_module(ninaview
     src/icons.h src/icons.cpp
     src/profiles.h src/profiles.cpp
     src/instance.h src/instance.cpp
+    src/senses.h src/senses.cpp
   QML_FILES
     qml/Theme.qml
     qml/Main.qml
-    qml/Panel.qml qml/PanelCard.qml qml/Picker.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
+    qml/Panel.qml qml/Chat.qml qml/PanelCard.qml qml/Picker.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
     qml/HeadButton.qml
     qml/HerSwitch.qml
@@ -100,7 +101,7 @@ target_link_libraries(nina-qt PRIVATE ninaview ninaviewplugin)
 # tests (ctest): the port's reading, the screen record's rules, the catalog and a plugin's card in QML; offscreen
 enable_testing()
 set(TEST_ENV "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-foreach(t port screen)
+foreach(t port screen senses)
   qt_add_executable(tst_${t} tests/tst_${t}.cpp)
   target_link_libraries(tst_${t} PRIVATE ninaview ninaviewplugin Qt6::Test)
   target_compile_definitions(tst_${t} PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"

@@ -101,9 +101,31 @@ void Front::look() {
   emit asideChanged(aside);
 }
 
-House::House(const QUrl &panel, QObject *parent) : QObject(parent), url_(panel.resolved(QUrl("/api/do"))) {
+House::House(const QUrl &panel, QObject *parent)
+    : QObject(parent), url_(panel.resolved(QUrl("/api/do"))), state_(panel.resolved(QUrl("/api/state"))) {
   renew_.setInterval(8000);
   connect(&renew_, &QTimer::timeout, this, [this] { tell("for:20s"); });
+  connect(&look_, &QTimer::timeout, this, &House::read);
+}
+
+void House::watch(int everyMs) {
+  look_.setInterval(everyMs);
+  look_.start();
+  read();
+}
+
+// read: her state; she hears when she answers and her microphone is on
+void House::read() {
+  QNetworkRequest q(state_);
+  q.setTransferTimeout(3000);
+  QNetworkReply *r = net_.get(q);
+  connect(r, &QNetworkReply::finished, this, [this, r] {
+    bool on = false;
+    if (r->error() == QNetworkReply::NoError)
+      on = QJsonDocument::fromJson(r->readAll()).object().value("prefs").toObject().value("mic").toBool();
+    r->deleteLater();
+    if (on != hears_) { hears_ = on; emit hearsChanged(on); }
+  });
 }
 
 void House::inFront(bool on) {

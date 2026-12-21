@@ -11,8 +11,8 @@
 // every window watches that file. Another app in front changes nothing (the last Nina activated keeps hearing); a
 // window closing while in front leaves the file as it is, the next window activated takes it.
 //
-// Shared (another Nina on this machine: the house's, --house): the microphone is the window's only while it is in
-// front (the user, 2026-12-21: "window in front gets it"). A window gone behind or closed gives the front up (the file
+// Shared (another Nina on this machine: the house's, --house, while she hears: House::hears): the microphone is the
+// window's only while it is in front (the user, 2026-12-21: "window in front gets it"). A window gone behind or closed gives the front up (the file
 // emptied), and with no profile window in front every profile is aside and the house's Nina hears (House).
 #pragma once
 #include <QFileSystemWatcher>
@@ -72,12 +72,20 @@ public:
   void free();            // the front no one's: off at once
   void quitting() { quitting_ = true; } // the app ending: "off" waited for (1.5 s at most), or it never leaves
   int told() const { return told_; }
+  // hears: her panel answers and her microphone is on (her prefs), read every 5 s: only then does a profile's window
+  // step aside when it is not in front (the user, 2026-12-21: "we can stop localhost or just off its mic": with hers
+  // off or her stopped, the profile hears whatever window is in front, as with no house)
+  bool hears() const { return hears_; }
+  void watch(int everyMs = 5000);
 signals:
   void answered(const QString &arg, bool ok); // a call's answer (the tests')
+  void hearsChanged(bool on);
 private:
-  QUrl url_;
+  QUrl url_, state_;
   QNetworkAccessManager net_;
-  QTimer renew_;
+  QTimer renew_, look_;
+  bool hears_ = false;
+  void read();
   int told_ = 0;
   bool quitting_ = false;
   void tell(const QString &arg);

@@ -161,6 +161,36 @@ private slots:
     b.take();
     QTRY_VERIFY(!b.aside() && a.aside());
   }
+  // House::hears: her panel answering with her microphone on; off, or her panel gone: not (the profile then hears
+  // behind, too). CONTROL: on again, she hears again
+  void theHouseHearsOnlyWithHerMicOn() {
+    QTcpServer srv;
+    QVERIFY(srv.listen(QHostAddress::LocalHost));
+    bool mic = true;
+    connect(&srv, &QTcpServer::newConnection, this, [&] {
+      while (QTcpSocket *c = srv.nextPendingConnection()) {
+        connect(c, &QTcpSocket::readyRead, c, [&mic, c] {
+          if (!c->readAll().startsWith("GET /api/state ")) return;
+          const QByteArray b = QByteArray(R"({"status":{},"prefs":{"mic":)") + (mic ? "true" : "false") + "}}";
+          c->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                   + QByteArray::number(b.size()) + "\r\n\r\n" + b);
+          c->disconnectFromHost();
+        });
+      }
+    });
+    const quint16 port = srv.serverPort();
+    House h(QUrl(QString("http://127.0.0.1:%1").arg(port)));
+    QSignalSpy hears(&h, &House::hearsChanged);
+    h.watch(100);
+    QTRY_VERIFY(h.hears());
+    mic = false;
+    QTRY_VERIFY(!h.hears());
+    mic = true;
+    QTRY_VERIFY(h.hears()); // CONTROL
+    srv.close(); // her panel gone
+    QTRY_VERIFY(!h.hears());
+    QCOMPARE(hears.size(), 4);
+  }
   // House: told "aside for:20s" when a window of this app comes in front and again while it stays; "off" when the front
   // goes to no one; nothing when this window goes behind another of hers (that one tells it)
   void theHouseIsToldAside() {

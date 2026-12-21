@@ -80,9 +80,15 @@ void Presenter::takeEvent(const QJsonObject &e) {
   } else if (e.contains("plugins")) takePlugins(e.value("plugins").toObject().value("plugins").toArray());
   else if (e.contains("turn")) {
     const QJsonObject t = e.value("turn").toObject();
-    if (!t.value("note").toBool()) { heard_ = t.value("text").toString().trimmed(); emit saidChanged(); }
-  } else if (e.contains("replyDone")) { said_ = e.value("replyDone").toObject().value("said").toString().trimmed(); emit saidChanged(); }
-  else if (e.contains("explanation")) { said_ = e.value("explanation").toObject().value("text").toString().trimmed(); emit saidChanged(); }
+    if (!t.value("note").toBool()) { heard_ = t.value("text").toString().trimmed(); say("you", heard_); }
+  } else if (e.contains("replyDone")) { said_ = e.value("replyDone").toObject().value("said").toString().trimmed(); say("nina", said_); }
+  else if (e.contains("explanation")) { said_ = e.value("explanation").toObject().value("text").toString().trimmed(); say("nina", said_); }
+}
+
+void Presenter::say(const QString &who, const QString &text) {
+  if (!text.isEmpty()) conversation_.append(QVariantMap{{"who", who}, {"text", text}});
+  while (conversation_.size() > 20) conversation_.removeFirst();
+  emit saidChanged();
 }
 
 Port::Answer Presenter::answer(const QJSValue &done, const QString &what) {

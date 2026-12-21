@@ -64,6 +64,23 @@ Item {
     property real turnGain: 2.2 // her head's turn per unit of drift (face.vert): her nose ~2.5% of the window at most
     property bool wasSpeaking: false
     function talking() { return !!st.speaking || Date.now() < talkUntil; }
+    // her senses (the app's Senses, from this machine's sound; none in the tests): her voice's loudness as it plays,
+    // her mouth open by it (lip sync: closed, talk-a, talk-b, the wider); where the person speaking is, her head turned
+    // to them while they speak and for a while after (the user, 2026-12-21: "gazing towards the speaker")
+    readonly property var senses: typeof Senses !== "undefined" ? Senses : null
+    property real voice: 0; property double voiceAt: 0
+    property real gaze: 0; property double gazeAt: 0
+    function synced() { return Date.now() - voiceAt < 200; }
+    readonly property bool speaks: !!st.speaking && Presenter.prefs.voice !== false && !st.aside
+    onSpeaksChanged: if (senses) senses.speaking(speaks)
+    readonly property bool hears: !!st.hearing && !st.speaking
+    onHearsChanged: if (senses) senses.listening(hears)
+    Connections {
+        target: face.senses
+        ignoreUnknownSignals: true
+        function onVoice(l) { face.voice = l; face.voiceAt = Date.now(); }
+        function onHeard(x) { face.gaze += (x - face.gaze) * 0.4; face.gazeAt = Date.now(); motion.wake(); }
+    }
     onAsleepChanged: tBlink = asleep ? 1 : 0
 
     Timer { // her blinks: every 2.5–6.3 s awake, now and then a double one
@@ -83,7 +100,12 @@ Item {
         id: mouther
         interval: 120; repeat: false; running: face.visible && base.status === Image.Ready
         onTriggered: {
-            if (face.talking()) {
+            if (face.talking() && face.synced()) { // by her voice: opening with its loudness
+                const o = face.voice, c = (v) => Math.max(0, Math.min(1, v));
+                face.tTalkA = c((o - 0.12) / 0.25) * (1 - c((o - 0.5) / 0.3)); face.tTalkB = c((o - 0.45) / 0.35);
+                face.wasSpeaking = true; motion.wake();
+                interval = 40;
+            } else if (face.talking()) { // no voice to follow (written, or no senses): at random
                 const r = Math.random();
                 face.tTalkA = r < 0.4 ? 1 : 0; face.tTalkB = r >= 0.4 && r < 0.75 ? 1 : 0;
                 face.wasSpeaking = true; motion.wake();
@@ -117,7 +139,9 @@ Item {
             if (face.asleep && settled) { if (++still > 8) { stop(); return; } } else still = 0;
             const s = now / 1000, slow = face.asleep, fast = !!face.st.speaking;
             const amp = slow ? 0.012 : fast ? 0.03 : 0.025, sp = slow ? 0.6 : fast ? 1.4 : 1;
-            const tx = amp * Math.sin(s * sp * 2 * Math.PI / 9) + (face.lean ? 0.02 : 0);
+            // toward the person who spoke: while they speak and 8 s after, then back to her own drift
+            const toward = now - face.gazeAt < 8000 ? face.gaze * 0.05 : 0;
+            const tx = amp * Math.sin(s * sp * 2 * Math.PI / 9) * (toward ? 0.4 : 1) + toward + (face.lean && !toward ? 0.02 : 0);
             const ty = amp * 0.5 * Math.sin(s * sp * 2 * Math.PI / 13 + 1);
             face.ox += (tx - face.ox) * Math.min(1, dt / 600); face.oy += (ty - face.oy) * Math.min(1, dt / 600);
             face.zoom = 1.05 + 0.004 * Math.sin(s * 2 * Math.PI / 4.5);
@@ -218,26 +242,11 @@ Item {
                 sourceComponent: face.stageOpen ? stageC : face.openGuest ? guestC : null
             }
         }
-        Label {
-            objectName: "heard"
-            visible: Presenter.heard !== ""
+        Chat { // the conversation, in her lower part: less of it while a card is open over her
             Layout.fillWidth: true
-            text: "“" + Presenter.heard + "”"
-            color: Theme.text2
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-        }
-        Label {
-            objectName: "said"
-            visible: Presenter.said !== ""
-            Layout.fillWidth: true
-            text: Presenter.said
-            color: Theme.text
-            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.8)
-            wrapMode: Text.Wrap
-            maximumLineCount: 5
-            elide: Text.ElideRight
+            Layout.rightMargin: 52 // her glyphs
+            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? 0.16 : 0.3))
+            visible: count > 0
         }
         Button { // a new profile: her setup (a Google account linked names it)
             id: setup

@@ -27,6 +27,8 @@ class Presenter : public QObject {
   Q_PROPERTY(Screen *screen READ screen CONSTANT)
   Q_PROPERTY(QString said READ said NOTIFY saidChanged)             // her last reply, or the person's last words
   Q_PROPERTY(QString heard READ heard NOTIFY saidChanged)
+  // conversation: what was said here, in order, the last 20 ({who: "you" or "nina", text}): her face's chat
+  Q_PROPERTY(QVariantList conversation READ conversation NOTIFY saidChanged)
   Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
@@ -48,6 +50,7 @@ public:
   QVariantMap codes() const { return codes_; }
   Screen *screen() const { return screen_; }
   QString said() const { return said_; }
+  QVariantList conversation() const { return conversation_; }
   QString heard() const { return heard_; }
   QUrl assets() const { return assets_; }
   QVariantMap panel() const { return panel_; }
@@ -108,6 +111,8 @@ private:
   quint64 prefsWrites_ = 0, prefsHeard_ = 0; // her prefs: writes sent, prefs events heard (a reply's turn: below) // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;
+  QVariantList conversation_;
+  void say(const QString &who, const QString &text); // a line of the conversation, the oldest let go past 20
   void takeState(const QJsonObject &s);
   void takeEvent(const QJsonObject &e);
   void takePlugins(const QJsonArray &ps);

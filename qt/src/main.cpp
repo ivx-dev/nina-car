@@ -20,6 +20,7 @@
 #include "icons.h"
 #include "presenter.h"
 #include "instance.h"
+#include "senses.h"
 #include "profiles.h"
 #include <QFileInfo>
 #ifdef NINA_QT_GRPC
@@ -35,6 +36,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQmlExtensionPlugin>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -96,6 +98,13 @@ int main(int argc, char **argv) {
   const QString assets = QDir(cl.value("assets")).absolutePath();
   const QStringList wh = cl.value("size").split('x');
   QQmlApplicationEngine engine;
+  // her face's senses (senses.h): this machine's sound, read while she speaks or listens; not offscreen (the tests'):
+  // NINA_QT_MIC another source than the default; NINA_QT_GAZE_FLIP=1 the microphone's channels the other way round
+  if (QGuiApplication::platformName() != "offscreen" && Senses::available()) {
+    auto *senses = new Senses(&app);
+    senses->setMic(qEnvironmentVariable("NINA_QT_MIC"), qEnvironmentVariable("NINA_QT_GAZE_FLIP") == "1" ? -8 : 8);
+    engine.rootContext()->setContextProperty("Senses", senses);
+  }
   engine.addImageProvider("icon", new Icons(assets));
   auto *profiles = new Profiles(QCoreApplication::applicationFilePath(), cl.value("core").isEmpty() ? QString() : QFileInfo(cl.value("core")).absoluteFilePath(), cl.value("prepare"), &app);
   profiles->setHouse(cl.value("house"));
@@ -163,7 +172,9 @@ int main(int argc, char **argv) {
       auto *h = new House(house, &app);
       QObject::connect(front, &Front::inFrontChanged, h, &House::inFront);
       QObject::connect(front, &Front::released, h, &House::free);
-      front->setShared(true);
+      // shared only while she hears (her mic on, her panel answering): else this window hears in front or behind
+      QObject::connect(h, &House::hearsChanged, front, &Front::setShared);
+      h->watch();
       if (front->inFront()) h->inFront(true);
       // behind (another app in front, the window closed): the front given up, unless another window of hers took it
       QObject::connect(win, &QWindow::activeChanged, front, [front, win] {
