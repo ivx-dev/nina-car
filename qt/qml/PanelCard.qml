@@ -40,6 +40,22 @@ CardFrame {
         }
     }
     Label {
+        objectName: "panel-account"
+        visible: Presenter.profile !== ""
+        text: Presenter.account ? "Her profile: " + Presenter.account : "Her profile is new: her setup links a Google account to it"
+        color: Theme.text2
+        font.pixelSize: Theme.small
+        wrapMode: Text.Wrap
+        width: parent ? parent.width : 0
+    }
+    Loader { // her guided setup, in the browser on her web
+        active: !!pc.web && !pc.web.startsWith("unix:")
+        sourceComponent: Component { EButton { d: ({ text: "Set her up", ghost: true, act: { path: "setup" } }); ctx: pc; inRow: false } }
+    }
+    function buttonName(text, what) { return "panel-setup"; }
+    function nameOf(name) { return "panel." + name; }
+    function act(a) { Presenter.openSetup(); }
+    Label {
         visible: !pc.web && !pc.grpc
         text: "Her panel has not said where it is."
         color: Theme.empty

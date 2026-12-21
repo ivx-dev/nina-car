@@ -51,6 +51,7 @@ FocusScope {
         border.color: Theme.err
         Label { id: fault; width: parent.width; padding: 12; text: Presenter.fault; color: Theme.err; wrapMode: Text.Wrap; font.pixelSize: Theme.small }
     }
+    Item { objectName: "opened"; readonly property string text: Presenter.opened } // the probe's: the address her setup was opened at
     TopBar {
         id: bar
         objectName: "top"

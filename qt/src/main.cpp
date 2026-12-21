@@ -1,4 +1,6 @@
 // nina-qt: her screens as a Qt/QML view of her panel (panel.v1 over gRPC). nina-live docs/design/qt-view.md.
+//   nina-qt [--core PATH] [--prepare CMD]     her profiles: a picker of them and "Add" (a browser's profiles)
+//   nina-qt --profile ID [--core PATH]        a profile's window: its core (nina-local -home DIR), started or attached
 //   nina-qt --core PATH [--config FILE]       her core started by the app, on a socket of its own
 //   nina-qt --panel ADDR [--token T]          a core already running (the car's, a test's bridge)
 //   [--assets DIR] [--size 450x800] [--stay SECONDS]
@@ -8,9 +10,15 @@
 // panel's token, sent as the call's authorization. --assets (or NINA_ASSETS): her screens' www (scenes/, personas/,
 // nina-icons.js). --stay: seconds a page stays over her face (600). --fake: a panel faked in the process, for a look
 // at the view while developing it (the suite runs the gRPC port).
+// Her profiles (Profiles: nina-live docs/design/qt-view.md step 7b): --profile ID (or the picker's choice) is her core
+// with -home its folder and its own stable socket; a second window of a profile attaches to the core answering there.
+// --prepare (or NINA_QT_PREPARE): what prepares a new profile's folder (CMD prepare DIR). Its window's desktop file name
+// is nina-<id> (its GNOME launcher's StartupWMClass): its windows grouped apart.
 #include "fakeport.h"
 #include "icons.h"
 #include "presenter.h"
+#include "profiles.h"
+#include <QFileInfo>
 #ifdef NINA_QT_GRPC
 #include "core.h"
 #include "grpcport.h"
@@ -63,7 +71,9 @@ int main(int argc, char **argv) {
   QCommandLineParser cl;
   cl.setApplicationDescription("Nina's screens, a Qt view of her panel (panel.v1)");
   cl.addHelpOption();
-  cl.addOption({"core", "her core (the nina binary), started on a socket of this app's own", "path", qEnvironmentVariable("NINA_CORE")});
+  cl.addOption({"profile", "her profile (its folder her core's home)", "id"});
+  cl.addOption({"prepare", "what prepares a new profile's folder (CMD prepare DIR)", "cmd", qEnvironmentVariable("NINA_QT_PREPARE")});
+  cl.addOption({"core", "her core (nina, or nina-local for profiles), started on a socket of this app's own", "path", qEnvironmentVariable("NINA_CORE")});
   cl.addOption({"config", "her core's config", "file", qEnvironmentVariable("NINA_CONFIG")});
   cl.addOption({"panel", "her panel's gRPC address (host:port or unix:/path)", "addr", qEnvironmentVariable("NINA_GRPC")});
   cl.addOption({"token", "her panel's token", "token", qEnvironmentVariable("NINA_TOKEN")});
@@ -76,54 +86,101 @@ int main(int argc, char **argv) {
   quitOnSignal(&app);
 
   const QString assets = QDir(cl.value("assets")).absolutePath();
-  Port *port = nullptr;
-#ifdef NINA_QT_GRPC
-  Core *core = nullptr;
+  const QStringList wh = cl.value("size").split('x');
+  QQmlApplicationEngine engine;
+  engine.addImageProvider("icon", new Icons(assets));
+  auto *profiles = new Profiles(QCoreApplication::applicationFilePath(), cl.value("core").isEmpty() ? QString() : QFileInfo(cl.value("core")).absoluteFilePath(), cl.value("prepare"), &app);
+  Profiles::setInstance(profiles);
+#ifdef NINA_QT_PROBE
+  Probe *probe = nullptr;
 #endif
+  // show: a window of the module (Main, Picker), the probe on it
+  const auto show = [&](const char *which, const QVariantMap &props) -> QQuickWindow * {
+    QVariantMap all = props;
+    all.insert("width", wh.value(0).toInt());
+    all.insert("height", wh.value(1).toInt());
+    engine.setInitialProperties(all);
+    engine.loadFromModule("Nina", which);
+    auto *w = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+#ifdef NINA_QT_PROBE
+    if (w && !probe) probe = Probe::start(w, &app);
+    else if (w) probe->setWindow(w);
+#endif
+    return w;
+  };
+
+  // view: her screen on a port; started when her core is (core: started here or attached), else at once
+  Presenter *p = nullptr;
+  const auto view = [&](Port *port, const QString &profile, bool fresh) -> bool {
+    p = new Presenter(port, QUrl::fromLocalFile(assets + "/"), &app);
+    Presenter::setInstance(p);
+    p->setProfile(profile, fresh);
+    if (!profile.isEmpty())
+      QObject::connect(p, &Presenter::stateChanged, profiles, [p, profiles, profile] { profiles->setAccount(profile, p->account()); });
+    return show("Main", {{"stay", cl.value("stay").toInt()}}) != nullptr;
+  };
+
+#ifdef NINA_QT_GRPC
+  // profile: its window, its core started on its folder or attached to the one answering on its socket
+  const auto profile = [&](const QString &id, bool fresh) -> bool {
+    if (!Profiles::validId(id) || !QFileInfo::exists(Profiles::dir(id))) { qCritical("nina-qt: no profile %s", qPrintable(id)); return false; }
+    if (cl.value("core").isEmpty()) { qCritical("nina-qt: --core PATH (nina-local): her profile's core"); return false; }
+    QGuiApplication::setDesktopFileName("nina-" + id);
+    const QString sock = Profiles::socketFor(id);
+    auto *core = new Core(&app);
+    core->setSocket(sock);
+    if (!view(new GrpcPort("unix://" + sock, cl.value("token"), &app), id, fresh)) return false;
+    QObject::connect(core, &Core::ready, p, [pr = p] { pr->setFault(""); pr->start(); });
+    QObject::connect(core, &Core::failed, p, [pr = p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); pr->setFault(w); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &Core::stop);
+    if (Core::live(sock)) core->attach(sock); // her core, another window's: shared, as a browser profile's
+    else core->startHome(cl.value("core"), Profiles::dir(id));
+    return true;
+  };
+#endif
+
   if (cl.isSet("fake")) {
     auto *f = new FakePort(&app);
     const QString d = cl.value("fake");
     f->setState(fixture(d, "state.protojson.json"));
     f->setCard("host", fixture(d, "host-card.protojson.json").value("uiCard").toObject().value("card").toObject());
     f->write(fixture(d, "ascreen.protojson.json"));
-    port = f;
-  } else {
-#ifdef NINA_QT_GRPC
-    if (!cl.value("core").isEmpty()) {
-      core = new Core(&app);
-      if (!cl.value("panel").isEmpty()) qWarning("nina-qt: --core given: --panel not used");
-      // her socket's address is known before she starts: the port made now, started when her socket is there
-      const QString sock = core->socketPathFor();
-      port = new GrpcPort("unix://" + sock, cl.value("token"), &app);
-    } else {
-      if (cl.value("panel").isEmpty()) { qCritical("nina-qt: --core PATH (her core, started here) or --panel ADDR (one running)"); return 2; }
-      port = new GrpcPort(cl.value("panel"), cl.value("token"), &app);
-    }
-#else
-    qCritical("nina-qt: built without the gRPC port (QtGrpc): only --fake");
-    return 2;
-#endif
+    if (!view(f, "", false)) return 1;
+    p->start();
+    return app.exec();
   }
-
-  auto *p = new Presenter(port, QUrl::fromLocalFile(assets + "/"), &app);
-  Presenter::setInstance(p);
-  QQmlApplicationEngine engine;
-  engine.addImageProvider("icon", new Icons(assets));
-  const QStringList wh = cl.value("size").split('x');
-  engine.setInitialProperties({{"width", wh.value(0).toInt()}, {"height", wh.value(1).toInt()}, {"stay", cl.value("stay").toInt()}});
-  engine.loadFromModule("Nina", "Main");
-  if (engine.rootObjects().isEmpty()) return 1;
-#ifdef NINA_QT_PROBE
-  Probe::start(qobject_cast<QQuickWindow *>(engine.rootObjects().first()), &app);
-#endif
 #ifdef NINA_QT_GRPC
-  if (core) {
-    QObject::connect(core, &Core::ready, p, [p] { p->setFault(""); p->start(); });
-    QObject::connect(core, &Core::failed, p, [p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); p->setFault(w); });
+  if (cl.isSet("profile")) {
+    if (!profile(cl.value("profile"), false)) return 2;
+    return app.exec();
+  }
+  if (!cl.value("panel").isEmpty()) {
+    if (!view(new GrpcPort(cl.value("panel"), cl.value("token"), &app), "", false)) return 1;
+    p->start();
+    return app.exec();
+  }
+  if (!cl.value("config").isEmpty()) { // one core of this window's own, on its config (no profile)
+    if (cl.value("core").isEmpty()) { qCritical("nina-qt: --config needs --core PATH"); return 2; }
+    auto *core = new Core(&app);
+    const QString sock = core->socketPathFor();
+    if (!view(new GrpcPort("unix://" + sock, cl.value("token"), &app), "", false)) return 1;
+    QObject::connect(core, &Core::ready, p, [pr = p] { pr->setFault(""); pr->start(); });
+    QObject::connect(core, &Core::failed, p, [pr = p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); pr->setFault(w); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &Core::stop);
     core->start(cl.value("core"), cl.value("config"));
-  } else
-#endif
-    p->start();
+    return app.exec();
+  }
+  // her profiles: the picker; the one chosen (or added) becomes this process's window
+  QQuickWindow *picker = show("Picker", {});
+  if (!picker) return 1;
+  QObject::connect(profiles, &Profiles::chosen, &app, [&, picker](const QString &id, bool fresh) {
+    if (!profile(id, fresh)) return;
+    picker->close();
+    picker->deleteLater();
+  }, Qt::QueuedConnection);
   return app.exec();
+#else
+  qCritical("nina-qt: built without the gRPC port (QtGrpc): only --fake");
+  return 2;
+#endif
 }

@@ -30,6 +30,9 @@ class Presenter : public QObject {
   Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
+  Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
+  Q_PROPERTY(QString profile READ profile CONSTANT)                 // the profile this window is ("": none)
+  Q_PROPERTY(QString opened READ opened NOTIFY openedChanged)       // the last address opened in the browser (her setup)
 public:
   Presenter(Port *port, const QUrl &assets, QObject *parent = nullptr);
   static Presenter *create(QQmlEngine *, QJSEngine *); // QML's: the one made in main (or a test's)
@@ -48,6 +51,13 @@ public:
   QUrl assets() const { return assets_; }
   QVariantMap panel() const { return panel_; }
   QString fault() const { return fault_; }
+  QString account() const { return account_; }
+  QString profile() const { return profile_; }
+  QString opened() const { return opened_; }
+  void setProfile(const QString &id, bool fresh) { profile_ = id; setupDue_ = fresh; }
+  // openSetup: her guided setup (setup.html on her panel's web, as bound) in the default browser; with
+  // NINA_QT_OPEN_LOG set (tests) only told (opened), no browser
+  Q_INVOKABLE void openSetup();
   void setFault(const QString &f) { if (f != fault_) { fault_ = f; emit faultChanged(); } }
 
   // the person's acts; done(error): "" when done
@@ -69,6 +79,7 @@ signals:
   void cardsChanged();
   void saidChanged();
   void faultChanged();
+  void openedChanged();
   void refused(const QString &what); // an act not done: its words
 
 private:
@@ -78,7 +89,8 @@ private:
   QUrl assets_;
   bool up_ = false;
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
-  QString fault_;
+  QString fault_, account_, profile_, opened_;
+  bool setupDue_ = false; // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;
   void takeState(const QJsonObject &s);

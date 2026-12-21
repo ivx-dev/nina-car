@@ -1,4 +1,5 @@
 #include "presenter.h"
+#include <QDesktopServices>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQmlEngine>
@@ -41,6 +42,8 @@ void Presenter::takeState(const QJsonObject &s) {
   const QJsonObject facts = s.value("facts").toObject();
   takePlugins(facts.value("plugins").toArray());
   panel_ = facts.value("panel").toObject().toVariantMap();
+  account_ = facts.value("account").toString();
+  if (setupDue_ && !panel_.value("web").toString().isEmpty()) { setupDue_ = false; QMetaObject::invokeMethod(this, &Presenter::openSetup, Qt::QueuedConnection); }
   emit statusChanged();
   emit prefsChanged();
   emit stateChanged();
@@ -103,4 +106,13 @@ void Presenter::setPrefs(const QVariantMap &patch, const QJSValue &done) {
 void Presenter::pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done) {
   const QJsonObject a{{"plugin", plugin}, {"path", path}, {"body", QJsonObject::fromVariantMap(body)}};
   port_->doAction("plugin_call", QString::fromUtf8(QJsonDocument(a).toJson(QJsonDocument::Compact)), answer(done, plugin));
+}
+
+void Presenter::openSetup() {
+  const QString web = panel_.value("web").toString();
+  if (web.isEmpty() || web.startsWith("unix:")) { emit refused("her panel's web address is not known yet"); return; }
+  opened_ = (web.contains("://") ? web : "http://" + web) + "/nina/setup.html";
+  emit openedChanged();
+  if (qEnvironmentVariableIsSet("NINA_QT_OPEN_LOG")) qInfo("open: %s", qPrintable(opened_));
+  else QDesktopServices::openUrl(QUrl(opened_));
 }

@@ -44,6 +44,7 @@ TestCase {
         tryVerify(() => !findChild(page, "glyph-music") && !findChild(page, "guest-open"));
         mouseClick(item("glyph-timers"));
         tryVerify(() => !!findChild(page, "time-left"));
+        waitForRendering(page);
         mouseClick(item("guest-dock"));
         compare(lastCall("SetScreen").openGuest, "");
     }

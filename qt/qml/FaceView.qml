@@ -101,6 +101,19 @@ Item {
             maximumLineCount: 5
             elide: Text.ElideRight
         }
+        Button { // a new profile: her setup (a Google account linked names it)
+            id: setup
+            objectName: "setup-open"
+            visible: Presenter.profile !== "" && Presenter.account === "" && !!Presenter.panel.web
+            text: "Set her up"
+            Layout.alignment: Qt.AlignHCenter
+            focusPolicy: Qt.StrongFocus
+            Keys.onReturnPressed: Presenter.openSetup()
+            onClicked: Presenter.openSetup()
+            leftPadding: 18; rightPadding: 18; topPadding: 9; bottomPadding: 9
+            contentItem: Label { text: setup.text; color: "white"; font.weight: Font.Medium }
+            background: Rectangle { radius: height / 2; color: setup.down ? Theme.press : Theme.accent; FocusRing { r: setup.height / 2 } }
+        }
         Label {
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""

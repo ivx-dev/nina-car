@@ -51,10 +51,11 @@ qt_add_qml_module(ninaview
     src/screen.h src/screen.cpp
     src/presenter.h src/presenter.cpp
     src/icons.h src/icons.cpp
+    src/profiles.h src/profiles.cpp
   QML_FILES
     qml/Theme.qml
     qml/Main.qml
-    qml/Panel.qml qml/PanelCard.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
+    qml/Panel.qml qml/PanelCard.qml qml/Picker.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
     qml/HeadButton.qml
     qml/HerSwitch.qml
@@ -118,4 +119,8 @@ if(NINA_QT_GRPC)
   target_compile_definitions(tst_grpcjson PRIVATE FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   add_test(NAME grpcjson COMMAND tst_grpcjson)
   set_tests_properties(grpcjson PROPERTIES ENVIRONMENT "${TEST_ENV}")
+  qt_add_executable(tst_profiles tests/tst_profiles.cpp)
+  target_link_libraries(tst_profiles PRIVATE ninaview ninaviewplugin Qt6::Test)
+  add_test(NAME profiles COMMAND tst_profiles)
+  set_tests_properties(profiles PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()

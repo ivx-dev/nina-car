@@ -8,7 +8,7 @@ import QtQuick.Controls.Basic
 ApplicationWindow {
     id: w
     visible: true
-    title: "Nina"
+    title: Presenter.account ? "Nina — " + Presenter.account : Presenter.profile ? "Nina — new" : "Nina"
     color: Theme.ground
     font.family: Theme.family
     font.pixelSize: Theme.font

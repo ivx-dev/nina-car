@@ -17,6 +17,8 @@ class Probe : public QObject {
 public:
   // start: from NINA_QT_PROBE (127.0.0.1:PORT; any other host refused); null when it is not set
   static Probe *start(QQuickWindow *w, QObject *parent);
+  // setWindow: the window it reads and taps from now (the picker's, then a profile's)
+  void setWindow(QQuickWindow *w) { win_ = w; }
 
 private:
   Probe(QQuickWindow *w, QObject *parent) : QObject(parent), win_(w) {}

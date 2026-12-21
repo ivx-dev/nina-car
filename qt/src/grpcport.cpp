@@ -1,4 +1,5 @@
 #include "grpcport.h"
+#include <QCoreApplication>
 #include <QGrpcCallReply>
 #include <QGrpcChannelOptions>
 #include <QGrpcHttp2Channel>
@@ -47,6 +48,7 @@ bool GrpcPort::typed(const QJsonObject &o, QProtobufMessage *m) {
 void GrpcPort::start() { open(); }
 
 void GrpcPort::lost(const QString &why) {
+  if (QCoreApplication::closingDown()) return; // the app ending: no again
   ++run_;
   quiet_.stop();
   asked_ = drawn_ = false;

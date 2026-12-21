@@ -8,7 +8,16 @@ element), a plugin's card from its data (`qml/PluginCard.qml`), her settings (`q
 
     PATH=/path/to/qt6/tools/bin:$PATH cmake -S qt -B qt/build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6
     cmake --build qt/build && ctest --test-dir qt/build
-    qt/build/nina-qt --panel 127.0.0.1:8771 [--token T] [--size 450x800]
+    qt/build/nina-qt --core PATH/nina-local [--prepare PATH/run.sh]   her profiles: a picker, Add
+    qt/build/nina-qt --core PATH/nina-local --profile ID               a profile's window (its GNOME launcher's)
+    qt/build/nina-qt --core PATH/nina --config FILE                    one core of this window's own
+    qt/build/nina-qt --panel 127.0.0.1:8771 [--token T] [--size 450x800]  a core running elsewhere
+
+Her profiles (nina-live docs/design/qt-view.md step 7b) are folders under `$XDG_DATA_HOME/nina-qt/profiles/<id>/`, each
+her core's home (`nina-local -home DIR`), each with its socket `$XDG_RUNTIME_DIR/nina-qt/<id>.sock` and its launcher
+`$XDG_DATA_HOME/applications/nina-<id>.desktop` ("Nina — <her account>"). A second window of a profile attaches to the
+core answering on its socket. Limit for now: a profile's core is its first window's, and stops when that window quits
+(the others say so).
 
 Qt 6.8 or later: QtQuick, QuickControls2 (Basic), Svg, Network; QtGrpc and QtProtobuf (with their well-known types) for
 the gRPC port; protoc must take `optional` in proto3 (3.15, or 3.12 with `--experimental_allow_proto3_optional`). Her
