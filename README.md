@@ -37,5 +37,6 @@ The car build installs `bin/nina-car`, the module `Nina` under `lib/qt6/qml/Nina
 icons under `share/nina/www/`, and her component manifest `share/ivx/components/nina.json` (`ivx.persona/1`, its
 `exec` absolute: the prefix installed to). The contract and this layout are frozen.
 
-CI (`.github/workflows/ci.yml`): both builds and their unit tests, the car's installed layout, and the Qt view's
-browser-driven suite (nina-testing's `qt` Playwright project, run against this build).
+CI (`.github/workflows/ci.yml`): both builds and their unit tests, the car installed into a stage, and
+[nina-car-tests](https://github.com/nina-ai-dev/nina-car-tests) against them: project `car` (ivx.persona/1 end to end,
+the installed layout and manifest) and project `qt` (the Qt view through its test probe).

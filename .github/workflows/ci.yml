@@ -1,6 +1,7 @@
-# nina-car CI: the desktop build (nina-qt) and the car build (the module Nina, nina-car), their unit tests (ctest),
-# the car's installed layout (the IVX contract ivx.persona/1), and the Qt view's browser-driven suite: nina-testing's
-# Playwright project "qt", run against this build (its fake panel, fsttm-live's panel-bridge).
+# nina-car CI: the desktop build (nina-qt) and the car build (the module Nina, nina-car), their unit tests (ctest), the
+# car installed into a stage as the IVX image installs it, and nina-car-tests against them: project car
+# (ivx.persona/1 end to end, the installed layout and manifest) and project qt (the Qt view through its probe, on
+# fsttm-live's panel-bridge before the fake panel).
 name: ci
 on:
   push:
@@ -10,12 +11,13 @@ on:
 
 env:
   QT_VERSION: "6.12.1"
-  # the fsttm-live revision qt/proto/panel.proto is a copy of (checked equal with -DFSTTM_LIVE_DIR)
+  # the fsttm-live revision qt/proto/panel.proto is a copy of (checked equal with -DFSTTM_LIVE_DIR); nina-car-tests
+  # reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
   FSTTM_LIVE_REF: 1bc3d5e5c683c976c02a0a7a01aa17f083d1594b
   QT_QPA_PLATFORM: offscreen
 
 jobs:
-  desktop:
+  test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -33,80 +35,48 @@ jobs:
           modules: qtgrpc qtshadertools qtimageformats
           aqtversion: ">=3.3"
           cache: true
-      - name: build
+      - name: desktop build
         run: |
           cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
           cmake --build build
-      - name: ctest
+      - name: desktop ctest
         run: ctest --test-dir build --output-on-failure
-      # the Qt view's suite: nina-testing's "qt" project (its fake panel and fixtures), against this nina-qt
+      - name: car build
+        run: |
+          cmake -S qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
+          cmake --build build-car
+      - name: car ctest
+        run: ctest --test-dir build-car --output-on-failure
+      - name: car installed into a stage
+        run: DESTDIR=$GITHUB_WORKSPACE/stage cmake --install build-car --prefix /usr
+      # nina-car-tests: its specs and fake panel; the web view the "two views, one presenter" specs open (nina-kiosk's
+      # www); the host plugin's web folder beside the tests' checkout (fake/paths.mjs pluginWeb)
       - uses: actions/checkout@v4
-        with: { repository: nina-ai-dev/nina-testing, path: deps/nina-testing }
+        with: { repository: nina-ai-dev/nina-car-tests, path: deps/nina-car-tests }
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-kiosk, path: deps/nina-kiosk }
-      # a plugin's card from its data: the host plugin's web folder, beside nina-testing (fake/paths.mjs pluginWeb)
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-host-plugin, path: deps/nina-host-plugin }
       - uses: actions/setup-go@v5
         with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: deps/nina-testing/package-lock.json }
-      - name: playwright (qt)
-        working-directory: deps/nina-testing
+        with: { node-version: 22, cache: npm, cache-dependency-path: deps/nina-car-tests/package-lock.json }
+      - name: nina-car-tests (car, qt)
+        working-directory: deps/nina-car-tests
         env:
+          NINA_CAR: ${{ github.workspace }}/build-car/nina-car
+          NINA_CAR_FIXTURES: ${{ github.workspace }}/qt/tests/fixtures
+          NINA_CAR_STAGE: ${{ github.workspace }}/stage
           NINA_QT_APP: ${{ github.workspace }}/build/nina-qt
           NINA_FSTTM: ${{ github.workspace }}/deps/fsttm-live
           NINA_WWW: ${{ github.workspace }}/deps/nina-kiosk/ha-ui/www/nina
           TMPDIR: /tmp
+          NINA_REQUIRE_ALL: "1" # a missing binary or stage fails the run, never a green of skips
         run: |
-          # panel-bridge built before the suite, where qt.mjs looks for it (os.tmpdir()/nina-panel-bridge-<rev>): built
-          # inside a test, a cold build outlasts that test's 20 s
-          (cd "$NINA_FSTTM" && go mod download && go build -tags grpc -o "/tmp/nina-panel-bridge-$(git rev-parse --short HEAD)" ./cmd/panel-bridge)
+          (cd "$NINA_FSTTM" && go mod download)   # panel-bridge: built by the suite's globalSetup, offline
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test --project=qt --reporter=line
+          npx playwright test --reporter=line
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: playwright-qt, path: deps/nina-testing/test-results, if-no-files-found: ignore }
-
-  car:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: nina-ai-dev/fsttm-live, ref: "${{ env.FSTTM_LIVE_REF }}", path: deps/fsttm-live }
-      - name: tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: linux
-          target: desktop
-          arch: linux_gcc_64
-          modules: qtgrpc qtshadertools qtimageformats
-          aqtversion: ">=3.3"
-          cache: true
-      - name: build
-        run: |
-          cmake -S qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
-          cmake --build build-car
-      - name: ctest
-        run: ctest --test-dir build-car --output-on-failure
-      - name: installed layout (ivx.persona/1, frozen)
-        run: |
-          DESTDIR=$PWD/stage cmake --install build-car --prefix /usr
-          for f in usr/bin/nina-car usr/lib/qt6/qml/Nina/qmldir usr/lib/qt6/qml/Nina/libninaview.so \
-                   usr/lib/qt6/qml/Nina/libninaviewplugin.so usr/share/nina/www/nina-icons.js \
-                   usr/share/nina/www/personas/personas.json usr/share/ivx/components/nina.json; do
-            test -e "stage/$f" || { echo "missing: $f"; exit 1; }
-          done
-          python3 - <<'PY'
-          import json
-          m = json.load(open("stage/usr/share/ivx/components/nina.json"))
-          assert m.get("contract") == "ivx.persona/1", m.get("contract")
-          assert m.get("exec", [None])[0] == "/usr/bin/nina-car", m.get("exec")
-          bad = [k for k in m.get("env", {}) if not k.startswith("NINA_")]
-          assert not bad, f"env not NINA_*: {bad}"
-          print("manifest:", m["contract"], m["exec"])
-          PY
+        with: { name: playwright, path: deps/nina-car-tests/test-results, if-no-files-found: ignore }
