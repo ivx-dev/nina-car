@@ -11,8 +11,8 @@
 package carcore
 
 import (
-	_ "embed"
 	"context"
+	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -45,7 +45,8 @@ type Options struct {
 	// stand in for her, the owner's choice (personas.go). None: Nina alone
 	Personas []string
 	// Rules: the plugins of her rules installed for the car (each a plugin's folder, or a folder of them; the image's
-	// read-only plugin directory). Given, she starts only on the one whose image is built on the car's director
+	// read-only plugin directory; a root in the installed plugins' directory is refused whole, rules.go). Given, she
+	// starts only on the one whose image is built on the car's director
 	// (carcore/director, s-3e1e6e3d); every other is refused by name, and with none accepted she does not start. None
 	// given: no rules at all, as in 5b.
 	Rules []string
@@ -62,10 +63,16 @@ type Car struct {
 }
 
 // Paths of what she keeps, under her home.
-func ConfigPath(home string) string { return filepath.Join(home, ".config", "nina-car", "dialogue.yaml") }
-func LogPath(home string) string    { return filepath.Join(home, ".local", "share", "nina-car", "log.db") }
-func EventsPath(home string) string { return filepath.Join(home, ".local", "state", "nina-car", "events.jsonl") }
-func CatalogPath(home string) string { return filepath.Join(home, ".local", "share", "nina-car", "catalog") }
+func ConfigPath(home string) string {
+	return filepath.Join(home, ".config", "nina-car", "dialogue.yaml")
+}
+func LogPath(home string) string { return filepath.Join(home, ".local", "share", "nina-car", "log.db") }
+func EventsPath(home string) string {
+	return filepath.Join(home, ".local", "state", "nina-car", "events.jsonl")
+}
+func CatalogPath(home string) string {
+	return filepath.Join(home, ".local", "share", "nina-car", "catalog")
+}
 
 // Open composes her core under o.Home. Nothing runs before Run.
 func Open(ctx context.Context, o Options) (*Car, error) {
@@ -213,4 +220,3 @@ func writeMissing(path string, b []byte, mode os.FileMode) error {
 	}
 	return os.WriteFile(path, b, mode)
 }
-

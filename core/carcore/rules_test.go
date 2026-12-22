@@ -114,3 +114,58 @@ func TestTheRealImagesAtHerStart(t *testing.T) {
 	}
 	t.Logf("%s", s)
 }
+
+// An installed plugin never carries her rules (revisor, s-95a9fc30): a rules root in the installed plugins' directory
+// is refused whole, by its path, and none of its plugins is read, so an install of another name can neither make two
+// nor replace who she is. A link into it counts as it. CONTROL: the same plugin in an image's root is judged.
+func TestAnInstalledPluginNeverCarriesHerRules(t *testing.T) {
+	inst := t.TempDir()
+	old := installedRoot
+	installedRoot = inst
+	defer func() { installedRoot = old }()
+	image := t.TempDir()
+	rulesPlugin(t, image, "personality-live", "[host, android]")
+	rulesPlugin(t, inst, "personality-installed", "[ivx]")
+	link := filepath.Join(t.TempDir(), "via-link")
+	if err := os.Symlink(inst, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, roots := range [][]string{{image, inst}, {image, link}, {image, filepath.Join(inst, "personality-installed")}} {
+		home := startHome(t)
+		err := open(t, home, roots...)
+		if err == nil || !strings.Contains(err.Error(), "does not start") || strings.Contains(err.Error(), "personality-installed") {
+			t.Fatalf("roots %v: %v", roots, err)
+		}
+		s := strings.Join(said(t, home), "\n")
+		if !strings.Contains(s, "installed plugins never carry her rules") || strings.Contains(s, `"refused":"personality-installed:`) ||
+			!strings.Contains(s, "personality-live: not for the car") {
+			t.Fatalf("roots %v, her log:\n%s", roots, s)
+		}
+	}
+	// CONTROL: in an image's root the same plugin is judged (and refused for its own reasons, not for where it is).
+	home := startHome(t)
+	other := t.TempDir()
+	rulesPlugin(t, other, "personality-installed", "[ivx]")
+	open(t, home, other)
+	if s := strings.Join(said(t, home), "\n"); !strings.Contains(s, `"refused":"personality-installed:`) || strings.Contains(s, "installed plugins never") {
+		t.Fatalf("an image's root, her log:\n%s", s)
+	}
+}
+
+// With the real car image (CAR_PERSONALITY), installed it is not taken: she does not start for want of one in the
+// image's root. CONTROL: TestTheRealImagesAtHerStart, the same image accepted from an image's root.
+func TestTheRealCarImageInstalledIsNotTaken(t *testing.T) {
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
+	}
+	old := installedRoot
+	installedRoot = filepath.Dir(car)
+	defer func() { installedRoot = old }()
+	home := startHome(t)
+	err := open(t, home, car)
+	s := strings.Join(said(t, home), "\n")
+	if err == nil || strings.Contains(s, "rules_accepted") || !strings.Contains(s, "installed plugins never carry her rules") {
+		t.Fatalf("%v; her log:\n%s", err, s)
+	}
+}
