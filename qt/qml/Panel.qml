@@ -5,13 +5,15 @@ import QtQuick.Controls.Basic
 
 FocusScope {
     id: w
-    property string page: ""            // "": her face; "home", "settings": that page over it
+    property string page: ""            // "": her face; "home", "settings", "setup": that page over it
     // stay: seconds a page of hers stays over her face (shell.html STAY, 10 minutes), then ten seconds' warning ("soon"):
     // a tap there keeps it; else her face again. Each page asked for starts it anew.
     property int stay: 600
     property int warn: 10               // the warning's seconds (shell.html WARN)
     property int secs: 0                // the warning's seconds left (0: none)
-    onPageChanged: { secs = 0; if (page !== "") back.restart(); else back.stop(); }
+    // her setup stays until it is done or left (a sign-in in the browser takes its time)
+    onPageChanged: { secs = 0; if (page !== "" && page !== "setup") back.restart(); else back.stop(); }
+    Connections { target: Presenter; function onSetupWanted() { if (typeof GoogleSetup !== "undefined") GoogleSetup.open(); w.page = "setup"; } }
     Timer { id: back; interval: w.stay * 1000; onTriggered: { w.secs = w.warn; tick.start(); } }
     Timer { id: tick; interval: 1000; repeat: true; running: w.secs > 0
             onTriggered: { if (--w.secs <= 0) { stop(); w.page = ""; } } }

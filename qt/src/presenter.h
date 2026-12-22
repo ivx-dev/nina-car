@@ -67,6 +67,8 @@ public:
   // openSetup: her guided setup (setup.html on her panel's web, as bound) in the default browser; with
   // NINA_QT_OPEN_LOG set (tests) only told (opened), no browser
   Q_INVOKABLE void openSetup();
+  Q_INVOKABLE void askSetup(); // her setup: in her own window when it has one (a profile's), else her panel's page
+  void setNativeSetup(bool on) { nativeSetup_ = on; }
   void setFault(const QString &f) { if (f != fault_) { fault_ = f; emit faultChanged(); } }
 
   // the person's acts; done(error): "" when done
@@ -93,6 +95,7 @@ signals:
   // setupDone: her setup, opened from here, ended: her core restarted with her keys and is back (main: her window to
   // the front, the browser's page left behind; the user, 2026-12-21: "we need some go back mechanism")
   void setupDone();
+  void setupWanted(); // her setup page, in her window
 
 private:
   void tellAside();
@@ -104,6 +107,7 @@ private:
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
   QString fault_, account_, profile_, opened_;
   bool setupDue_ = false;
+  bool nativeSetup_ = false; // her setup is her window's own page (GoogleSetup)
   bool inSetup_ = false, setupRestart_ = false; // her setup opened here; her core gone since (her setup's restart)
   int raised_ = 0;
   int aside_ = -1; // -1: nothing to tell (no profile); 0 off, 1 on

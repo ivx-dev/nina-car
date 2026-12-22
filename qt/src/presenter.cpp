@@ -67,6 +67,7 @@ void Presenter::takeState(const QJsonObject &s) {
   panel_ = facts.value("panel").toObject().toVariantMap();
   account_ = facts.value("account").toString();
   if (aside_ >= 0) { if (asideOut_) asideAgain_ = true; else tellAside(); } // her core started again: aside is not kept
+  if (setupDue_ && nativeSetup_) { setupDue_ = false; emit setupWanted(); } // a fresh profile: her setup, in her window
   if (setupDue_ && !panel_.value("web").toString().isEmpty()) { setupDue_ = false; QMetaObject::invokeMethod(this, &Presenter::openSetup, Qt::QueuedConnection); }
   emit statusChanged();
   emit prefsChanged();
@@ -192,6 +193,11 @@ void Presenter::tellAside() {
     if (!err.isEmpty()) emit refused("aside: " + err);
     if (asideAgain_ || aside_ != sent) tellAside();
   });
+}
+
+void Presenter::askSetup() {
+  if (nativeSetup_) { emit setupWanted(); return; } // her setup in her own window (GoogleSetup: a profile's)
+  openSetup();                                       // else her panel's page, in the browser
 }
 
 void Presenter::openSetup() {

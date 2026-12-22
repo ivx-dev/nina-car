@@ -27,6 +27,9 @@
 #include "core.h"
 #include "grpcport.h"
 #endif
+#ifdef NINA_QT_GOOGLE
+#include "googlesetup.h"
+#endif
 #ifdef NINA_QT_PROBE
 #include "probe.h"
 #endif
@@ -156,7 +159,18 @@ int main(int argc, char **argv) {
     const QString sock = Profiles::socketFor(id);
     auto *core = new Core(&app);
     core->setSocket(sock);
+#ifdef NINA_QT_GOOGLE
+    // her Google setup in her window (the user, 2026-12-22): its files in her profile's folder, her core's HOME; done,
+    // her core started again to read her keys
+    auto *setup = new GoogleSetup(&app);
+    setup->setHome(Profiles::dir(id));
+    GoogleSetup::setInstance(setup);
+    QObject::connect(setup, &GoogleSetup::restartWanted, core, [core] { core->restart(); });
+#endif
     if (!view(new GrpcPort("unix://" + sock, cl.value("token"), &app), id, fresh)) return false;
+#ifdef NINA_QT_GOOGLE
+    p->setNativeSetup(setup->available()); // no client in the profile: her panel's page, as before
+#endif
     QObject::connect(core, &Core::ready, p, [pr = p] { pr->setFault(""); pr->start(); });
     QObject::connect(core, &Core::failed, p, [pr = p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); pr->setFault(w); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &Core::stop);

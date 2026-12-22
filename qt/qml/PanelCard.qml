@@ -54,7 +54,7 @@ CardFrame {
     }
     function buttonName(text, what) { return "panel-setup"; }
     function nameOf(name) { return "panel." + name; }
-    function act(a) { Presenter.openSetup(); }
+    function act(a) { Presenter.askSetup(); }
     Label {
         visible: !pc.web && !pc.grpc
         text: "Her panel has not said where it is."

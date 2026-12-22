@@ -26,6 +26,7 @@ public:
   static bool live(const QString &path);
 
   void stop();
+  bool restart(); // stopped and started again as before (her setup done: her new keys read at her start)
   QString socket() const { return sock_; }
   // socketPath: a socket of this app's own, under DIR (its folder made 0700)
   static QString socketPath(const QString &dir);
@@ -40,6 +41,9 @@ private:
   QString sock_;
   QStringList last_;      // her last lines on stderr
   bool up_ = false;
+  bool quiet_ = false;     // stopping to start again: her exit is not told
+  QString program_;        // as she was started (restart)
+  QStringList args_;
   int tries_ = 0;
   QString lastWords() const;
   bool run(const QString &bin, QStringList args);

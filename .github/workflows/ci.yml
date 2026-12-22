@@ -32,13 +32,14 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtgrpc qtshadertools qtimageformats
+          modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
           aqtversion: ">=3.3"
           cache: true
       - name: desktop build
         run: |
           cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
           cmake --build build
+          test -x build/tst_google # her Google setup built (Qt NetworkAuth found), not left out quietly
       - name: desktop ctest
         run: ctest --test-dir build --output-on-failure
       - name: car build

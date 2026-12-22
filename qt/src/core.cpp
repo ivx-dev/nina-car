@@ -26,6 +26,7 @@ Core::Core(QObject *parent) : QObject(parent) {
   });
   connect(&proc_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus st) {
     wait_.stop();
+    if (quiet_) return; // stopped to start again (restart): not a failure
     const QString how = st == QProcess::CrashExit ? QString("crashed") : QString("exited (%1)").arg(code);
     emit failed((up_ ? "her core stopped: " : "her core could not start: ") + how + lastWords());
     up_ = false;
@@ -72,7 +73,22 @@ bool Core::start(const QString &bin, const QString &config) {
 
 bool Core::startHome(const QString &bin, const QString &home) { return run(bin, {"-home", home}); }
 
+// restart: her core stopped and started again as it was started (her setup done: she reads her new keys at her start)
+bool Core::restart() {
+  if (program_.isEmpty()) return false;
+  wait_.stop();
+  if (proc_.state() != QProcess::NotRunning) {
+    quiet_ = true;
+    proc_.terminate();
+    if (!proc_.waitForFinished(5000)) { proc_.kill(); proc_.waitForFinished(2000); }
+    quiet_ = false;
+  }
+  return run(program_, args_);
+}
+
 bool Core::run(const QString &bin, QStringList args) {
+  program_ = bin;
+  args_ = args;
   socketPathFor();
   if (QFileInfo::exists(sock_) && !live(sock_)) QFile::remove(sock_); // a stale socket (a core killed): not hers
   args << "-web" << "127.0.0.1:0" << "-grpc" << "unix:" + sock_;

@@ -14,6 +14,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(NINA_QT_GRPC "the panel.v1 gRPC port (QtGrpc)" ON)
+option(NINA_QT_GOOGLE "her Google setup in her window (Qt NetworkAuth): the desktop's, a profile's" ON)
 option(NINA_QT_PROBE "the test probe (on only with NINA_QT_PROBE set): OFF in a release build" ON)
 # NINA_QT_CAR: her car panel only (ivx's System UI hosts CarPanel, 370x336): the module Nina as a shared QML module to
 # install (port, Presenter, Screen, her face and chat, her catalog), and nina-car (CarPanel by itself, a render); no
@@ -33,6 +34,15 @@ if(NINA_QT_GRPC)
     message(WARNING "QtGrpc not found: built without the gRPC port (the app runs only with --fake)")
     set(NINA_QT_GRPC OFF)
   endif()
+endif()
+if(NINA_QT_GOOGLE AND NOT NINA_QT_CAR)
+  find_package(Qt6 6.8 COMPONENTS NetworkAuth)
+  if(NOT Qt6NetworkAuth_FOUND)
+    message(WARNING "Qt NetworkAuth not found: built without her Google setup in her window (her panel's page instead)")
+    set(NINA_QT_GOOGLE OFF)
+  endif()
+else()
+  set(NINA_QT_GOOGLE OFF)
 endif()
 qt_standard_project_setup(REQUIRES 6.8)
 qt_policy(SET QTP0004 NEW)
@@ -55,6 +65,14 @@ endif()
 # the desktop's parts (profiles and their windows, her face's senses) and windows: not in the car's build
 set(_nina_desktop_sources src/profiles.h src/profiles.cpp src/instance.h src/instance.cpp src/senses.h src/senses.cpp)
 set(_nina_desktop_qml qml/Main.qml qml/Picker.qml)
+# her Google setup (GoogleSetup, SetupPage): the desktop's, with Qt NetworkAuth
+set(_nina_google_sources "")
+set(_nina_google_qml "")
+if(NINA_QT_GOOGLE)
+  set(_nina_google_sources src/googlefiles.h src/googlefiles.cpp src/googlecloud.h src/googlecloud.cpp
+      src/googlesignin.h src/googlesignin.cpp src/googlesetup.h src/googlesetup.cpp)
+  set(_nina_google_qml qml/SetupPage.qml)
+endif()
 if(NINA_QT_CAR)
   set(_nina_desktop_sources "")
   set(_nina_desktop_qml "")
@@ -77,9 +95,11 @@ qt_add_qml_module(ninaview
     src/presenter.h src/presenter.cpp
     src/icons.h src/icons.cpp
     ${_nina_desktop_sources}
+    ${_nina_google_sources}
   QML_FILES
     qml/Theme.qml
     ${_nina_desktop_qml}
+    ${_nina_google_qml}
     qml/CarPanel.qml
     qml/Panel.qml qml/Chat.qml qml/PanelCard.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
@@ -105,6 +125,11 @@ target_include_directories(ninaview PUBLIC src ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(ninaview PUBLIC NINA_ASSETS_DIR="${NINA_ASSETS_DIR}"
   NINA_PROTO="${CMAKE_CURRENT_SOURCE_DIR}/proto/panel.proto")
 target_link_libraries(ninaview PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+
+if(NINA_QT_GOOGLE)
+  target_link_libraries(ninaview PUBLIC Qt6::NetworkAuth)
+  target_compile_definitions(ninaview PUBLIC NINA_QT_GOOGLE=1)
+endif()
 
 if(NINA_QT_PROBE)
   target_sources(ninaview PRIVATE src/probe.h src/probe.cpp)
@@ -216,6 +241,15 @@ if(NINA_QT_GRPC)
   endif()
   add_test(NAME grpcjson COMMAND tst_grpcjson)
   set_tests_properties(grpcjson PROPERTIES ENVIRONMENT "${TEST_ENV}")
+endif()
+# her Google setup: the sign-in (PKCE, its state), her projects and keys, her files, against a fake Google
+if(NINA_QT_GOOGLE)
+  qt_add_executable(tst_google tests/tst_google.cpp)
+  target_link_libraries(tst_google PRIVATE ${NINA_LINK} Qt6::Test)
+  add_test(NAME google COMMAND tst_google)
+  set_tests_properties(google PROPERTIES ENVIRONMENT "${TEST_ENV}")
+  add_test(NAME qml_setup COMMAND tst_qml -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/setup)
+  set_tests_properties(qml_setup PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()
 if(NINA_QT_GRPC AND NOT NINA_QT_CAR)
   qt_add_executable(tst_profiles tests/tst_profiles.cpp)

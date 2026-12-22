@@ -13,9 +13,15 @@ Rectangle {
     Keys.onEscapePressed: pv.go("")
     StackLayout {
         anchors { fill: parent; topMargin: pv.topInset; bottomMargin: 64 }
-        currentIndex: pv.page === "settings" ? 1 : 0
+        currentIndex: pv.page === "settings" ? 1 : pv.page === "setup" ? 2 : 0
         HomePage {}
         SettingsPage {}
+        Loader { // her Google setup (a profile's window with Qt NetworkAuth: the desktop's build)
+            id: setup
+            active: pv.page === "setup"
+            source: active ? Qt.resolvedUrl("SetupPage.qml") : ""
+            Connections { target: setup.item; ignoreUnknownSignals: true; function onLeave() { pv.go(""); } }
+        }
     }
     Button { // her name: back to her face (shell.html #toNina)
         id: back
