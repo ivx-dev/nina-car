@@ -23,8 +23,8 @@ if(NINA_QT_CAR)
   set(NINA_QT_PROBE OFF)
 endif()
 set(FSTTM_LIVE_DIR "" CACHE PATH "a checkout of fsttm-live: its api/panel/v1/panel.proto must equal proto/panel.proto")
-# her screens' assets (scenes, icons): the web's own tree, not a copy
-set(NINA_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ha-ui/www/nina" CACHE PATH "her screens' www (scenes/, nina-icons.js)")
+# her faces, scenes and icons: assets/ (taken from nina-kiosk ha-ui/www/nina with their history)
+set(NINA_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../assets" CACHE PATH "her faces and scenes (personas/, scenes/, nina-icons.js)")
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Svg ShaderTools Test QuickTest)
 if(NINA_QT_GRPC)

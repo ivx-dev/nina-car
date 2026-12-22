@@ -1,0 +1,41 @@
+# nina-car
+
+Nina in the car: the persona component of the IVX System UI, her Qt view on her panel's gRPC, and (coming) her own
+core for the cabin. Apache-2.0.
+
+Nina is split three ways: **nina-core** (common: her event log, her world, her composition and dialogue checks, her
+persona; Apache-2.0), **nina-live** (the Android app first, the plugin host and marketplace, her HTTP panel; GPL-3.0)
+and **nina-car** (this repository). nina-car talks to her core over gRPC only (`panel.v1`), has its own plugin system
+(cards as IVI Core plugins) and its own visualization.
+
+## What is here
+
+| path | what |
+|---|---|
+| `qt/` | her Qt/QML view (`qt/README.md`): the desktop app `nina-qt` (her profiles, one window each) and the car build (`-DNINA_QT_CAR=ON`): the QML module `Nina` and `nina-car`, the IVX persona component (contract `ivx.persona/1`) |
+| `assets/` | her faces (`personas/`, with their depth maps), her tools' scenes (`scenes/`) and her line icons (`nina-icons.js`) |
+
+Coming: `cmd/nina-car`, her core on nina-core with gRPC as its only transport; the cabin world (VSS through KUKSA) and
+the car ontology (cabin behaviour, audio focus, distraction limits; the vehicle read-only, acting only through IVI
+Core). Later: driver and passenger (a mic array, a directional radar) and a dialogue with two voices.
+
+## Build and test
+
+Qt 6.8 or later with QtGrpc/QtProtobuf, ShaderTools and Svg (QtImageFormats for her WebP scenes), CMake 3.25, Ninja,
+protoc 3.15 or later:
+
+    cmake -S qt -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6 [-DFSTTM_LIVE_DIR=/path/to/fsttm-live]
+    cmake --build build && ctest --test-dir build
+
+    cmake -S qt -B build-car -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6 -DNINA_QT_CAR=ON
+    cmake --build build-car && ctest --test-dir build-car
+    cmake --install build-car --prefix /usr        # DESTDIR=... for a staging tree
+
+`-DFSTTM_LIVE_DIR` checks that `qt/proto/panel.proto` equals fsttm-live's `api/panel/v1/panel.proto`.
+
+The car build installs `bin/nina-car`, the module `Nina` under `lib/qt6/qml/Nina/` (`NINA_QML_DIR`), her faces and
+icons under `share/nina/www/`, and her component manifest `share/ivx/components/nina.json` (`ivx.persona/1`, its
+`exec` absolute: the prefix installed to). The contract and this layout are frozen.
+
+CI (`.github/workflows/ci.yml`): both builds and their unit tests, the car's installed layout, and the Qt view's
+browser-driven suite (nina-testing's `qt` Playwright project, run against this build).

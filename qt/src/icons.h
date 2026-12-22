@@ -1,4 +1,4 @@
-// icons.h: her line icons (nina-kiosk ha-ui/www/nina/nina-icons.js, read from her www at the start: no copy), drawn as
+// icons.h: her line icons (assets/nina-icons.js, nina-kiosk's web view's own, read at the start), drawn as
 // that file draws them: one stroke, 1.8 wide, round, in a colour. QML: "image://icon/mdi:radio" (white) or
 // "image://icon/mdi:radio?c=d97757". A name she has no icon for: a dot, as on the web.
 #pragma once
