@@ -44,6 +44,9 @@ jobs:
         with: { repository: nina-ai-dev/nina-testing, path: deps/nina-testing }
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-kiosk, path: deps/nina-kiosk }
+      # a plugin's card from its data: the host plugin's web folder, beside nina-testing (fake/paths.mjs pluginWeb)
+      - uses: actions/checkout@v4
+        with: { repository: nina-ai-dev/nina-host-plugin, path: deps/nina-host-plugin }
       - uses: actions/setup-go@v5
         with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
       - uses: actions/setup-node@v4
@@ -54,8 +57,11 @@ jobs:
           NINA_QT_APP: ${{ github.workspace }}/build/nina-qt
           NINA_FSTTM: ${{ github.workspace }}/deps/fsttm-live
           NINA_WWW: ${{ github.workspace }}/deps/nina-kiosk/ha-ui/www/nina
+          TMPDIR: /tmp
         run: |
-          (cd "$NINA_FSTTM" && go mod download)   # panel-bridge is built offline (GOPROXY=off) from the module cache
+          # panel-bridge built before the suite, where qt.mjs looks for it (os.tmpdir()/nina-panel-bridge-<rev>): built
+          # inside a test, a cold build outlasts that test's 20 s
+          (cd "$NINA_FSTTM" && go mod download && go build -tags grpc -o "/tmp/nina-panel-bridge-$(git rev-parse --short HEAD)" ./cmd/panel-bridge)
           npm ci
           npx playwright install --with-deps chromium
           npx playwright test --project=qt --reporter=line
