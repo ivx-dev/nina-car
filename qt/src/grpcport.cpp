@@ -1,6 +1,5 @@
 #include "grpcport.h"
 #include <QCoreApplication>
-#include <QDateTime>
 #include <algorithm>
 #include <QGrpcCallReply>
 #include <QGrpcChannelOptions>
@@ -148,7 +147,7 @@ void GrpcPort::askConversation(int run, const QJsonObject &st) {
     if (have) {
       for (qsizetype i = convo.size() - 1; i >= 0 && echo_.size() < 4; --i)
         if (const QString l = line(convo[i].toObject()); !l.isEmpty()) echo_.prepend(l);
-      echoUntil_ = QDateTime::currentMSecsSinceEpoch() + 2000;
+      echoSince_.start();
     }
     drawn_ = true;
     const QList<QJsonObject> held = std::exchange(held_, {});
@@ -177,7 +176,7 @@ QString GrpcPort::line(const QJsonObject &e) {
 // let go), or a piece of a reply whose end is in it. Anything else, or after 2 s: not an echo, and the echo is over.
 bool GrpcPort::echoed(const QJsonObject &e) {
   if (echo_.isEmpty()) return false;
-  if (QDateTime::currentMSecsSinceEpoch() > echoUntil_) { echo_.clear(); return false; }
+  if (!echoSince_.isValid() || echoSince_.elapsed() > 2000) { echo_.clear(); return false; }
   if (e.contains("said"))
     return std::any_of(echo_.cbegin(), echo_.cend(), [](const QString &l) { return l.startsWith("reply:"); });
   const QString l = line(e);

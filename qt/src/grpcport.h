@@ -10,6 +10,7 @@
 #include "panel.qpb.h"
 #include "panel_client.grpc.qpb.h"
 #include <QGrpcChannelOptions>
+#include <QElapsedTimer>
 #include <QGrpcServerStream>
 #include <QTimer>
 #include <memory>
@@ -53,7 +54,7 @@ private:
   // echo_: the last turns of her conversation as drawn; a turn or reply equal to one of them, heard in the 2 s after
   // (held, or on her stream as it caught up), is in it already: not told twice
   QList<QString> echo_;
-  qint64 echoUntil_ = 0;
+  QElapsedTimer echoSince_; // since her conversation was drawn: a monotonic clock (the car's wall clock jumps at NTP)
   bool echoed(const QJsonObject &e);
   static QString line(const QJsonObject &e); // a turn, reply or explanation as one comparable line ("" if none)
   void open();
