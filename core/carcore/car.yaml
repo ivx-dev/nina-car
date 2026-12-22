@@ -1,0 +1,27 @@
+# nina-car's dialogue config: written to the car core's home (.config/nina-car/dialogue.yaml) at its first start, read
+# from there after (fsttm-live's defaults under it). Her panel is gRPC alone (the web plugin's addr "": no HTTP), set
+# again at each start from -grpc; no other plugin (a config that names one the car core does not carry is refused).
+key: ~/.config/fsttm/gemini.key          # the AI Studio key's file (chmod 600); never the key here
+charter: charter.md                      # beside this file, written by the car core when missing
+
+models:
+  ears: gemini-3.5-transcribe-live
+  mind: gemini-3.1-flash-live-preview
+
+audio:
+  device: none                           # the car core opens no audio device (IVX: audio goes through its audio service)
+  ref: -1
+
+dialog:
+  start_asleep: false
+  wake:
+    mode: cloud                          # no local spotter model in the car core
+
+prefs:
+  mic: false
+  voice: true
+
+plugins:
+  web:
+    enabled: true
+    addr: ""                             # gRPC alone (set from -grpc at each start)

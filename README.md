@@ -14,10 +14,21 @@ and **nina-car** (this repository). nina-car talks to her core over gRPC only (`
 |---|---|
 | `qt/` | her Qt/QML view (`qt/README.md`): the desktop app `nina-qt` (her profiles, one window each) and the car build (`-DNINA_QT_CAR=ON`): the QML module `Nina` and `nina-car`, the IVX persona component (contract `ivx.persona/1`) |
 | `assets/` | her faces (`personas/`, with their depth maps), her tools' scenes (`scenes/`) and her line icons (`nina-icons.js`) |
+| `core/` | her core (Go, `cmd/nina-car-core`): fsttm-live's dialogue, her panel on gRPC alone (no HTTP listener), nina-core's core. Now her voice and her tasks; the cabin world next |
 
-Coming: `cmd/nina-car`, her core on nina-core with gRPC as its only transport; the cabin world (VSS through KUKSA) and
-the car ontology (cabin behaviour, audio focus, distraction limits; the vehicle read-only, acting only through IVI
-Core). Later: driver and passenger (a mic array, a directional radar) and a dialogue with two voices.
+Coming: the cabin world (VSS through KUKSA) and the car ontology (cabin behaviour, audio focus, distraction limits; the
+vehicle read-only, acting only through IVI Core). Later: driver and passenger (a mic array, a directional radar) and a
+dialogue with two voices.
+
+## Her core
+
+    cd core && go build -tags grpc -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
+    nina-car-core -home DIR -grpc unix:/run/nina/core.sock
+
+Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
+start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, no audio device. Build
+with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
+`PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc ./...` runs her tests.
 
 ## Build and test
 

@@ -1,0 +1,148 @@
+//go:build grpc && linux
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// bin: nina-car-core built once for these tests (as the image builds it: -tags grpc)
+var bin string
+
+func TestMain(m *testing.M) {
+	d, err := os.MkdirTemp("", "ncc-bin")
+	if err != nil {
+		panic(err)
+	}
+	bin = filepath.Join(d, "nina-car-core")
+	if out, err := exec.Command("go", "build", "-tags", "grpc", "-o", bin, ".").CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build: %v\n%s", err, out)
+		os.Exit(1)
+	}
+	code := m.Run()
+	os.RemoveAll(d)
+	os.Exit(code)
+}
+
+func fakeMind(t *testing.T) string {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
+			"message": map[string]any{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}}})
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1/chat/completions"
+}
+
+func home(t *testing.T, mindURL, plugins string) string {
+	h := t.TempDir()
+	p := filepath.Join(h, ".config", "nina-car", "dialogue.yaml")
+	os.MkdirAll(filepath.Dir(p), 0o700)
+	os.WriteFile(p, []byte("models:\n  mind: openai:fake\n  mind_url: "+mindURL+"\naudio:\n  device: none\n  ref: -1\n"+
+		"dialog:\n  wake:\n    mode: cloud\n"+plugins), 0o600)
+	return h
+}
+
+func sock(t *testing.T) string {
+	d, _ := os.MkdirTemp("/tmp", "ncc")
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return filepath.Join(d, "core.sock")
+}
+
+// listening: the TCP ports the process pid listens on (its socket fds matched with /proc/net/tcp{,6}'s LISTEN rows)
+func listening(t *testing.T, pid int) []string {
+	inodes := map[string]bool{}
+	fds, _ := os.ReadDir(fmt.Sprintf("/proc/%d/fd", pid))
+	for _, fd := range fds {
+		l, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/%s", pid, fd.Name()))
+		if err == nil && strings.HasPrefix(l, "socket:[") {
+			inodes[strings.TrimSuffix(strings.TrimPrefix(l, "socket:["), "]")] = true
+		}
+	}
+	var out []string
+	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(bytes.NewReader(b))
+		sc.Scan() // the header
+		for sc.Scan() {
+			x := strings.Fields(sc.Text())
+			if len(x) > 9 && x[3] == "0A" && inodes[x[9]] { // 0A: LISTEN
+				out = append(out, x[1])
+			}
+		}
+	}
+	return out
+}
+
+// The car core as a process: her panel's socket is her only door. No TCP port listens (her panel's HTTP is not there),
+// and it ends on SIGTERM.
+func TestTheCarCoreListensOnNoTCPPort(t *testing.T) {
+	s := sock(t)
+	cmd := exec.Command(bin, "-home", home(t, fakeMind(t), ""), "-grpc", "unix:"+s)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if _, err := os.Stat(s); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no socket in 15 s: %s", stderr.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(500 * time.Millisecond) // anything else she would open, opened by now
+	if l := listening(t, cmd.Process.Pid); len(l) > 0 {
+		t.Fatalf("the car core listens on TCP %v: her panel's socket is her only door", l)
+	}
+	cmd.Process.Signal(os.Interrupt)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("she did not end in 10 s on SIGINT")
+	}
+}
+
+// CONTROL for the listener check: a config whose web plugin would serve HTTP is still gRPC alone (carcore sets it), so
+// the check's own soundness is shown on a process that does listen: this test itself, through its fake mind.
+func TestTheListenerCheckSeesAListener(t *testing.T) {
+	fakeMind(t)
+	if len(listening(t, os.Getpid())) == 0 {
+		t.Fatal("the check sees no listener in a process that has one (its fake mind)")
+	}
+}
+
+// A plugin the car core does not carry (gpio: a board's lines), named in her config, is refused at her start, said.
+func TestAPluginTheCarDoesNotCarryIsRefused(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "-home", home(t, fakeMind(t), "plugins:\n  gpio:\n    enabled: false\n"), "-grpc", "unix:"+sock(t))
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("she started with gpio in her config")
+	}
+	if !strings.Contains(string(out), "no such plugin") || !strings.Contains(string(out), "gpio") {
+		t.Fatalf("refused without saying why: %s", out)
+	}
+}

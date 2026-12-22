@@ -1,0 +1,40 @@
+// nina-car-core: Nina's core in the car (carcore): her dialogue, her panel on gRPC alone, nina-core's core. As her Qt
+// app's launcher starts it (-home DIR -grpc unix:SOCK), or the image's nina-car-core.service (IVX:
+// -grpc unix:/run/nina/core.sock). Ends on SIGTERM or SIGINT, or when the process that started it ends (Linux).
+package main
+
+import (
+	"context"
+	"flag"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore"
+)
+
+func main() {
+	home := flag.String("home", "", "her home: everything she keeps is under it (her process's HOME)")
+	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
+	flag.Parse()
+	if *home == "" {
+		*home = os.Getenv("HOME")
+	}
+	if *grpcAddr == "" {
+		log.Fatal("nina-car-core: -grpc unix:/path is needed (her panel's only door)")
+	}
+	if err := os.MkdirAll(*home, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	os.Setenv("HOME", *home) // her key and every ~/ of her config are her home's
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := car.Run(ctx); err != nil && ctx.Err() == nil {
+		log.Fatal(err)
+	}
+}
