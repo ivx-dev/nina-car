@@ -1,0 +1,116 @@
+package carcore
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+// startHome: a car home with her config written (her mind never reached: these starts stop before it).
+func startHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	os.MkdirAll(filepath.Dir(ConfigPath(home)), 0o700)
+	cfg := strings.Replace(string(defaultConfig), "  mind: gemini-3.1-flash-live-preview", "  mind: openai:fake\n  mind_url: http://127.0.0.1:9/v1", 1)
+	if err := os.WriteFile(ConfigPath(home), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+// said: her log's sys events of the rules, kind → data, in order.
+func said(t *testing.T, home string) []string {
+	t.Helper()
+	L, err := nlog.Open(LogPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	var out []string
+	L.Read(context.Background(), 0, func(e nlog.Event) error {
+		if strings.HasPrefix(e.Kind, "rules_") {
+			out = append(out, e.Kind+" "+string(e.Data))
+		}
+		return nil
+	}, "sys")
+	return out
+}
+
+func rulesPlugin(t *testing.T, root, name, targets string) {
+	t.Helper()
+	d := filepath.Join(root, name)
+	os.MkdirAll(filepath.Join(d, "domains"), 0o755)
+	os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: "+name+"\nversion: 0.1.0\nkind: knowledge\ntargets: "+targets+
+		"\nskill:\n  composition: domains/composition.yaml\n"), 0o644)
+}
+
+func open(t *testing.T, home string, rules ...string) error {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + filepath.Join(d, "core.sock"), Rules: rules})
+	if err == nil { // Run closes what Open opened when its context ends
+		done := make(chan error, 1)
+		go func() { done <- car.Run(ctx) }()
+		cancel()
+		<-done
+	}
+	return err
+}
+
+// With rules given and none built on the car's director she does not start, and her log names each refusal.
+func TestNoAcceptableRulesSheDoesNotStart(t *testing.T) {
+	home, root := startHome(t), t.TempDir()
+	rulesPlugin(t, root, "personality-live", "[host, android]")
+	err := open(t, home, root)
+	if err == nil || !strings.Contains(err.Error(), "does not start") || !strings.Contains(err.Error(), "personality-live") {
+		t.Fatalf("started, or not in words: %v", err)
+	}
+	s := strings.Join(said(t, home), "\n")
+	if !strings.Contains(s, "rules_refused") || !strings.Contains(s, "personality-live: not for the car") || !strings.Contains(s, "rules_none") {
+		t.Fatalf("her log:\n%s", s)
+	}
+	if err := open(t, startHome(t), t.TempDir()); err == nil || !strings.Contains(err.Error(), "none installed") {
+		t.Fatalf("nothing installed: %v", err)
+	}
+}
+
+// CONTROL: no rules given, she starts as in 5b, and her log says nothing of rules.
+func TestNoRulesGivenSheStartsAsBefore(t *testing.T) {
+	home := startHome(t)
+	if err := open(t, home); err != nil {
+		t.Fatal(err)
+	}
+	if s := said(t, home); len(s) != 0 {
+		t.Fatalf("her log: %v", s)
+	}
+}
+
+// The real images (CAR_PERSONALITY, LIVE_PERSONALITY): the car's is accepted and, with no car world yet, she does
+// not start on it and says why; Live's refused by name.
+func TestTheRealImagesAtHerStart(t *testing.T) {
+	car, live := os.Getenv("CAR_PERSONALITY"), os.Getenv("LIVE_PERSONALITY")
+	if car == "" || live == "" {
+		t.Skip("CAR_PERSONALITY and LIVE_PERSONALITY not set")
+	}
+	home := startHome(t)
+	err := open(t, home, car, live)
+	if err == nil || !strings.Contains(err.Error(), "the car's world") {
+		t.Fatalf("%v", err)
+	}
+	s := strings.Join(said(t, home), "\n")
+	if !strings.Contains(s, `rules_accepted {"director":"car"`) || !strings.Contains(s, `"name":"personality"`) ||
+		!strings.Contains(s, "personality at nina-personality-plugin: not for the car") {
+		t.Fatalf("her log:\n%s", s)
+	}
+	t.Logf("%s", s)
+}

@@ -83,8 +83,12 @@ func Select(e Expect, dirs []string) (Found, []string, error) {
 		case why == nil:
 			ok = append(ok, f)
 		case len(why) == 1 && why[0] == notRules:
-		default:
-			refused = append(refused, fmt.Sprintf("%s: %s", filepath.Base(d), strings.Join(why, "; ")))
+		default: // by its name and where it is: two plugins may share a name (Live's and the car's are both personality)
+			label := filepath.Base(d)
+			if f.Name != "" && f.Name != label {
+				label = f.Name + " at " + label
+			}
+			refused = append(refused, fmt.Sprintf("%s: %s", label, strings.Join(why, "; ")))
 		}
 	}
 	switch len(ok) {

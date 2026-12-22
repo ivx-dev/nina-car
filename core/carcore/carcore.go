@@ -44,6 +44,11 @@ type Options struct {
 	// Personas: the persona packages installed for the car (each a package's folder, or a folder of them): who may
 	// stand in for her, the owner's choice (personas.go). None: Nina alone
 	Personas []string
+	// Rules: the plugins of her rules installed for the car (each a plugin's folder, or a folder of them; the image's
+	// read-only plugin directory). Given, she starts only on the one whose image is built on the car's director
+	// (carcore/director, s-3e1e6e3d); every other is refused by name, and with none accepted she does not start. None
+	// given: no rules at all, as in 5b.
+	Rules []string
 }
 
 // Car is her composed core.
@@ -101,6 +106,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if err != nil {
 		out.Close()
 		return nil, err
+	}
+	if len(o.Rules) > 0 {
+		if err := selectRules(L, o.Rules); err != nil {
+			L.Close()
+			out.Close()
+			return nil, err
+		}
 	}
 	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
 	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-"})

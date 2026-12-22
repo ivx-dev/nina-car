@@ -19,6 +19,7 @@ func main() {
 	home := flag.String("home", "", "her home: everything she keeps is under it (her process's HOME)")
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
 	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
+	rulesDirs := flag.String("rules", "", "the plugins of her rules installed for the car: folders, colon separated (each a plugin or a folder of them); she starts only on one built on the car's director")
 	flag.Parse()
 	if *home == "" {
 		*home = os.Getenv("HOME")
@@ -36,7 +37,11 @@ func main() {
 	if *personaDirs != "" {
 		roots = strings.Split(*personaDirs, ":")
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots})
+	var rules []string
+	if *rulesDirs != "" {
+		rules = strings.Split(*rulesDirs, ":")
+	}
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules})
 	if err != nil {
 		log.Fatal(err)
 	}
