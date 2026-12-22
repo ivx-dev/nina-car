@@ -4,14 +4,16 @@
 #include <QSocketNotifier>
 #include <unistd.h>
 
-IvxControl::IvxControl(QQuickWindow *window, int in, FILE *out, std::function<void()> stop, QObject *parent)
-    : QObject(parent), window_(window), in_(in), out_(out), stop_(std::move(stop)) {
+IvxControl::IvxControl(QQuickWindow *window, int in, FILE *out, std::function<void()> stop, bool nopos, QObject *parent)
+    : QObject(parent), window_(window), in_(in), out_(out), stop_(std::move(stop)), nopos_(nopos) {
   connect(window_, &QQuickWindow::frameSwapped, this, &IvxControl::report);
   notifier_ = new QSocketNotifier(in_, QSocketNotifier::Read, this);
   connect(notifier_, &QSocketNotifier::activated, this, &IvxControl::readable);
 }
 
-void IvxControl::ready(const QString &appId) { print(QByteArray(Contract) + " ready " + appId.toUtf8()); }
+void IvxControl::ready(const QString &appId) {
+  print(QByteArray(Contract) + " ready " + appId.toUtf8() + (nopos_ ? " nopos" : ""));
+}
 
 void IvxControl::readable() {
   char chunk[512];
@@ -50,23 +52,22 @@ void IvxControl::line(const QByteArray &l) {
     window_->update();
   } else { // hidden: no frame comes for a hidden window; her core, stream and state run on
     window_->hide();
-    print(QByteArray("applied ") + QByteArray::number(pending_) + ' ' + QByteArray::number(placed_.x()) + ' ' +
-          QByteArray::number(placed_.y()) + ' ' + QByteArray::number(placed_.width()) + ' ' +
-          QByteArray::number(placed_.height()) + " 0");
+    applied(pending_, placed_.topLeft(), placed_.width(), placed_.height(), false);
     pending_ = 0;
   }
 }
 
 void IvxControl::report() {
   if (!pending_ || !window_->isVisible()) return;
-  // under Wayland (AGL) the compositor places her by app id and her position is not hers to know: the placed one;
-  // her size and visibility are hers
-  const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-  const QPoint at = wayland ? placed_.topLeft() : window_->position();
-  print(QByteArray("applied ") + QByteArray::number(pending_) + ' ' + QByteArray::number(at.x()) + ' ' +
-        QByteArray::number(at.y()) + ' ' + QByteArray::number(window_->width()) + ' ' +
-        QByteArray::number(window_->height()) + " 1");
+  applied(pending_, window_->position(), window_->width(), window_->height(), true);
   pending_ = 0;
+}
+
+// applied: nopos, "-" for x and y (her position is not observed: never the placed one passed off as seen)
+void IvxControl::applied(quint64 rev, QPoint at, int w, int h, bool visible) {
+  const QByteArray xy = nopos_ ? QByteArray("- -") : QByteArray::number(at.x()) + ' ' + QByteArray::number(at.y());
+  print("applied " + QByteArray::number(rev) + ' ' + xy + ' ' + QByteArray::number(w) + ' ' + QByteArray::number(h) +
+        (visible ? " 1" : " 0"));
 }
 
 void IvxControl::print(const QByteArray &l) {

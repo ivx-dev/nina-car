@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/fsttm-live, ref: "${{ env.FSTTM_LIVE_REF }}", path: deps/fsttm-live }
       - name: tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core weston libwayland-client0 libwayland-cursor0 libwayland-egl1 # weston: ivx-wayland.spec (nopos) on a headless compositor
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}

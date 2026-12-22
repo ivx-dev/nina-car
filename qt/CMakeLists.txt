@@ -224,6 +224,12 @@ target_compile_definitions(tst_ivx PRIVATE NINA_CAR="$<TARGET_FILE:nina-car>"
 add_dependencies(tst_ivx nina-car)
 add_test(NAME ivx COMMAND tst_ivx)
 set_tests_properties(ivx PROPERTIES ENVIRONMENT "${TEST_ENV}")
+# IvxControl's nopos (under Wayland: "-" for x and y), in process
+qt_add_executable(tst_ivxnopos tests/tst_ivxnopos.cpp src/ivxcontrol.h src/ivxcontrol.cpp)
+target_include_directories(tst_ivxnopos PRIVATE src)
+target_link_libraries(tst_ivxnopos PRIVATE Qt6::Quick Qt6::Test)
+add_test(NAME ivxnopos COMMAND tst_ivxnopos)
+set_tests_properties(ivxnopos PROPERTIES ENVIRONMENT "${TEST_ENV}")
 qt_add_executable(tst_qml tests/tst_qml.cpp)
 target_link_libraries(tst_qml PRIVATE ${NINA_LINK} Qt6::QuickTest)
 target_compile_definitions(tst_qml PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests"

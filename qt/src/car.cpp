@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
         ::_exit(0);
       }).detach();
       app.quit();
-    }, &app);
+    }, IvxControl::nopos(QGuiApplication::platformName()), &app);
     control->ready(cl.value("app-id"));
     return app.exec();
   }
