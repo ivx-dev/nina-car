@@ -248,7 +248,7 @@ if(NINA_QT_GOOGLE)
   target_link_libraries(tst_google PRIVATE ${NINA_LINK} Qt6::Test)
   add_test(NAME google COMMAND tst_google)
   set_tests_properties(google PROPERTIES ENVIRONMENT "${TEST_ENV}")
-  add_test(NAME qml_setup COMMAND tst_qml -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/setup)
+  add_test(NAME qml_setup COMMAND tst_qml -input ${CMAKE_CURRENT_SOURCE_DIR}/tests-desktop) # not under tests/: tst_qml reads tests/ and its folders, the car's too
   set_tests_properties(qml_setup PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()
 if(NINA_QT_GRPC AND NOT NINA_QT_CAR)
