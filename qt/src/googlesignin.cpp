@@ -6,6 +6,7 @@
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
 #include <QOAuthHttpServerReplyHandler>
+#include <QTimer>
 #include <QVariant>
 
 GoogleSignIn::GoogleSignIn(QNetworkAccessManager *nam, QObject *parent) : QObject(parent), nam_(nam) {}
@@ -23,6 +24,21 @@ void GoogleSignIn::end() {
   if (reply_) { reply_->close(); reply_->deleteLater(); reply_ = nullptr; }
   if (flow_) { flow_->disconnect(this); flow_->deleteLater(); flow_ = nullptr; }
   page_ = QUrl();
+}
+
+// endLater: Qt's listener tells us of Google's answer before it writes the browser its page: closed at once, the
+// person's tab would show a broken connection instead of "go back to Nina"
+void GoogleSignIn::endLater() {
+  QPointer<QOAuthHttpServerReplyHandler> r = reply_;
+  QPointer<QOAuth2AuthorizationCodeFlow> f = flow_;
+  if (f) f->disconnect(this);
+  reply_ = nullptr;
+  flow_ = nullptr;
+  page_ = QUrl();
+  QTimer::singleShot(0, this, [r, f] {
+    if (r) { r->close(); r->deleteLater(); }
+    if (f) f->deleteLater();
+  });
 }
 
 void GoogleSignIn::cancel() { end(); }
@@ -64,19 +80,19 @@ void GoogleSignIn::start(const GoogleClient &client, const QStringList &scopes, 
     g.account = emailOf(flow_->idToken());
     for (const QByteArray &s : flow_->grantedScopeTokens()) g.scopes << QString::fromUtf8(s);
     g.scopes.sort();
-    end();
+    endLater();
     if (g.refresh.isEmpty()) { emit failed("Google gave no lasting permission (no refresh token): sign in again"); return; }
     emit signedIn(g);
   });
   connect(flow_, &QAbstractOAuth2::serverReportedErrorOccurred, this,
           [this](const QString &error, const QString &description, const QUrl &) {
-    end();
+    endLater();
     if (error == "access_denied") emit failed("you did not allow Nina at Google");
     else emit failed("Google refused the sign-in: " + error + (description.isEmpty() ? QString() : " (" + description + ")"));
   });
   connect(flow_, &QAbstractOAuth::requestFailed, this, [this](QAbstractOAuth::Error e) {
     if (!flow_) return; // told already (serverReportedErrorOccurred comes first)
-    end();
+    endLater();
     switch (e) {
     case QAbstractOAuth::Error::OAuthCallbackNotVerified: emit failed("an answer that was not this sign-in's was refused"); break;
     case QAbstractOAuth::Error::NetworkError: emit failed("Google could not be reached to finish the sign-in"); break;

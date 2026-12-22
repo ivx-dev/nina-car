@@ -52,7 +52,8 @@ class GoogleSetup : public QObject {
 public:
   static constexpr const char *NinaClientID = "398407533654-m2ajchvqjrk3ff8la1sekdlup4f9smg7.apps.googleusercontent.com";
 
-  explicit GoogleSetup(QObject *parent = nullptr);
+  // not default-constructible: else QML makes one of its own (no profile) instead of asking create() for main's
+  explicit GoogleSetup(QObject *parent);
   ~GoogleSetup() override;
   static void setInstance(GoogleSetup *s);
   static GoogleSetup *create(QQmlEngine *, QJSEngine *);

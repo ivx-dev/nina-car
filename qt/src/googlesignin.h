@@ -43,6 +43,7 @@ signals:
 
 private:
   void end();
+  void endLater(); // ended now, its listener closed a moment later: the browser's page is written after we are told
   QNetworkAccessManager *nam_;
   QOAuth2AuthorizationCodeFlow *flow_ = nullptr;
   QOAuthHttpServerReplyHandler *reply_ = nullptr;

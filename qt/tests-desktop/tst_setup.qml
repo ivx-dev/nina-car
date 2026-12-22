@@ -1,5 +1,6 @@
-// Her Google setup page (SetupPage, the desktop's): it loads, its services offered with their switches; with no
-// profile (this test's) it says why and offers no sign-in. The steps themselves: tst_google.
+// Her Google setup page (SetupPage, the desktop's): it loads, and it is the GoogleSetup main made for the profile's
+// window that it shows (tst_qml sets one up as main does: a home with Nina's client), not one QML made of its own;
+// its services offered with their switches. The steps themselves: tst_google.
 import QtQuick
 import QtTest
 import Nina
@@ -13,15 +14,13 @@ TestCase {
 
     Component { id: pageC; SetupPage { width: 450; height: 760 } }
 
-    function test_aPageThatSaysWhyWithoutAProfile() {
+    function test_thePageIsTheProfilesSetup() {
         const p = createTemporaryObject(pageC, tc);
         verify(p);
         compare(GoogleSetup.step, "choose");
-        verify(!GoogleSetup.available);
-        const why = findChild(p, "setup-unavailable");
-        verify(why && why.visible);
-        verify(why.text.indexOf("profile") >= 0, why.text);
-        verify(!findChild(p, "setup-signin").visible, "no sign-in without a profile");
+        verify(GoogleSetup.available, "main's instance (a home with Nina's client), not QML's own: " + GoogleSetup.why);
+        verify(!findChild(p, "setup-unavailable").visible);
+        verify(findChild(p, "setup-signin").visible, "Sign in offered");
         compare(findChild(p, "setup-step").text, "choose");
     }
 

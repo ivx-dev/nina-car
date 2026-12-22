@@ -196,7 +196,7 @@ public:
 };
 
 // drive: Google's page "answered" as a browser would after the person allowed: the redirect with its code and state
-void drive(FakeGoogle &g, const QUrl &page, const QString &state = {}, const QString &error = {}) {
+void drive(FakeGoogle &g, const QUrl &page, const QString &state = {}, const QString &error = {}, int *browser = nullptr) {
   const QUrlQuery q(page);
   g.challenge = q.queryItemValue("code_challenge");
   g.nonce = q.queryItemValue("nonce");
@@ -207,7 +207,10 @@ void drive(FakeGoogle &g, const QUrl &page, const QString &state = {}, const QSt
   back.setQuery(r);
   static QNetworkAccessManager nam;
   QNetworkReply *rep = nam.get(QNetworkRequest(back));
-  QObject::connect(rep, &QNetworkReply::finished, rep, &QObject::deleteLater);
+  QObject::connect(rep, &QNetworkReply::finished, rep, [rep, browser] {
+    if (browser) *browser = rep->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(); // the person's tab
+    rep->deleteLater();
+  });
 }
 
 QByteArray clientJson() {
@@ -317,8 +320,11 @@ private slots:
     connect(&s, &GoogleSignIn::browse, this, [&](const QUrl &u) { page = u; });
     s.start({ClientId, Secret}, {"openid", "email"}, GoogleBases::fake(g.base()));
     QTRY_VERIFY(!page.isEmpty());
-    drive(g, page, "not-the-state");
-    QTest::qWait(500);
+    int browser = -1;
+    drive(g, page, "not-the-state", {}, &browser);
+    QTRY_VERIFY(browser != -1);
+    QCOMPARE(browser, 200); // the person's tab gets a page, not a broken connection
+    QTest::qWait(300);
     QCOMPARE(ok.size(), 0);
     QCOMPARE(g.tokenForms.size(), 0);
   }
@@ -332,8 +338,11 @@ private slots:
     connect(&s, &GoogleSignIn::browse, this, [&](const QUrl &u) { page = u; });
     s.start({ClientId, Secret}, {"openid"}, GoogleBases::fake(g.base()));
     QTRY_VERIFY(!page.isEmpty());
-    drive(g, page, {}, "access_denied");
+    int browser = -1;
+    drive(g, page, {}, "access_denied", &browser);
     QTRY_COMPARE_WITH_TIMEOUT(bad.size(), 1, 5000);
+    QTRY_VERIFY(browser != -1);
+    QCOMPARE(browser, 200); // the person's tab gets a page, not a broken connection
     QVERIFY2(bad.at(0).at(0).toString().contains("did not allow"), qPrintable(bad.at(0).at(0).toString()));
   }
 
@@ -452,7 +461,7 @@ private slots:
     g.grantScopes += " " + Auth + "photoslibrary.appendonly"; // photos not chosen: granted anyway, no matter
     QTemporaryDir home;
     QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
-    GoogleSetup s;
+    GoogleSetup s(nullptr);
     s.setClientId(ClientId);
     s.setBases(GoogleBases::fake(g.base()));
     s.setWaits({0, 0, 0}, 0);
@@ -505,7 +514,7 @@ private slots:
     g.grantScopes = "openid " + Auth + "userinfo.email " + Auth + "cloud-platform " + Auth + "tasks"; // no calendar
     QTemporaryDir home;
     QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
-    GoogleSetup s;
+    GoogleSetup s(nullptr);
     s.setClientId(ClientId);
     s.setBases(GoogleBases::fake(g.base()));
     s.setWaits({0}, 0);
@@ -525,7 +534,7 @@ private slots:
     g.grantScopes = "openid " + Auth + "userinfo.email " + Auth + "tasks " + Auth + "calendar.events " + Auth + "calendar.calendarlist.readonly";
     QTemporaryDir home;
     QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
-    GoogleSetup s;
+    GoogleSetup s(nullptr);
     s.setClientId(ClientId);
     s.setBases(GoogleBases::fake(g.base()));
     s.setHome(home.path());
@@ -539,7 +548,7 @@ private slots:
 
   void notAvailableWithoutItsClient() {
     QTemporaryDir home;
-    GoogleSetup s;
+    GoogleSetup s(nullptr);
     QVERIFY(!s.available());
     s.setHome(home.path());
     QVERIFY(!s.available());

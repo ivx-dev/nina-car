@@ -10,6 +10,11 @@
 #include <QQmlExtensionPlugin>
 #include <QQuickStyle>
 #include <QtQuickTest>
+#ifdef NINA_QT_GOOGLE
+#include "googlefiles.h"
+#include "googlesetup.h"
+#include <QTemporaryDir>
+#endif
 
 #ifndef NINA_QT_SHARED_MODULE
 Q_IMPORT_QML_PLUGIN(NinaPlugin)
@@ -41,10 +46,23 @@ public slots:
     engine->rootContext()->setContextProperty("fake", fake);
     engine->rootContext()->setContextProperty("fixtures", fx);
     p->start();
+#ifdef NINA_QT_GOOGLE
+    // her Google setup as main makes it for a profile's window (its home, Nina's client in it): QML must see this one
+    // (tst_setup.qml), not one of its own
+    GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json",
+                             R"({"installed":{"client_id":"test-client.apps.googleusercontent.com","client_secret":"invented"}})");
+    auto *gs = new GoogleSetup(this);
+    gs->setClientId("test-client.apps.googleusercontent.com");
+    gs->setHome(home.path());
+    GoogleSetup::setInstance(gs);
+#endif
   }
 
 private:
   FakePort *fake = nullptr;
+#ifdef NINA_QT_GOOGLE
+  QTemporaryDir home;
+#endif
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(nina, Setup)

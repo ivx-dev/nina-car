@@ -72,7 +72,7 @@ GoogleSetup::~GoogleSetup() {
 void GoogleSetup::setInstance(GoogleSetup *s) { instance = s; }
 
 GoogleSetup *GoogleSetup::create(QQmlEngine *, QJSEngine *) {
-  if (!instance) instance = new GoogleSetup; // none made (the car's build, a test): one that is not available
+  if (!instance) instance = new GoogleSetup(nullptr); // none made (the car's build, a test): one that is not available
   QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
   return instance;
 }
