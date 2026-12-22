@@ -69,12 +69,14 @@ func TestAPersonaPluginBecomesACarPackage(t *testing.T) {
 // What is not data, or not one of its files, is refused, and nothing is left behind (CONTROL: the plugin as it is).
 func TestWhatACarPackageDoesNotHoldIsRefused(t *testing.T) {
 	cases := map[string]func(d string){
-		"a file a car package does not hold": func(d string) { os.WriteFile(filepath.Join(d, "run.sh"), []byte("#!"), 0o755) },
+		"a file a car package does not hold":   func(d string) { os.WriteFile(filepath.Join(d, "run.sh"), []byte("#!"), 0o755) },
 		"a folder a car package does not hold": func(d string) { os.MkdirAll(filepath.Join(d, "bin"), 0o755) },
-		"a file a car package does not hold ": func(d string) { os.WriteFile(filepath.Join(d, "face", "x.png"), nil, 0o644) },
-		"neutral":                             func(d string) { os.Remove(filepath.Join(d, "face-work", "neutral.webp")) },
-		"not a plain file":                    func(d string) { os.Symlink("/etc/hostname", filepath.Join(d, "CREDIT.md.link")) },
-		"in a data package":                   func(d string) { os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: persona-elio\nkind: persona\nmodule: {wasm: x.wasm}\n"), 0o644) },
+		"a file a car package does not hold ":  func(d string) { os.WriteFile(filepath.Join(d, "face", "x.png"), nil, 0o644) },
+		"neutral":                              func(d string) { os.Remove(filepath.Join(d, "face-work", "neutral.webp")) },
+		"not a plain file":                     func(d string) { os.Symlink("/etc/hostname", filepath.Join(d, "CREDIT.md.link")) },
+		"in a data package": func(d string) {
+			os.WriteFile(filepath.Join(d, "plugin.yaml"), []byte("name: persona-elio\nkind: persona\nmodule: {wasm: x.wasm}\n"), 0o644)
+		},
 	}
 	for want, edit := range cases {
 		src := plugin(t)
