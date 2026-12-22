@@ -16,7 +16,8 @@ and **nina-car** (this repository). nina-car talks to her core over gRPC only (`
 | `assets/` | her faces (`personas/`, with their depth maps), her tools' scenes (`scenes/`) and her line icons (`nina-icons.js`) |
 | `core/` | her core (Go, `cmd/nina-car-core`): fsttm-live's dialogue, her panel on gRPC alone (no HTTP listener), nina-core's core. Now her voice and her tasks; the cabin world next |
 
-Coming: the cabin world (VSS through KUKSA) and the car ontology (cabin behaviour, audio focus, distraction limits; the
+Coming: the cabin world (vehicle state from IVX's Vehicle Observer, on its ports: only the observer is connected to
+KUKSA's Databroker, IVX-VEH VEH-P16) and the car ontology (cabin behaviour, audio focus, distraction limits; the
 vehicle read-only, acting only through IVI Core). Later: driver and passenger (a mic array, a directional radar) and a
 dialogue with two voices.
 
