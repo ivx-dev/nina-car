@@ -257,6 +257,27 @@ if(NINA_QT_GOOGLE)
   add_test(NAME qml_setup COMMAND tst_qml -input ${CMAKE_CURRENT_SOURCE_DIR}/tests-desktop) # not under tests/: tst_qml reads tests/ and its folders, the car's too
   set_tests_properties(qml_setup PROPERTIES ENVIRONMENT "${TEST_ENV}")
 endif()
+# her gRPC port reconnecting to a core come back on the same socket: fsttm-live's panel-bridge as the core (built from
+# FSTTM_LIVE_DIR with Go; without them the test says it is skipped)
+if(NINA_QT_GRPC)
+  set(_nina_bridge "")
+  find_program(GO_EXECUTABLE go)
+  if(FSTTM_LIVE_DIR AND GO_EXECUTABLE)
+    set(_nina_bridge "${CMAKE_CURRENT_BINARY_DIR}/panel-bridge")
+    add_custom_command(OUTPUT "${_nina_bridge}"
+      COMMAND ${CMAKE_COMMAND} -E env GOWORK=off ${GO_EXECUTABLE} build -tags grpc -o "${_nina_bridge}" ./cmd/panel-bridge
+      WORKING_DIRECTORY "${FSTTM_LIVE_DIR}" COMMENT "fsttm-live's panel-bridge (tst_reconnect's core)" VERBATIM)
+    add_custom_target(panel_bridge ALL DEPENDS "${_nina_bridge}")
+  endif()
+  qt_add_executable(tst_reconnect tests/tst_reconnect.cpp)
+  target_link_libraries(tst_reconnect PRIVATE ${NINA_LINK} Qt6::Test)
+  target_compile_definitions(tst_reconnect PRIVATE PANEL_BRIDGE="${_nina_bridge}")
+  if(NINA_QT_CAR) # the core launcher is the desktop's: its test brings it along, as grpcjson's does
+    target_sources(tst_reconnect PRIVATE src/core.h src/core.cpp)
+  endif()
+  add_test(NAME reconnect COMMAND tst_reconnect)
+  set_tests_properties(reconnect PROPERTIES ENVIRONMENT "${TEST_ENV}" TIMEOUT 120)
+endif()
 if(NINA_QT_GRPC AND NOT NINA_QT_CAR)
   qt_add_executable(tst_profiles tests/tst_profiles.cpp)
   target_link_libraries(tst_profiles PRIVATE ${NINA_LINK} Qt6::Test)

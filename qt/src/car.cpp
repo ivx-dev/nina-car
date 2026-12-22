@@ -14,6 +14,9 @@
 #include "fakeport.h"
 #include "ivxcontrol.h"
 #include "presenter.h"
+#ifdef NINA_QT_PROBE
+#include "probe.h"
+#endif
 #ifdef NINA_QT_GRPC
 #include "grpcport.h"
 #endif
@@ -124,6 +127,9 @@ int main(int argc, char **argv) {
     return app.exec();
   }
   view.show();
+#ifdef NINA_QT_PROBE
+  Probe::start(&view, &app); // the test probe (desktop build; on only with NINA_QT_PROBE=127.0.0.1:PORT)
+#endif
   if (cl.isSet("shot")) {
     const QString file = cl.value("shot");
     QTimer::singleShot(cl.value("after").toInt(), &app, [&view, &app, file] {

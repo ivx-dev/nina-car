@@ -9,6 +9,7 @@
 #include "port.h"
 #include "panel.qpb.h"
 #include "panel_client.grpc.qpb.h"
+#include <QGrpcChannelOptions>
 #include <QGrpcServerStream>
 #include <QTimer>
 #include <memory>
@@ -31,9 +32,13 @@ public:
 
 private:
   fsttm::panel::v1::Panel::Client client_;
+  QUrl url_;                    // her address, as the channel takes it
+  QGrpcChannelOptions opts_;    // her token, if any
+  bool fresh_ = false;          // a channel of its own at the next open (her core gone: the old one stays broken)
   std::unique_ptr<QGrpcServerStream> stream_;
   QTimer again_;
-  QTimer quiet_;                // a stream with no first event (a panel that says nothing at once): her state asked anyway
+  QTimer quiet_;
+  QTimer answer_;               // her state asked and not answered this long: her core is not there (a socket gone, its channel mute)                // a stream with no first event (a panel that says nothing at once): her state asked anyway
   bool up_ = false;
   int run_ = 0;                 // this stream's: an answer for an older one is not this one's
   bool asked_ = false;          // her state asked (the stream's first event came)

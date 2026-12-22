@@ -9,16 +9,20 @@
 
 using namespace fsttm::panel::v1;
 
-GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) : Port(parent) {
-  QGrpcChannelOptions opts;
-  if (!token.isEmpty()) opts.setMetadata(QMultiHash<QByteArray, QByteArray>{{"authorization", "Bearer " + token.toUtf8()}});
-  client_.attachChannel(std::make_shared<QGrpcHttp2Channel>(url(addr), opts));
+GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) : Port(parent), url_(url(addr)) {
+  if (!token.isEmpty()) opts_.setMetadata(QMultiHash<QByteArray, QByteArray>{{"authorization", "Bearer " + token.toUtf8()}});
+  client_.attachChannel(std::make_shared<QGrpcHttp2Channel>(url_, opts_));
   again_.setSingleShot(true);
   again_.setInterval(2000);
   connect(&again_, &QTimer::timeout, this, &GrpcPort::open);
   quiet_.setSingleShot(true);
   quiet_.setInterval(1000);
   connect(&quiet_, &QTimer::timeout, this, [this] { if (stream_ && !asked_) { asked_ = true; askState(); } });
+  // a call to a socket that is not there may never finish (QtGrpc's channel neither fails nor answers): her core
+  // gone, and tried again, rather than waited for forever
+  answer_.setSingleShot(true);
+  answer_.setInterval(5000);
+  connect(&answer_, &QTimer::timeout, this, [this] { lost("GetState: no answer in 5 s"); });
 }
 
 GrpcPort::~GrpcPort() = default;
@@ -51,6 +55,7 @@ void GrpcPort::lost(const QString &why) {
   if (QCoreApplication::closingDown()) return; // the app ending: no again
   ++run_;
   quiet_.stop();
+  answer_.stop();
   asked_ = drawn_ = false;
   held_.clear();
   if (stream_) { // not from inside its own signal: later
@@ -60,12 +65,17 @@ void GrpcPort::lost(const QString &why) {
     s->deleteLater();
   }
   if (up_) { up_ = false; emit link(false); }
+  fresh_ = true; // her core gone (a socket's peer dead): QtGrpc's HTTP/2 channel does not come back by itself
   if (!why.isEmpty()) qInfo("panel: %s; again in 2 s", qPrintable(why));
   again_.start();
 }
 
 // open: her stream, then (its first event come: taken) her state
 void GrpcPort::open() {
+  if (fresh_) { // a channel of its own: her core started again on the same socket is reached
+    fresh_ = false;
+    client_.attachChannel(std::make_shared<QGrpcHttp2Channel>(url_, opts_));
+  }
   const int run = ++run_;
   asked_ = drawn_ = false;
   held_.clear();
@@ -93,8 +103,10 @@ void GrpcPort::askState() {
   const int run = run_;
   std::unique_ptr<QGrpcCallReply> r = client_.GetState(google::protobuf::Empty{});
   auto *rp = r.get();
+  answer_.start();
   connect(rp, &QGrpcCallReply::finished, this, [this, run, r = std::move(r)](const QGrpcStatus &st) {
     if (run != run_) return; // a stream since lost: its own state is asked
+    answer_.stop();
     if (!st.isOk()) { lost("GetState: " + st.message()); return; }
     const auto s = r->read<State>();
     if (!s) { lost("GetState: not a State"); return; }

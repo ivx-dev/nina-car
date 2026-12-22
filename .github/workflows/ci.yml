@@ -56,11 +56,14 @@ jobs:
           modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
           aqtversion: ">=3.3"
           cache: true
+      # Go before the builds: tst_reconnect builds fsttm-live's panel-bridge as its core
+      - uses: actions/setup-go@v5
+        with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
       - name: desktop build
         run: |
           cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
           cmake --build build
-          test -x build/tst_google # her Google setup built (Qt NetworkAuth found), not left out quietly
+          test -x build/tst_google && test -x build/panel-bridge # her Google setup built (Qt NetworkAuth found) and tst_reconnect's core, not left out quietly
       - name: desktop ctest
         run: ctest --test-dir build --output-on-failure
       - name: car build
@@ -79,8 +82,6 @@ jobs:
         with: { repository: nina-ai-dev/nina-kiosk, path: deps/nina-kiosk }
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-host-plugin, path: deps/nina-host-plugin }
-      - uses: actions/setup-go@v5
-        with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: deps/nina-car-tests/package-lock.json }
       - name: nina-car-tests (car, qt)

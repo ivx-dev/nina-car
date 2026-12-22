@@ -27,6 +27,18 @@ Control {
     contentItem: FocusScope {
         focus: true
         FaceView { anchors.fill: parent; car: true; topInset: 0; focus: true }
+        Label { // her core gone (stopped, restarting): the driver told, over her face, until her panel is back
+            objectName: "core-gone"
+            anchors.centerIn: parent
+            visible: gone.down
+            text: qsTr("Her core is not there")
+            color: Theme.text
+            padding: 10
+            background: Rectangle { radius: 8; color: Qt.rgba(0, 0, 0, 0.75) }
+            // a link down for a moment (her stream reopened) is not her core gone: down 1.5 s first
+            Timer { id: gone; property bool down: false; interval: 1500; running: !Presenter.up; onTriggered: down = true }
+            Connections { target: Presenter; function onLinkChanged() { if (Presenter.up) gone.down = false; } }
+        }
         Label { // an act not done: its words, for a while
             id: refusal
             objectName: "refusal"

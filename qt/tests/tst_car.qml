@@ -66,5 +66,16 @@ TestCase {
         }
         verify(reached, "Tab reaches a control of hers inside the panel");
     }
+    // her core gone: after a moment the panel says so over her face; her panel back, it is gone at once
+    function test_5_herCoreGoneIsSaid() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        verify(!shown("core-gone"), "her core there: nothing said");
+        fake.drop();
+        verify(!shown("core-gone"), "not at once: a stream reopened is not her core gone");
+        tryVerify(() => shown("core-gone"), 3000, "her core gone said");
+        fake.up();
+        tryVerify(() => !shown("core-gone"), 1000, "back: gone");
+    }
     function isAncestor(a, b) { for (let x = b; x; x = x.parent) if (x === a) return true; return false; }
 }
