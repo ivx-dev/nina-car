@@ -3,7 +3,7 @@ module github.com/nina-ai-dev/nina-car/core
 go 1.26.0
 
 require (
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222115923-d9642f98d9d0
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261222122113-9a6628b73a2e
 	github.com/nina-ai-dev/nina-core v0.0.0-20261222114534-6a205b6c5f44
 	google.golang.org/genai v1.79.1
 	google.golang.org/grpc v1.82.1

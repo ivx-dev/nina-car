@@ -146,3 +146,23 @@ func TestAPluginTheCarDoesNotCarryIsRefused(t *testing.T) {
 		t.Fatalf("refused without saying why: %s", out)
 	}
 }
+
+// Her panel cannot listen on its socket (a path longer than a socket's address holds): she ends, non-zero, saying
+// why, rather than run on unreachable (the platform's unit restarts her or fails visibly).
+func TestASocketSheCannotListenOnEndsHer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	long := filepath.Join(t.TempDir(), strings.Repeat("x", 120), "core.sock")
+	os.MkdirAll(filepath.Dir(long), 0o700)
+	cmd := exec.CommandContext(ctx, bin, "-home", home(t, fakeMind(t), ""), "-grpc", "unix:"+long)
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatal("she ran on with no panel (killed after 30 s)")
+	}
+	if err == nil {
+		t.Fatalf("she ended with 0: %s", out)
+	}
+	if !strings.Contains(string(out), "her panel") {
+		t.Fatalf("ended without saying why: %s", out)
+	}
+}

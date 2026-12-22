@@ -112,14 +112,31 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	return &Car{D: d, K: k, Log: L, opts: o, out: out}, nil
 }
 
-// Run starts her panel and her core's beat and runs her dialogue until ctx ends.
+// Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
+// while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
+// unreachable (the platform's unit then restarts her, or fails visibly).
 func (c *Car) Run(ctx context.Context) error {
 	defer c.out.Close()
-	if err := c.D.StartPlugins(ctx); err != nil { // a plugin the car does not carry, named in her config: refused here
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ended, err := c.D.StartPluginsWatched(ctx) // a plugin the car does not carry, named in her config: refused here
+	if err != nil {
 		return err
 	}
 	go c.K.Run(ctx, time.Second)
-	return c.D.Run(ctx)
+	done := make(chan error, 1)
+	go func() { done <- c.D.Run(ctx) }()
+	select {
+	case err := <-done:
+		return err
+	case e := <-ended:
+		cancel()
+		<-done
+		if e.Err == nil {
+			return fmt.Errorf("her panel (%s) ended: her only door", e.Name)
+		}
+		return fmt.Errorf("her panel (%s): %w", e.Name, e.Err)
+	}
 }
 
 // panelOnGRPC: her config's web plugin set to gRPC alone at addr (its other settings kept: her panel's title, token).
