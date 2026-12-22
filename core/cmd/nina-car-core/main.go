@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore"
@@ -17,6 +18,7 @@ import (
 func main() {
 	home := flag.String("home", "", "her home: everything she keeps is under it (her process's HOME)")
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
+	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
 	flag.Parse()
 	if *home == "" {
 		*home = os.Getenv("HOME")
@@ -30,7 +32,11 @@ func main() {
 	os.Setenv("HOME", *home) // her key and every ~/ of her config are her home's
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr})
+	var roots []string
+	if *personaDirs != "" {
+		roots = strings.Split(*personaDirs, ":")
+	}
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots})
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -41,6 +41,9 @@ type Options struct {
 	Grpc string
 	// Events: her events also written here (JSONL; nil: only to her events file)
 	Events io.Writer
+	// Personas: the persona packages installed for the car (each a package's folder, or a folder of them): who may
+	// stand in for her, the owner's choice (personas.go). None: Nina alone
+	Personas []string
 }
 
 // Car is her composed core.
@@ -49,6 +52,7 @@ type Car struct {
 	K    *core.Core
 	Log  *nlog.Log
 	opts Options
+	who  *personaHost
 	out  *os.File
 }
 
@@ -109,7 +113,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
-	return &Car{D: d, K: k, Log: L, opts: o, out: out}, nil
+	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
+	if err != nil {
+		out.Close()
+		return nil, fmt.Errorf("her charter: %w", err)
+	}
+	who := newPersonaHost(d, k.AsksAs, string(charter), PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
+	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
+	who.start()
+	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who}, nil
 }
 
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends

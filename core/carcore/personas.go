@@ -1,0 +1,230 @@
+package carcore
+
+// Who is here in the car (s-8e88dea6 step 2): Nina, or one of the persona packages installed for the car standing in for
+// her a while. A persona package is data only: persona.yaml, persona.md (its character), temperament.yaml, its faces'
+// frames; no wake word (the car has no local spotter) and no module. Its character becomes her system prompt with the
+// car's own rules under it (standin.md); its voice is a name her voice model speaks; her rules underneath stay her
+// default personality's (s-3e1e6e3d), whoever stands in.
+//
+// The switch is her panel's action `persona NAME` ("" or nina: Nina), the owner's setting: refused to any other
+// standing (core.AsksAs: today everyone at her devices is the owner; where she tells people apart, the seat's role). The
+// choice is kept under her home and applied again at her start.
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/personas"
+)
+
+//go:embed standin.md
+var standinCharter string
+
+// carSlots: the words a persona's character leaves to where it is ({{premises.intro}}…), the car's own. A slot not
+// here refuses the persona with its name (a new slot is noticed, never spoken as braces).
+var carSlots = map[string]string{
+	"premises.intro":     "You're riding along in the car with the people in it.",
+	"premises.caring":    "Their attention belongs to the road: keep what you say short, and never ask the driver to read.",
+	"premises.practical": "You read the car's state; you never control the car itself.",
+}
+
+var slot = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}`)
+
+// PersonaPath: where the owner's choice is kept, under her home.
+func PersonaPath(home string) string {
+	return filepath.Join(home, ".local", "share", "nina-car", "persona.json")
+}
+
+// personaDialogue is what the switch needs of her dialogue (fsttm-live's Dialogue; a fake in a test).
+type personaDialogue interface {
+	SetPersona(system string, names []string, voice string) error
+	SetOthers(names []string)
+	Log(kind string, f map[string]any)
+}
+
+// kept is the owner's choice and Nina's own voice, kept across her starts.
+type kept struct {
+	Active string `json:"active,omitempty"` // "" Nina
+	// NinaVoice: her voice before anyone stood in ("" her voice model's own), given back when she returns
+	NinaVoice string `json:"nina_voice,omitempty"`
+}
+
+type personaHost struct {
+	mu      sync.Mutex
+	reg     *personas.Registry
+	d       personaDialogue
+	asksAs  func() string
+	charter string // Nina's own charter's text (her config's charter file)
+	path    string
+	k       kept
+}
+
+// personaDirs: each folder given, or each folder inside it (a root of installed packages); only those with a
+// plugin.yaml, which the registry then takes when its kind is persona.
+func personaDirs(roots []string) []string {
+	var out []string
+	for _, r := range roots {
+		if r == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(r, "plugin.yaml")); err == nil {
+			out = append(out, r)
+			continue
+		}
+		es, err := os.ReadDir(r)
+		if err != nil {
+			continue
+		}
+		for _, e := range es {
+			if p := filepath.Join(r, e.Name()); e.IsDir() {
+				if _, err := os.Stat(filepath.Join(p, "plugin.yaml")); err == nil {
+					out = append(out, p)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func newPersonaHost(d personaDialogue, asksAs func() string, charter, path string, roots []string, ninaVoice string) *personaHost {
+	nina := &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
+	h := &personaHost{reg: personas.NewRegistry(nina, personaDirs(roots)), d: d, asksAs: asksAs, charter: charter, path: path}
+	h.k.NinaVoice = ninaVoice
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &h.k)
+	}
+	for _, e := range h.reg.Errors {
+		d.Log("persona_error", map[string]any{"err": e})
+	}
+	return h
+}
+
+// systemFor: the system prompt of who is here: Nina's charter as it is; a stand-in's character, its slots filled with
+// the car's words, the car's rules under it.
+func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
+	if !b.StandsIn {
+		return h.charter, nil
+	}
+	var missing []string
+	ch := slot.ReplaceAllStringFunc(b.CharacterMD, func(m string) string {
+		name := slot.FindStringSubmatch(m)[1]
+		if w, ok := carSlots[name]; ok {
+			return w
+		}
+		missing = append(missing, name)
+		return m
+	})
+	if len(missing) > 0 {
+		return "", fmt.Errorf("%s's character leaves %s to where it is, and the car has no words for it", b.Said, strings.Join(missing, ", "))
+	}
+	return strings.Replace(standinCharter, "{{character}}", strings.TrimSpace(ch), 1), nil
+}
+
+// apply makes b who is here; the others' names are not hers to answer to.
+func (h *personaHost) apply(b *personas.Bundle) error {
+	system, err := h.systemFor(b)
+	if err != nil {
+		return err
+	}
+	voice := b.Voice.Default
+	if !b.StandsIn {
+		voice = h.k.NinaVoice
+	}
+	if err := h.d.SetPersona(system, b.Names, voice); err != nil {
+		return err
+	}
+	var others []string
+	for _, o := range h.reg.List() {
+		if o.Name != b.Name {
+			others = append(others, o.Names...)
+		}
+	}
+	h.d.SetOthers(others)
+	return nil
+}
+
+// start applies the kept choice (one that no longer loads: Nina, said in her log) and publishes who can be here.
+func (h *personaHost) start() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.k.Active != "" {
+		b, err := h.reg.Get(h.k.Active)
+		if err == nil {
+			err = h.apply(b)
+		}
+		if err != nil {
+			h.d.Log("persona_error", map[string]any{"name": h.k.Active, "err": err.Error(), "instead": "nina"})
+			h.k.Active = ""
+		}
+	}
+	h.publish()
+}
+
+// Action takes her panel's `persona NAME`; any other action is not its own.
+func (h *personaHost) Action(action, arg string) (bool, error) {
+	if action != "persona" {
+		return false, nil
+	}
+	if who := h.asksAs(); who != core.Owner {
+		return true, fmt.Errorf("who is here is the owner's choice (asked as %s)", who)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b, err := h.reg.Get(strings.TrimSpace(arg))
+	if err != nil {
+		return true, err
+	}
+	if err := h.apply(b); err != nil {
+		return true, err
+	}
+	h.k.Active = ""
+	if b.StandsIn {
+		h.k.Active = b.Name
+	}
+	if err := h.save(); err != nil {
+		h.d.Log("persona_error", map[string]any{"name": b.Name, "err": "not kept: " + err.Error()})
+	}
+	h.d.Log("persona_here", map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn})
+	h.publish()
+	return true, nil
+}
+
+func (h *personaHost) save() error {
+	b, err := json.Marshal(h.k)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(h.path), 0o700); err != nil {
+		return err
+	}
+	tmp := h.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, h.path)
+}
+
+// publish: who can be here and who is (her log's sticky kind personas): for each, its names, its voice, and the
+// folder of its face's frames as it wears it in the car ("" Nina: her view's own faces).
+func (h *personaHost) publish() {
+	var list []map[string]any
+	for _, b := range h.reg.List() {
+		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn,
+			"here": b.Name == h.k.Active || (h.k.Active == "" && !b.StandsIn)}
+		if b.StandsIn {
+			e["voice"], e["credit"] = b.Voice.Default, b.Credit
+			e["face"] = b.FaceOf(b.DefaultAttire("car"))
+		}
+		list = append(list, e)
+	}
+	h.d.Log("personas", map[string]any{"personas": list})
+}
