@@ -20,6 +20,8 @@ public:
   // for a test: her state as GetState answers it, a card a plugin answers (/ui/card), an event of her stream, her
   // panel started again (a new epoch), another screen's write
   Q_INVOKABLE void setState(const QJsonObject &state) { state_ = state; }
+  // her conversation as GetConversation answers it (none set: a panel without it, as before)
+  Q_INVOKABLE void setConversation(const QJsonArray &events) { conversation_ = events; hasConversation_ = true; }
   Q_INVOKABLE void setCard(const QString &plugin, const QJsonObject &card) { cards_[plugin] = card; }
   Q_INVOKABLE void push(const QJsonObject &event) { emit Port::event(normal(event)); }
   Q_INVOKABLE void restart(qint64 epoch);
@@ -39,6 +41,8 @@ public:
 
 private:
   QJsonObject state_, screen_, cards_;
+  QJsonArray conversation_;
+  bool hasConversation_ = false;
   QJsonArray calls_;
   bool holding_ = false;
   QList<std::function<void()>> held_;

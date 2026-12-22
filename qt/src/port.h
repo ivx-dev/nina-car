@@ -4,6 +4,7 @@
 // oneof as its one key), its int64 fields read back as numbers here (normal), so a QML component reads the fields a
 // typed client would.
 #pragma once
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <functional>
@@ -27,6 +28,9 @@ public:
 
 signals:
   void state(const QJsonObject &state); // GetState's answer: at the start, and after each reconnect
+  // conversation: GetConversation's events (her turns and replies, oldest first), right after each state: a view opened
+  // or reconnected after a turn draws it (nina-controller's case 6)
+  void conversation(const QJsonArray &events);
   void event(const QJsonObject &event); // one Event of the stream (one key: status, screen, prefs, uiCard, …)
   void link(bool up);                   // the stream up or down
 };

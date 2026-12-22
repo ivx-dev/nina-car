@@ -19,6 +19,7 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
   screen_ = new Screen(port, "qt-" + QUuid::createUuid().toString(QUuid::Id128).left(8), this);
   connect(port, &Port::state, this, &Presenter::takeState);
   connect(port, &Port::event, this, &Presenter::takeEvent);
+  connect(port, &Port::conversation, this, &Presenter::takeConversation);
   connect(port, &Port::link, this, [this](bool up) {
     if (up_ == up) return;
     up_ = up;
@@ -74,6 +75,26 @@ void Presenter::takeState(const QJsonObject &s) {
   emit stateChanged();
   screen_->follow(facts.value("screen").toObject()); // at the start; after a reconnect, the record it missed
   if (setupRestart_) { inSetup_ = setupRestart_ = false; emit setupDone(); } // back from her setup's restart
+}
+
+// takeConversation: her conversation as her panel keeps it (at the start, and after a reconnect): her lines again from
+// it, the last 20, in place of the ones drawn (a reconnect: the turns missed while away come in, none twice)
+void Presenter::takeConversation(const QJsonArray &events) {
+  conversation_.clear();
+  saying_.clear();
+  sayingAt_ = -1;
+  for (const auto &v : events) {
+    const QJsonObject e = v.toObject();
+    if (e.contains("turn")) {
+      const QJsonObject t = e.value("turn").toObject();
+      if (!t.value("note").toBool()) say("you", t.value("text").toString().trimmed());
+    } else if (e.contains("replyDone")) {
+      say("nina", e.value("replyDone").toObject().value("said").toString().trimmed());
+    } else if (e.contains("explanation")) {
+      say("nina", e.value("explanation").toObject().value("text").toString().trimmed());
+    }
+  }
+  emit saidChanged();
 }
 
 void Presenter::takePlugins(const QJsonArray &ps) {

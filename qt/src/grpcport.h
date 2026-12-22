@@ -36,6 +36,12 @@ private:
   QGrpcChannelOptions opts_;    // her token, if any
   bool fresh_ = false;          // a channel of its own at the next open (her core gone: the old one stays broken)
   std::unique_ptr<QGrpcServerStream> stream_;
+  // call_: her state or her conversation, asked and not answered yet (asking_: which). Cancelled and let go when her
+  // stream is lost, while its channel still exists: a reply outliving its channel (replaced at the next open) is freed
+  // memory touched
+  std::unique_ptr<QGrpcCallReply> call_;
+  QString asking_;
+  QGrpcCallReply *answered(); // the call that just answered, taken from call_ (deleted later)
   QTimer again_;
   QTimer quiet_;
   QTimer answer_;               // her state asked and not answered this long: her core is not there (a socket gone, its channel mute)                // a stream with no first event (a panel that says nothing at once): her state asked anyway
@@ -44,8 +50,15 @@ private:
   bool asked_ = false;          // her state asked (the stream's first event came)
   bool drawn_ = false;          // her state told: events go straight to the view
   QList<QJsonObject> held_;     // the events heard before her state came
+  // echo_: the last turns of her conversation as drawn; a turn or reply equal to one of them, heard in the 2 s after
+  // (held, or on her stream as it caught up), is in it already: not told twice
+  QList<QString> echo_;
+  qint64 echoUntil_ = 0;
+  bool echoed(const QJsonObject &e);
+  static QString line(const QJsonObject &e); // a turn, reply or explanation as one comparable line ("" if none)
   void open();
   void askState();
+  void askConversation(int run, const QJsonObject &state);
   void heard(const QJsonObject &e);
   void lost(const QString &why);
 };

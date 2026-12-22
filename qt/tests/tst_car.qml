@@ -77,5 +77,23 @@ TestCase {
         fake.up();
         tryVerify(() => !shown("core-gone"), 1000, "back: gone");
     }
+    // her conversation as her panel keeps it comes with her state: a view back after a break draws the turns it
+    // missed, and none twice (nina-controller's case 6)
+    function test_6_herTurnsWhileAwayAreDrawnOnReturn() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ turn: { text: "Is the boot open?" } });
+        fake.push({ replyDone: { said: "No, it is closed." } });
+        fake.drop();
+        fake.setConversation([
+            { turn: { text: "Is the boot open?" } }, { replyDone: { said: "No, it is closed." } },
+            { turn: { text: "And the windows?" } }, { replyDone: { said: "All four are shut." } }]);
+        fake.up();
+        tryVerify(() => Presenter.conversation.length >= 4);
+        const c = Presenter.conversation.slice(-4).map(l => l.who + ": " + l.text);
+        compare(c, ["you: Is the boot open?", "nina: No, it is closed.", "you: And the windows?", "nina: All four are shut."]);
+        compare(Presenter.conversation.filter(l => l.text === "Is the boot open?").length, 1, "none twice");
+        fake.setConversation([]); // the next tests start from none
+    }
     function isAncestor(a, b) { for (let x = b; x; x = x.parent) if (x === a) return true; return false; }
 }

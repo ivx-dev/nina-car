@@ -1,5 +1,7 @@
 #include "grpcport.h"
 #include <QCoreApplication>
+#include <QDateTime>
+#include <algorithm>
 #include <QGrpcCallReply>
 #include <QGrpcChannelOptions>
 #include <QGrpcHttp2Channel>
@@ -22,7 +24,7 @@ GrpcPort::GrpcPort(const QString &addr, const QString &token, QObject *parent) :
   // gone, and tried again, rather than waited for forever
   answer_.setSingleShot(true);
   answer_.setInterval(5000);
-  connect(&answer_, &QTimer::timeout, this, [this] { lost("GetState: no answer in 5 s"); });
+  connect(&answer_, &QTimer::timeout, this, [this] { lost(asking_ + ": no answer in 5 s"); });
 }
 
 GrpcPort::~GrpcPort() = default;
@@ -56,6 +58,12 @@ void GrpcPort::lost(const QString &why) {
   ++run_;
   quiet_.stop();
   answer_.stop();
+  if (call_) { // its channel still here: cancelled now, deleted at the next turn of the loop (before the next open)
+    QGrpcCallReply *c = call_.release();
+    c->disconnect(this);
+    c->cancel();
+    c->deleteLater();
+  }
   asked_ = drawn_ = false;
   held_.clear();
   if (stream_) { // not from inside its own signal: later
@@ -92,7 +100,7 @@ void GrpcPort::open() {
 
 // heard: an event of her stream: the view's once her state is drawn; before, held (the first asks her state)
 void GrpcPort::heard(const QJsonObject &e) {
-  if (drawn_) { emit event(e); return; }
+  if (drawn_) { if (!echoed(e)) emit event(e); return; }
   held_.append(e);
   if (!asked_) { asked_ = true; quiet_.stop(); askState(); }
 }
@@ -101,21 +109,83 @@ void GrpcPort::heard(const QJsonObject &e) {
 // prefs merge, a card, a screen record by its revision: told again, the same)
 void GrpcPort::askState() {
   const int run = run_;
-  std::unique_ptr<QGrpcCallReply> r = client_.GetState(google::protobuf::Empty{});
-  auto *rp = r.get();
+  call_ = client_.GetState(google::protobuf::Empty{});
+  asking_ = "GetState";
   answer_.start();
-  connect(rp, &QGrpcCallReply::finished, this, [this, run, r = std::move(r)](const QGrpcStatus &st) {
+  connect(call_.get(), &QGrpcCallReply::finished, this, [this, run](const QGrpcStatus &st) {
     if (run != run_) return; // a stream since lost: its own state is asked
     answer_.stop();
+    QGrpcCallReply *r = answered();
     if (!st.isOk()) { lost("GetState: " + st.message()); return; }
     const auto s = r->read<State>();
     if (!s) { lost("GetState: not a State"); return; }
+    askConversation(run, normal(json(*s)));
+  }, Qt::SingleShotConnection);
+}
+
+// askConversation: her turns so far, then her state, her conversation and the events held drawn in that order. The
+// held turns and pieces of her reply heard before both were asked are in it: not drawn twice.
+void GrpcPort::askConversation(int run, const QJsonObject &st) {
+  call_ = client_.GetConversation(google::protobuf::Empty{});
+  asking_ = "GetConversation";
+  answer_.start();
+  connect(call_.get(), &QGrpcCallReply::finished, this, [this, run, st](const QGrpcStatus &cs) {
+    if (run != run_) return;
+    answer_.stop();
+    QGrpcCallReply *r = answered();
+    QJsonArray convo;
+    bool have = false;
+    if (cs.isOk()) {
+      if (const auto es = r->read<Events>()) {
+        have = true;
+        for (const Event &e : es->events()) convo.append(normal(json(e)));
+      }
+    } // a panel without it (an older one): her state alone, as before
     if (!up_) { up_ = true; emit link(true); }
-    emit state(normal(json(*s)));
+    emit state(st);
+    if (have) emit conversation(convo);
+    echo_.clear();
+    if (have) {
+      for (qsizetype i = convo.size() - 1; i >= 0 && echo_.size() < 4; --i)
+        if (const QString l = line(convo[i].toObject()); !l.isEmpty()) echo_.prepend(l);
+      echoUntil_ = QDateTime::currentMSecsSinceEpoch() + 2000;
+    }
     drawn_ = true;
     const QList<QJsonObject> held = std::exchange(held_, {});
-    for (const QJsonObject &e : held) emit event(e);
+    for (const QJsonObject &e : held)
+      if (!echoed(e)) emit event(e);
   }, Qt::SingleShotConnection);
+}
+
+QGrpcCallReply *GrpcPort::answered() {
+  QGrpcCallReply *r = call_.release();
+  r->deleteLater(); // not inside its own signal
+  return r;
+}
+
+QString GrpcPort::line(const QJsonObject &e) {
+  if (e.contains("turn")) {
+    const QJsonObject t = e.value("turn").toObject();
+    return (t.value("note").toBool() ? "note:" : "turn:") + t.value("text").toString().trimmed();
+  }
+  if (e.contains("replyDone")) return "reply:" + e.value("replyDone").toObject().value("said").toString().trimmed();
+  if (e.contains("explanation")) return "explanation:" + e.value("explanation").toObject().value("text").toString().trimmed();
+  return {};
+}
+
+// echoed: an event her conversation, just drawn, has already: a turn or reply equal to one at its end (those before it
+// let go), or a piece of a reply whose end is in it. Anything else, or after 2 s: not an echo, and the echo is over.
+bool GrpcPort::echoed(const QJsonObject &e) {
+  if (echo_.isEmpty()) return false;
+  if (QDateTime::currentMSecsSinceEpoch() > echoUntil_) { echo_.clear(); return false; }
+  if (e.contains("said"))
+    return std::any_of(echo_.cbegin(), echo_.cend(), [](const QString &l) { return l.startsWith("reply:"); });
+  const QString l = line(e);
+  if (l.isEmpty()) return false; // not of her conversation: told, the echo goes on
+  const qsizetype i = echo_.indexOf(l);
+  if (i < 0) { echo_.clear(); return false; } // a new turn: the echo is over
+  echo_.remove(0, i + 1);
+  return true;
 }
 
 // unary: a call's answer (its message as protojson) or its error's words

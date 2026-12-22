@@ -32,6 +32,11 @@ void FakePort::start() {
   facts.insert("screen", screen_);
   s.insert("facts", facts);
   emit state(normal(s));
+  if (hasConversation_) {
+    QJsonArray c;
+    for (const auto &e : conversation_) c.append(normal(e.toObject()));
+    emit conversation(c);
+  }
 }
 
 void FakePort::up() { start(); }

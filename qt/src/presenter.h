@@ -122,6 +122,7 @@ private:
   int sayingAt_ = -1, conversationDropped_ = 0;       // its line, counted from the first ever
   void takeState(const QJsonObject &s);
   void takeEvent(const QJsonObject &e);
+  void takeConversation(const QJsonArray &events);
   void takePlugins(const QJsonArray &ps);
   Port::Answer answer(const QJSValue &done, const QString &what);
 };
