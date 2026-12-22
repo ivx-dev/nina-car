@@ -94,6 +94,7 @@ jobs:
           NINA_WWW: ${{ github.workspace }}/deps/nina-kiosk/ha-ui/www/nina
           TMPDIR: /tmp
           NINA_REQUIRE_ALL: "1" # a missing binary or stage fails the run, never a green of skips
+          NINA_REQUIRE_WAYLAND: "1" # weston is installed: ivx-wayland.spec (nopos) runs, never skipped
         run: |
           (cd "$NINA_FSTTM" && go mod download)   # panel-bridge: built by the suite's globalSetup, offline
           npm ci
