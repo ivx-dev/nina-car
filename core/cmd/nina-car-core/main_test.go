@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
 )
 
 // bin: nina-car-core built once for these tests (as the image builds it: -tags grpc,nosherpa)
@@ -164,5 +170,75 @@ func TestASocketSheCannotListenOnEndsHer(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "her panel") {
 		t.Fatalf("ended without saying why: %s", out)
+	}
+}
+
+// Her view runs as another user: with -panel-group her group may open the socket, also after a core that was killed left
+// one; without it nobody but she may.
+func TestHerPanelForHerGroup(t *testing.T) {
+	s := sock(t)
+	run := func(want os.FileMode, args ...string) {
+		t.Helper()
+		cmd := exec.Command(bin, append([]string{"-home", home(t, fakeMind(t), ""), "-grpc", "unix:" + s}, args...)...)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer cmd.Wait()
+		defer cmd.Process.Kill() // the socket stays
+		var got os.FileMode
+		for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			if c, err := net.Dial("unix", s); err == nil {
+				c.Close()
+				time.Sleep(200 * time.Millisecond)
+				fi, _ := os.Stat(s)
+				if got = fi.Mode().Perm(); got == want {
+					return
+				}
+			}
+		}
+		t.Fatalf("%v: %v, not %v", args, got, want)
+	}
+	run(0o660, "-panel-group")
+	run(0o660, "-panel-group")
+	run(0o600)
+}
+
+// With -sound her microphone is recorded once the person has switched it on, by pw-record, and not before.
+func TestHerMicrophoneIsThePersons(t *testing.T) {
+	d, s := t.TempDir(), sock(t)
+	os.WriteFile(filepath.Join(d, "pw-record"), []byte("#!/bin/sh\necho \"$@\" >> "+d+"/ran\nexec cat /dev/zero\n"), 0o755)
+	cmd := exec.Command(bin, "-home", home(t, fakeMind(t), "prefs:\n  mic: false\n"), "-grpc", "unix:"+s, "-sound")
+	cmd.Env = append(os.Environ(), "PATH="+d+":"+os.Getenv("PATH"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Wait()
+	defer cmd.Process.Signal(os.Interrupt)
+	cc, err := grpc.NewClient("unix:"+s, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	mic := func(word string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
+		if _, err := panelv1.NewPanelClient(cc).Do(ctx, &panelv1.Action{Action: "mic", Arg: word}, grpc.WaitForReady(true)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mic("off") // she answers: she runs
+	time.Sleep(700 * time.Millisecond)
+	if b, err := os.ReadFile(d + "/ran"); err == nil {
+		t.Fatalf("recorded with the microphone off: %s", b)
+	}
+	mic("on")
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(d + "/ran"); strings.Contains(string(b), "--rate=16000") {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("no recording in 5 s")
+		}
 	}
 }

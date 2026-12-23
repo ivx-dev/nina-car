@@ -5,6 +5,8 @@
 //
 //	nina-car-try -setup -home DIR            writes a dialogue config whose mind is this program (before she starts)
 //	nina-car-try -home DIR -sock PATH        the try; exit 0 when the deed ended as -want says
+//	nina-car-try -sock PATH -ask "WORDS"     no stand-in: the words typed to her own model (it needs her key and the
+//	                                         network), and what she calls and says (ask.go)
 //
 // Static with CGO_ENABLED=0, so that it runs in a guest as it is.
 package main
@@ -40,7 +42,24 @@ func main() {
 	want := flag.String("want", "confirmed", "how it must end: confirmed, failed, unknown, refused (then the plugin must not be called), or ok (a question, such as radio_now)")
 	says := flag.String("says", "", "words that must be in what her model is told, or in how the deed ended")
 	wait := flag.Duration("wait", 20*time.Second, "for all of it")
+	words := flag.String("ask", "", "type these words to her own model, and print what she calls and says")
+	quiet := flag.Duration("quiet", 3*time.Second, "-ask: how long after her last words it ends")
+	do := flag.String("do", "", "one action of her panel, and nothing else: \"mic on\", \"new_conversation\"")
 	flag.Parse()
+	if *do != "" {
+		if err := act(*sock, *do); err != nil {
+			fmt.Println("FAIL", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *words != "" {
+		if err := ask(*sock, *words, *wait, *quiet); err != nil {
+			fmt.Println("FAIL", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *home == "" {
 		fmt.Fprintln(os.Stderr, "nina-car-try: -home is needed")
 		os.Exit(2)

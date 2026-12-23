@@ -531,6 +531,16 @@ func (p *Pack) Atoms(verb string, state protoreflect.Message) []string {
 	return r.other
 }
 
+// Sounds: the plugin's state is one in which it makes sound: a reading of its rules gives the atom "sounding".
+func (p *Pack) Sounds(state protoreflect.Message) bool {
+	for verb := range p.readings {
+		if slices.Contains(p.Atoms(verb, state), "sounding") {
+			return true
+		}
+	}
+	return false
+}
+
 // Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp.
 func Words(m protoreflect.Message) string {
 	b, err := json.Marshal(plain(m))

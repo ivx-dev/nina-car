@@ -6,8 +6,8 @@
 //
 // Everything she keeps is under her home (Options.Home, her process's HOME): her dialogue's config
 // (.config/nina-car/dialogue.yaml, written from car.yaml at the first start), her charter beside it, her log
-// (.local/share/nina-car/log.db) and her events (.local/state/nina-car/events.jsonl). She opens no audio device and no
-// TCP port of her own: her panel's socket is the only door (IVX: unix:/run/nina/core.sock).
+// (.local/share/nina-car/log.db) and her events (.local/state/nina-car/events.jsonl). She opens an audio device only
+// with Options.Sound, and no TCP port of her own: her panel's socket is the only door (IVX: unix:/run/nina/core.sock).
 package carcore
 
 import (
@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
+	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
 )
 
 //go:embed car.yaml
@@ -56,6 +58,14 @@ type Options struct {
 	// Plugins: the folders of the car's installed plugins (the image's first): each is a process of its own, which
 	// attaches to her port and which she calls with its own typed messages (port). None: no port at all
 	Plugins []string
+	// Sound: she has a microphone and a voice on this device, through PipeWire (sound). Without it she is typed to.
+	Sound bool
+	// AudioPort: ivx-audiod's socket, where she asks for her turn to be heard; "": she asks nobody
+	AudioPort string
+	// Duplex: she hears while she speaks (headphones, or an echo canceller before her microphone)
+	Duplex bool
+	// PanelGroup: her group may reach her panel too (its socket 0660): her view runs as another user than she
+	PanelGroup bool
 }
 
 // Car is her composed core.
@@ -66,6 +76,7 @@ type Car struct {
 	opts Options
 	who  *personaHost
 	port *port.Agent // nil: no plugins given
+	ears *sound.Sound
 	out  *os.File
 }
 
@@ -158,7 +169,16 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 					L.Append(now(), "sys", "plugin_say", "", "", map[string]any{"error": err.Error()}, 1)
 				}
 			},
-			Know:  func(key, line string) { d.Context(key, line) },
+			Know: func(key, line string) { d.Context(key, line) },
+			Sounds: func(on bool) { // a song's words are not the person's: while it sounds, her name comes first
+				word := "off"
+				if on {
+					word = "on"
+				}
+				if err := d.Do("program", word); err != nil {
+					L.Append(now(), "sys", "plugin_sounds", "", "", map[string]any{"error": err.Error()}, 1)
+				}
+			},
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
@@ -184,7 +204,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
-	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent}, nil
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent}
+	if o.Sound {
+		record, play := sound.PipeWire()
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
+			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
+			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
+	}
+	return car, nil
 }
 
 // carState: the car's state as her rules read it. Nothing tells it yet (the Vehicle Observer will, s-e069938d), so it
@@ -200,11 +227,25 @@ func (c *Car) Run(ctx context.Context) error {
 	defer c.out.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	events, unsubscribe := c.D.Ev.Subscribe()
 	ended, err := c.D.StartPluginsWatched(ctx) // a plugin the car does not carry, named in her config: refused here
+	if err != nil {
+		unsubscribe()
+		return err
+	}
+	if c.opts.PanelGroup {
+		err = openToGroup(ctx, c.opts.Grpc, events)
+	}
+	unsubscribe()
 	if err != nil {
 		return err
 	}
 	go c.K.Run(ctx, time.Second)
+	if c.ears != nil {
+		heard := make(chan struct{})
+		go func() { c.ears.Run(ctx); close(heard) }()
+		defer func() { cancel(); <-heard }()
+	}
 	done := make(chan error, 1)
 	go func() { done <- c.D.Run(ctx) }()
 	var plugins chan error // nil: never
@@ -242,6 +283,31 @@ func (c *Car) Run(ctx context.Context) error {
 			return fmt.Errorf("her panel (%s) ended: her only door", e.Name)
 		}
 		return fmt.Errorf("her panel (%s): %w", e.Name, e.Err)
+	}
+}
+
+// openToGroup lets her group reach her panel's socket, once hers is there (her panel says so; before that, one may be
+// there that a core before her left). Its folder is the unit's to open.
+func openToGroup(ctx context.Context, addr string, events <-chan map[string]any) error {
+	path, ok := strings.CutPrefix(addr, "unix:")
+	if !ok {
+		return nil
+	}
+	late := time.After(5 * time.Second)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-late:
+			return fmt.Errorf("her panel's socket for her group: not there in 5 s")
+		case e := <-events:
+			if e["ev"] == "web" && e["grpc"] != nil {
+				if e["error"] != nil {
+					return nil // Run hears of it
+				}
+				return os.Chmod(strings.TrimPrefix(path, "//"), 0o660)
+			}
+		}
 	}
 }
 

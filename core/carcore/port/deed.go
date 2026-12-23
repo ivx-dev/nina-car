@@ -260,8 +260,11 @@ func (l *life) state(ctx context.Context) (protoreflect.Message, error) {
 func (l *life) took(n uint64, s protoreflect.Message, err error) {
 	if err != nil {
 		l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": err.Error()})
-	} else if l.a.cfg.Know != nil {
-		l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
+	} else {
+		if l.a.cfg.Know != nil {
+			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
+		}
+		l.a.sounds(l.inst.Name, l.pack.Sounds(s))
 	}
 	l.mu.Lock()
 	d := l.open

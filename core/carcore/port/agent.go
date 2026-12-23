@@ -40,7 +40,9 @@ type Config struct {
 	Know func(key, line string)
 	// Added gives her voice the tools of a plugin that was installed while she runs
 	Added func([]VoiceTool) error
-	Log   func(kind string, data map[string]any)
+	// Sounds: a plugin of hers makes sound now, or none does any more (Pack.Sounds)
+	Sounds func(on bool)
+	Log    func(kind string, data map[string]any)
 }
 
 // VoiceTool is a plugin's tool as her voice has it.
@@ -61,7 +63,8 @@ type Agent struct {
 	plugins map[uint32]*plugin
 	byTool  map[string]*plugin
 	order   []uint32
-	work    chan func() // loading and taking away, one after the other, outside the node's handlers
+	loud    map[string]bool // the plugins that sound
+	work    chan func()     // loading and taking away, one after the other, outside the node's handlers
 }
 
 // plugin is one of the record. Its tools stay hers while its process is away: a restart changes nothing she was told.
@@ -79,7 +82,7 @@ type plugin struct {
 
 // New reads what is installed and makes her node. Run starts it.
 func New(cfg Config) *Agent {
-	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, work: make(chan func(), 256)}
+	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, work: make(chan func(), 256)}
 	if a.cfg.Log == nil {
 		a.cfg.Log = func(string, map[string]any) {}
 	}
@@ -342,6 +345,21 @@ func (a *Agent) load(p *plugin) {
 	})
 }
 
+// sounds: this plugin makes sound, or not. She is told when the first begins and when the last ends.
+func (a *Agent) sounds(name string, on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	before := len(a.loud) > 0
+	if on {
+		a.loud[name] = true
+	} else {
+		delete(a.loud, name)
+	}
+	if now := len(a.loud) > 0; now != before && a.cfg.Sounds != nil {
+		a.do(func() { a.cfg.Sounds(now) })
+	}
+}
+
 // unload takes a plugin's rules away: its open deeds end as not known. With mu held; from now on its tools refuse.
 func (a *Agent) unload(p *plugin) {
 	if l := p.live; l != nil {
@@ -360,6 +378,7 @@ func (a *Agent) unload(p *plugin) {
 		if a.cfg.Know != nil {
 			a.cfg.Know("plugin "+name, title+": not running")
 		}
+		a.sounds(name, false)
 		if err := a.cfg.Core.UnloadPackage(name); err != nil {
 			a.log("unloaded", map[string]any{"plugin": name, "error": err.Error()})
 			return

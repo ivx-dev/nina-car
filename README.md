@@ -28,9 +28,24 @@ dialogue with two voices.
     nina-car-core -home DIR -grpc unix:/run/nina/core.sock
 
 Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
-start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, no audio device. Build
+start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, and an audio device only with `-sound`. Build
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
 `PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc,nosherpa ./...` runs her tests.
+
+## Her microphone and her voice in the car
+
+With `-sound` she has both, through PipeWire's `pw-record` and `pw-play`, which run as her children and so in her unit.
+`-audio-port /run/ivx/audio.sock` names ivx-audiod's port: a new stream is muted in the car until its owner has the turn,
+so she asks for it before her first word, and the music goes down while she speaks. Without `-sound` she is typed to.
+
+- Her microphone is recorded only while the person has it on (`prefs.mic`; off at first): `nina-car-try -do "mic on"`.
+- The car has no echo canceller yet, so her microphone gives silence while she speaks: she cannot be interrupted by
+  voice. `-duplex` lifts that, for headphones.
+- While a plugin sounds, she sleeps after each reply, and her name comes before each request: a song's words are not the
+  person's.
+- `-panel-group` opens her panel's socket to her group (0660), for a view that runs as another user.
+
+`nina-car-try -ask "play some jazz"` types to her with her own model, and prints what she calls and says.
 
 ## Her rules in the car
 

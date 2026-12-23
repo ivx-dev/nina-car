@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -92,11 +93,12 @@ func (n *fakeNode) made(what string) (c int) {
 }
 
 type herSide struct {
-	mu    sync.Mutex
-	said  []string
-	knows string
-	k     *core.Core
-	log   *nlog.Log
+	mu     sync.Mutex
+	said   []string
+	knows  string
+	sounds []bool
+	k      *core.Core
+	log    *nlog.Log
 }
 
 // radioLife is the test plugin loaded into a core with the car's real director, its node a fake.
@@ -123,10 +125,11 @@ func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) {
 		t.Fatal(err)
 	}
 	h := &herSide{k: k, log: L}
-	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, cfg: Config{Core: k,
-		Log:  func(string, map[string]any) {},
-		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
-		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
+	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
+		Sounds: func(on bool) { h.mu.Lock(); h.sounds = append(h.sounds, on); h.mu.Unlock() },
+		Log:    func(string, map[string]any) {},
+		Say:    func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
+		Know:   func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
 	root := "testdata"
 	if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
 		root = r
@@ -284,6 +287,47 @@ func TestWhatItsRulesRefuseIsNotCalled(t *testing.T) {
 
 // Its process ends while a call is out, and while a deed is only sent: neither is known, the call is not made again,
 // and from then on its tools say that it is not running.
+// While the radio sounds her name comes first (carcore: program), also when its process goes while it does.
+func TestSheIsToldThatItSounds(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+	l, h := radioLife(t, n)
+	told := func(want ...bool) {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			select {
+			case f := <-l.a.work:
+				f()
+			default:
+			}
+			h.mu.Lock()
+			got := slices.Clone(h.sounds)
+			h.mu.Unlock()
+			if slices.Equal(got, want) {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("told %v, want %v", got, want)
+			}
+		}
+	}
+	playIt(l)
+	told(true)
+	n.set("RADIO_PLAYING", "")
+	l.look()
+	time.Sleep(100 * time.Millisecond)
+	told(true) // once
+	n.set("RADIO_STOPPED", "")
+	l.look()
+	told(true, false)
+	n.set("RADIO_PLAYING", "")
+	l.look()
+	told(true, false, true)
+	l.a.mu.Lock()
+	l.a.addr(l.a.plugins[1], false)
+	l.a.mu.Unlock()
+	told(true, false, true, false)
+}
+
 func TestItEndsWithSomethingOpen(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
 	l, h := radioLife(t, n)
@@ -299,7 +343,9 @@ func TestItEndsWithSomethingOpen(t *testing.T) {
 	if s := h.settled(t, time.Second); !strings.Contains(s, `"status":"unknown"`) {
 		t.Errorf("%q", s)
 	}
-	(<-l.a.work)()
+	for len(l.a.work) > 0 { // that it sounded, and its rules taken away
+		(<-l.a.work)()
+	}
 	if len(h.k.PackageTools(core.FromVoice)) != 1 {
 		t.Error("its card should stay and say that it is off")
 	}

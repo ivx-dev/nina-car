@@ -24,6 +24,10 @@ func main() {
 	pluginDir := flag.String("plugins", "", "the folder of the image's plugins (IVX: "+port.ImagePlugins+"): each attaches to her port (Theia); none: no port")
 	installedDir := flag.String("installed-plugins", port.InstalledPlugins, "the folder of the plugins installed on the device: read only where -platform allows it")
 	platform := flag.String("platform", port.PlatformFile, "what the image says of itself: whether plugins may be installed")
+	hears := flag.Bool("sound", false, "a microphone and a voice on this device, through PipeWire (pw-record, pw-play); without it she is typed to")
+	audioPort := flag.String("audio-port", "", "with -sound: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
+	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
+	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
 	flag.String("tipc", "", "her port's address, as Theia's supervisor passes it (read by Theia's runtime)")
 	flag.Parse()
 	if *home == "" {
@@ -53,7 +57,8 @@ func main() {
 			log.Print(why)
 		}
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins})
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins,
+		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup})
 	if err != nil {
 		log.Fatal(err)
 	}
