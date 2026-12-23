@@ -37,7 +37,8 @@ func main() {
 	line := flag.String("line", "play Radio Paradise", "what the person types")
 	tool := flag.String("tool", "radio_play", "the tool her model then calls")
 	args := flag.String("args", `{"station":"Radio Paradise"}`, "with these arguments")
-	want := flag.String("want", "confirmed", "how it must end: confirmed, failed, unknown, or refused (then the plugin must not be called)")
+	want := flag.String("want", "confirmed", "how it must end: confirmed, failed, unknown, refused (then the plugin must not be called), or ok (a question, such as radio_now)")
+	says := flag.String("says", "", "words that must be in what her model is told, or in how the deed ended")
 	wait := flag.Duration("wait", 20*time.Second, "for all of it")
 	flag.Parse()
 	if *home == "" {
@@ -48,7 +49,7 @@ func main() {
 	if *setup {
 		err = writeConfig(*home, *listen)
 	} else {
-		err = try(*home, *sock, *listen, *line, *tool, *args, *want, *wait)
+		err = try(*home, *sock, *listen, *line, *tool, *args, *want, *says, *wait)
 	}
 	if err != nil {
 		fmt.Println("FAIL", err)
@@ -125,7 +126,7 @@ func (m *mind) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": end}}})
 }
 
-func try(home, sock, listen, line, tool, args, want string, wait time.Duration) error {
+func try(home, sock, listen, line, tool, args, want, says string, wait time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	m := &mind{line: line, tool: tool, args: args}
@@ -160,42 +161,51 @@ func try(home, sock, listen, line, tool, args, want string, wait time.Duration) 
 		return fmt.Errorf("her panel at %s: %w", sock, err)
 	}
 
-	var judged, called, first, last string
-	for last == "" {
-		if err := log.Read(ctx, from, func(e nlog.Event) error {
+	var judged, called, later, ended string
+	read := func() error {
+		return log.Read(ctx, from, func(e nlog.Event) error {
 			from = e.Seq
 			if !strings.HasPrefix(e.Kind, "package-") && e.Kind != "plugin_call" {
 				return nil
 			}
 			fmt.Printf("%6d ms  %s %s\n", time.Since(began).Milliseconds(), e.Kind, e.Data)
-			var d struct{ Status string }
-			json.Unmarshal(e.Data, &d)
 			switch e.Kind {
 			case "package-call":
 				judged = string(e.Data)
 			case "plugin_call":
 				called = string(e.Data)
-			case "package-carry":
-				if first = d.Status; first == "failed" || first == "confirmed" {
-					last = first
-				}
 			case "package-carry-later":
-				last = d.Status
+				var d struct{ Status string }
+				json.Unmarshal(e.Data, &d)
+				later, ended = d.Status, string(e.Data)
 			}
 			return nil
-		}); err != nil && ctx.Err() == nil {
-			return err
-		}
-		m.mu.Lock()
-		answer := m.answer
-		m.mu.Unlock()
-		if answer != "" && first == "" && last == "" { // answered, and nothing was carried
-			last = "refused"
-		}
+		})
+	}
+	last := ""
+	for last == "" {
 		if ctx.Err() != nil {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			return fmt.Errorf("nothing came of it in %v: her model was asked %v, has the tool %v, was answered %q", wait, m.asked, m.declared, m.answer)
+		}
+		m.mu.Lock()
+		answer := m.answer
+		m.mu.Unlock()
+		if err := read(); err != nil && ctx.Err() == nil { // after the answer: what led to it is in her log by then
+			return err
+		}
+		if answer != "" {
+			var a struct{ Status string }
+			json.Unmarshal([]byte(answer), &a)
+			switch a.Status {
+			case "sent", "unknown":
+				last = later // its end comes by itself
+			case "done":
+				last = "confirmed"
+			default:
+				last = a.Status
+			}
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -206,13 +216,15 @@ func try(home, sock, listen, line, tool, args, want string, wait time.Duration) 
 	switch {
 	case last != want:
 		return fmt.Errorf("it ended as %q, not %q", last, want)
+	case !strings.Contains(m.answer+ended, says):
+		return fmt.Errorf("%q was not said", says)
 	case want == "refused" && called != "":
 		return fmt.Errorf("refused, and called all the same: %s", called)
-	case want != "refused" && (judged == "" || called == ""):
+	case want != "refused" && want != "ok" && (judged == "" || called == ""):
 		return fmt.Errorf("judged %q, called %q", judged, called)
 	case !m.declared || !strings.Contains(m.system, "# What is plugged in"):
 		return fmt.Errorf("the tool or the plugin's part is not hers")
 	}
-	fmt.Printf("PASS %s: judged, %s\n", tool, last)
+	fmt.Printf("PASS %s: %s\n", tool, last)
 	return nil
 }
