@@ -1,7 +1,7 @@
 # A persona package for the car: the marketplace's first data package
 
 **Status: a proposal for s-95a9fc30** (the car's marketplace), from s-8e88dea6 step 2. Made by
-`nina-car-persona-pack SRC DST` from a persona plugin of nina-plugins (`personas/persona-NAME`). Read by nina-car-core
+`nina-car-persona-pack ID SRC DST` (ID: its number in IVX's ledger, written into the manifest) from a persona plugin of nina-plugins (`personas/persona-NAME`). Read by nina-car-core
 (`-personas DIRS`, `carcore/personas.go`).
 
 ## What it is

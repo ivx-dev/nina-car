@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/personas"
 )
 
 // fakeDialogue records what the persona switch asks of her dialogue.
@@ -195,5 +197,28 @@ func TestPersonaFoldersAreFoundAsGivenOrInsideARoot(t *testing.T) {
 	}
 	if got := personaDirs([]string{one, ""}); len(got) != 1 || got[0] != one {
 		t.Fatalf("as given: %v", got)
+	}
+}
+
+// The image has one folder of plugins: the personas beside a plugin with a process. Her two readers each take their
+// own from it and say nothing of the other's: the personas are no plugins of her port (no nina/), and the radio is
+// nobody who could stand in.
+func TestPersonasBesideAPluginInOneFolder(t *testing.T) {
+	root := t.TempDir()
+	persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
+	if err := os.CopyFS(filepath.Join(root, "web-radio"), os.DirFS("port/testdata/web-radio")); err != nil {
+		t.Fatal(err)
+	}
+	nina := &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
+	reg := personas.NewRegistry(nina, personaDirs([]string{root}))
+	if _, err := reg.Get("elio"); err != nil || len(reg.Errors) != 0 {
+		t.Fatalf("the persona: %v; said of the folder: %v", err, reg.Errors)
+	}
+	if _, err := reg.Get("web-radio"); err == nil {
+		t.Fatal("the radio stands in for her")
+	}
+	found, why := port.ReadRecord([]string{root})
+	if len(found) != 1 || found[0].Name != "web-radio" || len(why) != 0 {
+		t.Fatalf("her port's plugins: %+v; said of the folder: %v", found, why)
 	}
 }

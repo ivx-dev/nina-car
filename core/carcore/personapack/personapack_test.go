@@ -41,7 +41,7 @@ func plugin(t *testing.T) string {
 func TestAPersonaPluginBecomesACarPackage(t *testing.T) {
 	src := plugin(t)
 	dst := filepath.Join(t.TempDir(), "persona-elio")
-	m, err := Make(src, dst)
+	m, err := Make(src, dst, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +56,9 @@ func TestAPersonaPluginBecomesACarPackage(t *testing.T) {
 	if !strings.Contains(string(man), "targets: [ivx]") || strings.Contains(string(man), "android") {
 		t.Fatalf("its manifest:\n%s", man)
 	}
+	if !strings.Contains(string(man), "name: persona-elio\nid: 7 ") || strings.Count(string(man), "\nid:") != 1 {
+		t.Fatalf("its id in the manifest:\n%s", man)
+	}
 	py, _ := os.ReadFile(filepath.Join(dst, "persona.yaml"))
 	if strings.Contains(string(py), "wake") {
 		t.Fatalf("persona.yaml keeps its wake key:\n%s", py)
@@ -63,6 +66,30 @@ func TestAPersonaPluginBecomesACarPackage(t *testing.T) {
 	b, err := personas.Load(dst)
 	if err != nil || b.Name != "elio" || b.WakeWord != nil || b.Voice.Default != "Enceladus" || len(b.Attires) != 2 {
 		t.Fatalf("the package loads as %+v, %v", b, err)
+	}
+}
+
+// Its id is the ledger's: none is refused and leaves nothing; one the persona plugin brought is replaced, never kept beside.
+func TestItsIdIsTheLedgers(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "persona-elio")
+	if _, err := Make(plugin(t), dst, 0); err == nil || !strings.Contains(err.Error(), "no id") {
+		t.Fatalf("no id: %v", err)
+	}
+	if _, err := os.Stat(dst); err == nil {
+		t.Fatal("a refused package was left behind")
+	}
+	src := plugin(t)
+	man := filepath.Join(src, "plugin.yaml")
+	b, _ := os.ReadFile(man)
+	if err := os.WriteFile(man, append([]byte("id: 99\n"), b...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Make(src, dst, 11); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(filepath.Join(dst, "plugin.yaml"))
+	if !strings.Contains(string(out), "\nid: 11 ") || strings.Contains(string(out), "99") || strings.Count("\n"+string(out), "\nid:") != 1 {
+		t.Fatalf("its manifest:\n%s", out)
 	}
 }
 
@@ -82,7 +109,7 @@ func TestWhatACarPackageDoesNotHoldIsRefused(t *testing.T) {
 		src := plugin(t)
 		edit(src)
 		dst := filepath.Join(t.TempDir(), "out")
-		if _, err := Make(src, dst); err == nil || !strings.Contains(err.Error(), strings.TrimSpace(want)) {
+		if _, err := Make(src, dst, 7); err == nil || !strings.Contains(err.Error(), strings.TrimSpace(want)) {
 			t.Errorf("%s: %v", want, err)
 		}
 		if _, err := os.Stat(dst); err == nil {
@@ -92,7 +119,7 @@ func TestWhatACarPackageDoesNotHoldIsRefused(t *testing.T) {
 	old := MaxBytes
 	MaxBytes = 10
 	defer func() { MaxBytes = old }()
-	if _, err := Make(plugin(t), filepath.Join(t.TempDir(), "big")); err == nil || !strings.Contains(err.Error(), "past") {
+	if _, err := Make(plugin(t), filepath.Join(t.TempDir(), "big"), 7); err == nil || !strings.Contains(err.Error(), "past") {
 		t.Errorf("past its size: %v", err)
 	}
 }
@@ -104,7 +131,7 @@ func TestTheListedPersonasPack(t *testing.T) {
 		t.Skip("NINA_PLUGINS (a nina-plugins checkout) not set")
 	}
 	for _, n := range []string{"elio", "juliette", "silas", "solenne", "teodor"} {
-		m, err := Make(filepath.Join(root, "personas", "persona-"+n), filepath.Join(t.TempDir(), n))
+		m, err := Make(filepath.Join(root, "personas", "persona-"+n), filepath.Join(t.TempDir(), n), 7)
 		if err != nil {
 			t.Errorf("%s: %v", n, err)
 			continue

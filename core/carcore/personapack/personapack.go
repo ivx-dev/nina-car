@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -35,11 +36,15 @@ type Made struct {
 	Left          []string // what was left out, by name
 }
 
-// Make writes the car package of the persona plugin at src into dst (which must not exist). It refuses a file it does
-// not know, a face without its neutral frame, a manifest that does not load, and a package past MaxBytes; on a refusal
-// dst is removed.
-func Make(src, dst string) (Made, error) {
+// Make writes the car package of the persona plugin at src into dst (which must not exist), with id, its number in
+// IVX's ledger (manifests/addresses.yaml: every plugin of the car has one, and IVX's gate refuses a manifest without).
+// It refuses a file it does not know, a face without its neutral frame, a manifest that does not load, no id, and a
+// package past MaxBytes; on a refusal dst is removed.
+func Make(src, dst string, id uint32) (Made, error) {
 	var m Made
+	if id == 0 {
+		return m, errors.New("no id: the persona's number in IVX's ledger")
+	}
 	b, err := personas.Load(src)
 	if err != nil {
 		return m, err
@@ -116,7 +121,7 @@ func Make(src, dst string) (Made, error) {
 			return fail(fmt.Errorf("%s: past %d bytes", b.Plugin, MaxBytes))
 		}
 	}
-	if err := carManifest(filepath.Join(dst, "plugin.yaml")); err != nil {
+	if err := carManifest(filepath.Join(dst, "plugin.yaml"), id); err != nil {
 		return fail(err)
 	}
 	if err := withoutWake(filepath.Join(dst, "persona.yaml")); err != nil {
@@ -157,9 +162,10 @@ func copyFile(from, to string) (int64, error) {
 	return n, err
 }
 
-// carManifest: the plugin's manifest for the car: its targets the car's (ivx) and no other, a data package (no module,
-// no view, no system part).
-func carManifest(path string) error {
+// carManifest: the plugin's manifest for the car: its id in IVX's ledger after its name (one a persona plugin brought
+// is replaced: the ledger is the car's), its targets the car's (ivx) and no other, a data package (no module, no view,
+// no system part).
+func carManifest(path string, id uint32) error {
 	var doc yaml.Node
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -169,6 +175,27 @@ func carManifest(path string) error {
 		return errors.New("plugin.yaml: not a map")
 	}
 	top := doc.Content[0]
+	num := func() []*yaml.Node {
+		return []*yaml.Node{{Kind: yaml.ScalarNode, Value: "id"}, {Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.FormatUint(uint64(id), 10),
+			LineComment: "its number in IVX's ledger (manifests/addresses.yaml)"}}
+	}
+	named := false
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == "id" { // the plugin's own: not the car's
+			top.Content = append(top.Content[:i], top.Content[i+2:]...)
+			i -= 2
+		}
+	}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if top.Content[i].Value == "name" {
+			top.Content = append(top.Content[:i+2], append(num(), top.Content[i+2:]...)...)
+			named = true
+			break
+		}
+	}
+	if !named {
+		return errors.New("plugin.yaml: no name")
+	}
 	for i := 0; i+1 < len(top.Content); i += 2 {
 		switch top.Content[i].Value {
 		case "module", "view", "system", "process":
