@@ -1,6 +1,8 @@
 // nina-plugin-check DIR: whether Nina would take the plugin in DIR (plugin.yaml, nina/), as she reads it when it is
 // installed: its tools and readings against its messages, and its rules against their digest. -write writes the digest,
-// after the rules were built. For a plugin's build and its CI: exit 1 says what is wrong.
+// after the rules were built. Every tool and verb begins with the plugin's prefix and an underscore: -prefix names it
+// (the ledger's column, as IVX's gate passes it); without it they must all have the first tool's. For a plugin's
+// build and its CI: exit 1 says what is wrong.
 package main
 
 import (
@@ -17,23 +19,28 @@ import (
 
 func main() {
 	write := flag.Bool("write", false, "write nina/rules/build/sha256")
+	prefix := flag.String("prefix", "", "the plugin's prefix in the ledger (web-radio: radio); none: its first tool's")
 	flag.Parse()
 	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "nina-plugin-check [-write] DIR")
+		fmt.Fprintln(os.Stderr, "nina-plugin-check [-write] [-prefix P] DIR")
 		os.Exit(2)
 	}
-	if err := check(flag.Arg(0), *write); err != nil {
+	if err := check(flag.Arg(0), *write, *prefix); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func check(dir string, write bool) error {
+func check(dir string, write bool, prefix string) error {
 	p, err := port.ReadPlugin(dir)
 	if err != nil {
 		return err
 	}
 	pack, err := port.ReadPack(filepath.Join(dir, "nina"))
+	if err != nil {
+		return err
+	}
+	prefix, err = pack.Prefix(prefix)
 	if err != nil {
 		return err
 	}
@@ -51,6 +58,6 @@ func check(dir string, write bool) error {
 	if b, _ := os.ReadFile(at); strings.TrimSpace(string(b)) != sum {
 		return fmt.Errorf("%s does not have the digest of these rules, %s (-write writes it)", at, sum)
 	}
-	fmt.Printf("%s, id %d: %d tools, model %s, rules %.12s\n", p.Name, p.ID, len(pack.Tools), pack.Model, sum)
+	fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, rules %.12s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, sum)
 	return nil
 }

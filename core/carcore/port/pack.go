@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -46,6 +47,7 @@ type Pack struct {
 	Prompt string // prompt.md: what she must know of it beyond its tools' words
 
 	Verbs    map[string]*Tool // by the verb of its rules: the tool's name in capitals
+	Named    []string         // every verb of its rules (intent.yaml), a tool's or not
 	readings map[string]reading
 	byName   map[string]*Tool
 	limits   map[string]limits.Field
@@ -180,6 +182,7 @@ func ReadPack(dir string) (*Pack, error) {
 	if err != nil {
 		no("%v", err)
 	}
+	p.Named = verbs
 	matches := func(at string, in map[string][]string) match {
 		m := match{}
 		for f, vs := range in {
@@ -584,3 +587,32 @@ func plain(m protoreflect.Message) map[string]any {
 	})
 	return out
 }
+
+// Prefix checks that every tool and every verb of the plugin begins with one prefix and an underscore (the ledger's
+// column for the plugin: web-radio's is radio), so that no two plugins can name a tool alike. want "": the prefix is
+// the one its first tool has, and all others must have it too. It returns the prefix.
+func (p *Pack) Prefix(want string) (string, error) {
+	var names []string
+	for _, t := range p.Tools {
+		names = append(names, t.Name)
+	}
+	names = append(names, p.Named...)
+	if want == "" {
+		if len(names) == 0 {
+			return "", nil
+		}
+		want, _, _ = strings.Cut(strings.ToLower(names[0]), "_")
+	}
+	if !prefix.MatchString(want) {
+		return "", fmt.Errorf("the prefix %q: lower-case letters and digits, a letter first, no underscore", want)
+	}
+	var why []error
+	for _, n := range names {
+		if rest, ok := strings.CutPrefix(strings.ToLower(n), want+"_"); !ok || rest == "" {
+			why = append(why, fmt.Errorf("%s does not begin with the plugin's prefix, %s_", n, want))
+		}
+	}
+	return want, errors.Join(why...)
+}
+
+var prefix = regexp.MustCompile(`^[a-z][a-z0-9]*$`)

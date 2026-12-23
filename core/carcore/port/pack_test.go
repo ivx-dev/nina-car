@@ -189,6 +189,42 @@ func TestAFaultyPackIsRefused(t *testing.T) {
 	}
 }
 
+// Every tool and verb begins with the plugin's one prefix: the ledger's when it is given, else the first tool's.
+func TestOnePrefixForItsToolsAndVerbs(t *testing.T) {
+	read := func(dir string) *Pack {
+		t.Helper()
+		p, err := ReadPack(filepath.Join(dir, "nina"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := read(changed(t, "", "", ""))
+	for _, want := range []string{"", "radio"} {
+		if got, err := p.Prefix(want); err != nil || got != "radio" { // CONTROL
+			t.Fatalf("Prefix(%q) = %q, %v", want, got, err)
+		}
+	}
+	if _, err := p.Prefix("web"); err == nil || !strings.Contains(err.Error(), "radio_play does not begin with the plugin's prefix, web_") ||
+		!strings.Contains(err.Error(), "RADIO_STOP") { // the ledger says another: every tool and every verb named
+		t.Errorf("another prefix: %v", err)
+	}
+	for _, bad := range []string{"Radio", "radio_", "web-radio", "9radio"} {
+		if _, err := p.Prefix(bad); err == nil || !strings.Contains(err.Error(), "the prefix") {
+			t.Errorf("the prefix %q: %v", bad, err)
+		}
+	}
+	p.Tools = append(p.Tools, &Tool{Name: "tuner_scan"}) // one tool of another prefix
+	if _, err := p.Prefix(""); err == nil || !strings.Contains(err.Error(), "tuner_scan") || strings.Contains(err.Error(), "radio_play") {
+		t.Errorf("a tool of another prefix: %v", err)
+	}
+	p.Tools = p.Tools[:len(p.Tools)-1]
+	p.Named = append(p.Named, "RADIO_") // the prefix alone names nothing
+	if _, err := p.Prefix("radio"); err == nil || !strings.Contains(err.Error(), "RADIO_ ") {
+		t.Errorf("the prefix alone: %v", err)
+	}
+}
+
 // Nothing of nina/ may lack.
 func TestAPackThatLacksAPartIsRefused(t *testing.T) {
 	for _, f := range []string{"messages.binpb", "bounds.options", "tools.yaml", "readings.yaml", "prompt.md", "rules/intent.yaml"} {
