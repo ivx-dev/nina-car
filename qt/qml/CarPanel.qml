@@ -1,10 +1,12 @@
-// CarPanel: her panel in a car's System UI (ivx, 2026-12-21; the user: the native Qt view is the car's Nina panel): the
-// right column of its 1280×400 display, 370×336 under the System UI's own title bar (its "Nina" and its minimize), so
-// no top bar or title here. Her face and her conversation, compact (FaceView car); her tools' cards over her face as on
-// the desktop. No pages (her Home cards are the System UI's), no window: an item the System UI hosts, sized by width.
-// Minimized it is only hidden: her core, her stream and her state run on (Presenter is the module's, not this item's).
-// Its controls in Tab order (Tab, Backtab, Return: a dial). Her panel: the Presenter made by the host, or from the
-// environment (NINA_GRPC, NINA_TOKEN, NINA_ASSETS) at its first use.
+// CarPanel: her panel in a car's System UI (ivx; the owner, 2026-12-23: "370 x 400 is the right proportion for Nina"): the
+// right column of its 1280×400 display, 370×400, her own window from the top of the display to its bottom. Her picture
+// over the whole of it, her face whole and not stretched (FaceView car: covered, from its top); on her picture what Nina
+// Live's card has (nina-card.js .top): her orb, her name and state, her microphone and her voice, and for the car Home
+// and the button that makes her small (asked of the System UI: wants("home"), wants("small")). Her conversation, compact,
+// under her face; her tools' cards over her lower half. No pages (her Home cards are the System UI's), no glyphs, no
+// typing. Small (hidden) her core, her stream and her state run on (Presenter is the module's, not this item's).
+// Its controls in Tab order (Tab, Backtab, Return: a dial): her open card, her bar. Her panel: the Presenter made by
+// the host, or from the environment (NINA_GRPC, NINA_TOKEN, NINA_ASSETS) at its first use.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -12,7 +14,10 @@ Control {
     id: car
     objectName: "car-panel"
     implicitWidth: 370
-    implicitHeight: 336
+    implicitHeight: 400
+    // the person asked the System UI for something her panel does not do itself: "home" (its Home), "small" (her panel
+    // made small, the cards wider)
+    signal wants(string what)
     padding: 0
     focusPolicy: Qt.NoFocus
     clip: true
@@ -42,7 +47,7 @@ Control {
         Label { // an act not done: its words, for a while
             id: refusal
             objectName: "refusal"
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 }
+            anchors { horizontalCenter: parent.horizontalCenter; top: bar.bottom; topMargin: 4 }
             visible: text !== ""
             color: Theme.err
             padding: 6
@@ -51,6 +56,11 @@ Control {
             background: Rectangle { radius: 8; color: Qt.rgba(0, 0, 0, 0.75) }
             Timer { id: clear; interval: 5000; onTriggered: refusal.text = "" }
             Connections { target: Presenter; function onRefused(what) { refusal.text = what; clear.restart(); } }
+        }
+        CarBar {
+            id: bar
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            onWants: (what) => car.wants(what)
         }
     }
 }

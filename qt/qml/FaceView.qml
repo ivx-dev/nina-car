@@ -172,7 +172,7 @@ Item {
         component Frame: Image {
             anchors.fill: parent
             fillMode: Image.PreserveAspectCrop
-            verticalAlignment: Image.AlignTop
+            verticalAlignment: face.car ? Image.AlignVCenter : Image.AlignTop
             asynchronous: true
             smooth: true
             property bool there: status === Image.Ready
@@ -211,7 +211,9 @@ Item {
         readonly property real ia: base.implicitHeight > 0 ? base.implicitWidth / base.implicitHeight : 1
         readonly property real ca: height > 0 ? width / height : 1
         property vector2d vis: ca > ia ? Qt.vector2d(1, ia / ca) : Qt.vector2d(ca / ia, 1)
-        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * 0.35)
+        // the car (370×400, the owner): her picture's middle, as the frames themselves are there: her bar over her hair, her
+        // chin above her words
+        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * (face.car ? 0.5 : 0.35))
         mesh: GridMesh { resolution: Qt.size(48, 80) }
         vertexShader: "qrc:/qt/qml/Nina/shaders/face.vert.qsb"
         fragmentShader: "qrc:/qt/qml/Nina/shaders/face.frag.qsb"
@@ -256,7 +258,8 @@ Item {
         Chat { // the conversation, in her lower part: less of it while a card is open over her
             Layout.fillWidth: true
             Layout.rightMargin: face.glyphRoom // her glyphs
-            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? (face.car ? 0.22 : 0.16) : (face.car ? 0.42 : 0.3)))
+            // the car: under her face, which stays whole (her chin at about 60% of 400)
+            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? (face.car ? 0.2 : 0.16) : (face.car ? 0.3 : 0.3)))
             visible: count > 0
         }
         Button { // a new profile: her setup (a Google account linked names it)

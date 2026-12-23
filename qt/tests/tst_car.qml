@@ -1,6 +1,7 @@
-// Her car panel (CarPanel, 370x336: ivx's System UI, the right column of a 1280x400 display under its own title bar):
-// no top bar, title, glyphs or typing of its own; her face and conversation inside it, her reply growing as she says
-// it; hidden (minimized), her stream and state run on; its controls in Tab order
+// Her car panel (CarPanel, 370x400, the owner's: the right column of a 1280x400 display, her own window): her picture
+// over all of it with her bar on it (her name, mic, voice, Home, small), no pages, glyphs or typing; her face and
+// conversation inside it, her reply growing as she says it; hidden (small), her stream and state run on; its controls
+// in Tab order
 import QtQuick
 import QtTest
 import Nina
@@ -10,9 +11,9 @@ TestCase {
     name: "Car"
     when: windowShown
     visible: true
-    width: 370; height: 336
+    width: 370; height: 400
 
-    Component { id: carC; CarPanel { width: 370; height: 336 } }
+    Component { id: carC; CarPanel { width: 370; height: 400 } }
     property var car: null
 
     function shown(name) { const x = findChild(car, name); return !!x && x.visible; }
@@ -23,12 +24,39 @@ TestCase {
 
     function test_1_noBarTitleGlyphsOrTypingOfItsOwn() {
         car = createTemporaryObject(carC, tc);
-        compare(car.implicitWidth, 370); compare(car.implicitHeight, 336);
-        verify(!findChild(car, "top"), "the System UI's title bar, not one of its own");
+        compare(car.implicitWidth, 370); compare(car.implicitHeight, 400);
+        verify(!findChild(car, "top"), "not the desktop's top bar");
         verify(!shown("say"), "no typing: her voice the way in");
         verify(!findChild(car, "glyph-weather") || !shown("glyph-weather"), "no glyphs");
         verify(!shown("setup-open")); verify(!shown("aside"));
         verify(shown("face"), "her face");
+        const f = findChild(car, "face");
+        compare(f.width, car.width); compare(f.height, car.height); // her picture over the whole of it
+        compare(f.fillMode, Image.PreserveAspectCrop); // covered: not stretched, not banded
+    }
+    // her bar on her picture, inside the panel: her microphone and voice switch her prefs as Live's card does; Home and
+    // "–" are asked of the System UI (wants), and change nothing of hers. CONTROL: before a press, nothing asked.
+    function test_7_herBarOnHerPicture() {
+        car = createTemporaryObject(carC, tc);
+        const asked = [];
+        car.wants.connect((w) => asked.push(w));
+        tryVerify(() => Presenter.up);
+        for (const n of ["car-bar", "car-name", "car-mic", "car-voice", "car-home", "car-small"]) {
+            verify(shown(n), n + " shown"); verify(inside(findChild(car, n)), n + " inside the panel");
+        }
+        compare(findChild(car, "car-bar").y, 0, "on her picture's top: no strip above it");
+        compare(asked, [], "CONTROL: nothing asked before a press");
+        const mic = !!Presenter.prefs.mic, voice = !!Presenter.prefs.voice;
+        mouseClick(findChild(car, "car-mic"));
+        tryCompare(Presenter.prefs, "mic", !mic);
+        mouseClick(findChild(car, "car-voice"));
+        tryCompare(Presenter.prefs, "voice", !voice);
+        mouseClick(findChild(car, "car-home"));
+        mouseClick(findChild(car, "car-small"));
+        compare(asked, ["home", "small"]);
+        compare(!!Presenter.prefs.mic, !mic, "Home and small change nothing of hers");
+        mouseClick(findChild(car, "car-mic")); mouseClick(findChild(car, "car-voice")); // as it was, for the next tests
+        tryCompare(Presenter.prefs, "voice", voice);
     }
     function test_2_herReplyGrowsInsideIt() {
         car = createTemporaryObject(carC, tc);

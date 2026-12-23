@@ -100,6 +100,7 @@ qt_add_qml_module(ninaview
     qml/Theme.qml
     ${_nina_desktop_qml}
     ${_nina_google_qml}
+    qml/CarBar.qml
     qml/CarPanel.qml
     qml/Panel.qml qml/Chat.qml qml/PanelCard.qml qml/TopBar.qml qml/BarButton.qml qml/FaceView.qml qml/PagesView.qml
     qml/CardFrame.qml
