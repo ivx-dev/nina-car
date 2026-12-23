@@ -195,4 +195,60 @@ TestCase {
         compare(findChild(car, "nothing-open").text, "Say “Nina”, or tap the mic.");
         verify(!Presenter.standIn.said, "nobody stands in");
     }
+
+    // ---- Nina Live's own scenarios, run against the car (ivx-controller, 24 December: the first stage is a port, and
+    // Live's scenarios catch what the port got wrong). Each is nina-testing's, its steps and judgements as there; the
+    // name says which. tests/status.spec.mjs:
+    readonly property var liveAsleep: ({ awake: false, mind: false, hearing: false, replying: false, speaking: false, ears: "local" })
+    function liveStatus(s) { fake.push({ status: s }); }
+    function asleepWith(more) { return Object.assign({}, liveAsleep, more); }
+    // "her status line follows her state"
+    function test_10_live_statusLineFollowsHerState() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        const line = findChild(car, "car-state");
+        const cases = [
+            ["asleep", asleepWith({})],
+            ["asleep", asleepWith({ ears: "cloud" })],
+            ["asleep", asleepWith({ hearing: true })], // a voice asleep is only a voice: not "listening"
+            ["here", asleepWith({ awake: true, mind: true })],
+            ["listening", asleepWith({ awake: true, mind: true, hearing: true })],
+            ["thinking", asleepWith({ awake: true, mind: true, replying: true })],
+            ["speaking", asleepWith({ awake: true, mind: true, speaking: true })],
+            ["speaking", asleepWith({ mind: true, speaking: true })], // a note of hers, told asleep
+        ];
+        for (const [text, s] of cases) {
+            // another state first, seen: a case with the line's text already shown would pass before its status arrived
+            liveStatus(asleepWith({ awake: true, mind: true, replying: true })); tryCompare(line, "text", "thinking");
+            liveStatus(s);
+            tryCompare(line, "text", text, 5000, JSON.stringify(s));
+        }
+    }
+    // "her orb: grey asleep, lit awake"
+    function test_11_live_orbGreyAsleepLitAwake() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        const orb = findChild(car, "car-orb");
+        liveStatus(liveAsleep);
+        tryCompare(orb, "asleep", true);
+        liveStatus({ awake: true, mind: true, speaking: true });
+        tryCompare(orb, "asleep", false);
+        tryCompare(orb, "speaking", true);
+    }
+    // "asleep through Google: one word and a cloud, on the phone's screen too" (the car's screen here)
+    function test_12_live_asleepThroughGoogleOneWordAndACloud() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        const line = findChild(car, "car-state");
+        liveStatus(asleepWith({ ears: "cloud" }));
+        tryVerify(() => shown("car-cloud"), 5000, "the status arrived: its cloud drawn");
+        compare(line.text, "asleep");
+        compare(line.Accessible.description, "listening for her name through Google");
+        compare(line.lineCount, 1, "one line");
+        verify(inside(findChild(car, "car-cloud")), "its cloud inside the panel");
+        liveStatus(asleepWith({ ears: "local" }));
+        tryVerify(() => !shown("car-cloud"));
+        compare(line.text, "asleep");
+        compare(line.Accessible.description, "");
+    }
 }

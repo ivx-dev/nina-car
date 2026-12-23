@@ -4,6 +4,7 @@
 // buttons: mic and voice as pills (lit in her accent when on, hers: her prefs), and round ones for home, the gear and,
 // the car's one more, make her small (her host's: Presenter.askHost, shown while a host takes them). As Live's row
 // wraps on a narrow card, her buttons go under her name when they do not fit beside it (row-gap 6).
+// The orb's looks are Live's classes from her status (not Presenter.mood, which is the System UI's one word).
 // Not ported: the flag of her surprises (her panel does not type them yet), the QR and phone buttons (no pairing in a car).
 import QtQuick
 import QtQuick.Controls.Basic
@@ -17,12 +18,12 @@ Item {
     implicitHeight: 14 * s + (wraps ? head.height + 6 * s + buttons.height : Math.max(head.height, buttons.height))
     readonly property bool wraps: orb.width + gap + who.implicitWidth + gap + buttons.implicitWidth > width - 2 * pad
 
-    readonly property string herState: {
-        const st = Presenter.status;
-        if (!Presenter.up) return "not reachable";
-        if (!st.awake) return st.heeding ? "heard her name" : "asleep";
-        return st.speaking ? "speaking" : st.replying ? "thinking" : st.hearing ? "listening" : "awake";
-    }
+    // Live's own (nina-card.js status()): asleep is just "asleep" (a voice asleep is only a voice), awake is "here"; asleep
+    // with her name heard through Google, a small cloud after it says so, its words its description
+    readonly property var st: Presenter.status || ({})
+    readonly property string herState: !st.mind && !st.awake ? "asleep" : st.speaking ? "speaking" : st.replying ? "thinking"
+        : st.hearing && (st.awake || st.heeding) ? "listening" : st.awake ? "here" : "asleep"
+    readonly property bool cloud: herState === "asleep" && st.ears === "cloud"
 
     Item { // the orb and who she is
         id: head
@@ -32,15 +33,18 @@ Item {
         Item { // the orb: Live's box-shadow ring is drawn under it
             id: orb
             objectName: "car-orb"
-            readonly property string mood: Presenter.mood
+            // Live's classes, each on its own: asleep (not awake), hearing, speaking
+            readonly property bool asleep: !bar.st.awake
+            readonly property bool hearing: !!bar.st.hearing
+            readonly property bool speaking: !!bar.st.speaking
             width: 42 * bar.s; height: width
             anchors.verticalCenter: parent.verticalCenter
-            property real ring: mood === "hearing" ? 6 * bar.s : 0
+            property real ring: hearing ? 6 * bar.s : 0
             property real ringAlpha: 0.35
             Behavior on ring { NumberAnimation { duration: 400 } }
             SequentialAnimation on ring { // .orb.speaking: breathe 1.2s, its middle a ring of 10 at .25
-                running: orb.mood === "speaking"; loops: Animation.Infinite
-                onRunningChanged: if (!running) { orb.ring = orb.mood === "hearing" ? 6 * bar.s : 0; orb.ringAlpha = 0.35; }
+                running: orb.speaking; loops: Animation.Infinite
+                onRunningChanged: if (!running) { orb.ring = Qt.binding(() => orb.hearing ? 6 * bar.s : 0); orb.ringAlpha = 0.35; }
                 ParallelAnimation {
                     NumberAnimation { target: orb; property: "ring"; from: 0; to: 10 * bar.s; duration: 600; easing.type: Easing.InOutQuad }
                     NumberAnimation { target: orb; property: "ringAlpha"; from: 1; to: 0.25; duration: 600; easing.type: Easing.InOutQuad }
@@ -60,7 +64,7 @@ Item {
             Canvas { // radial-gradient(circle at 35% 35%, #ffd9a8, #c96f2e); asleep: grayscale(.8) brightness(.55)
                 id: ball
                 anchors.fill: parent
-                readonly property bool asleep: orb.mood === "asleep" || orb.mood === "away"
+                readonly property bool asleep: orb.asleep
                 onAsleepChanged: requestPaint()
                 onWidthChanged: requestPaint()
                 onPaint: {
@@ -86,14 +90,36 @@ Item {
                 elide: Text.ElideRight
                 style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.6)
             }
-            Label {
-                objectName: "car-state"
+            Row {
                 width: parent.width
-                text: bar.herState
-                color: "white"
-                font.pixelSize: 16 * 0.9 * bar.s
-                elide: Text.ElideRight
-                style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.6)
+                spacing: 0.4 * 16 * 0.9 * bar.s
+                Label {
+                    id: stateLine
+                    objectName: "car-state"
+                    width: Math.min(implicitWidth, parent.width - (bar.cloud ? cloudMark.width + parent.spacing : 0))
+                    text: bar.herState
+                    color: "white"
+                    font.pixelSize: 16 * 0.9 * bar.s
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.6)
+                    Accessible.description: bar.cloud ? "listening for her name through Google" : ""
+                }
+                Canvas { // .state.cloud::after: 1.05em by .75em, her text's colour at .8
+                    id: cloudMark
+                    objectName: "car-cloud"
+                    visible: bar.cloud
+                    width: stateLine.font.pixelSize * 1.05; height: stateLine.font.pixelSize * 0.75
+                    anchors.verticalCenter: stateLine.verticalCenter
+                    opacity: 0.8
+                    onWidthChanged: requestPaint()
+                    onPaint: {
+                        const c = getContext("2d");
+                        c.reset(); c.scale(width / 24, height / 18); c.translate(0, -3);
+                        c.path = "M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14a6 6 0 0 0 6 6h13a5 5 0 0 0 5-5c0-2.64-2.05-4.78-4.65-4.96Z";
+                        c.fillStyle = "white"; c.fill();
+                    }
+                }
             }
         }
     }
