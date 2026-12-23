@@ -1,0 +1,218 @@
+// nina-car-try: one deed of an installed plugin, asked of Nina's running core on the device, from her model's call to
+// what became of it. It stands in for her model: it types a line on her panel, answers with the call of a tool, and
+// reads in her log who judged it, that the plugin was called, and how it ended. No key, no microphone, no network, and
+// nothing of her voice is tried.
+//
+//	nina-car-try -setup -home DIR            writes a dialogue config whose mind is this program (before she starts)
+//	nina-car-try -home DIR -sock PATH        the try; exit 0 when the deed ended as -want says
+//
+// Static with CGO_ENABLED=0, so that it runs in a guest as it is.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+func main() {
+	home := flag.String("home", "", "her home (nina-car-core -home)")
+	sock := flag.String("sock", "/run/nina/core.sock", "her panel's socket")
+	listen := flag.String("listen", "127.0.0.1:18990", "where this program is her model; the same in both calls")
+	setup := flag.Bool("setup", false, "write her dialogue config, and nothing else; refused when she has one")
+	line := flag.String("line", "play Radio Paradise", "what the person types")
+	tool := flag.String("tool", "radio_play", "the tool her model then calls")
+	args := flag.String("args", `{"station":"Radio Paradise"}`, "with these arguments")
+	want := flag.String("want", "confirmed", "how it must end: confirmed, failed, unknown, or refused (then the plugin must not be called)")
+	wait := flag.Duration("wait", 20*time.Second, "for all of it")
+	flag.Parse()
+	if *home == "" {
+		fmt.Fprintln(os.Stderr, "nina-car-try: -home is needed")
+		os.Exit(2)
+	}
+	var err error
+	if *setup {
+		err = writeConfig(*home, *listen)
+	} else {
+		err = try(*home, *sock, *listen, *line, *tool, *args, *want, *wait)
+	}
+	if err != nil {
+		fmt.Println("FAIL", err)
+		os.Exit(1)
+	}
+}
+
+func writeConfig(home, listen string) error {
+	f := filepath.Join(home, ".config", "nina-car", "dialogue.yaml")
+	if _, err := os.Stat(f); err == nil {
+		return fmt.Errorf("%s is there: this is for a home of its own", f)
+	}
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(f, []byte(`# written by nina-car-try: her model is that program, not Gemini
+charter: charter.md
+models:
+  mind: openai:try
+  mind_url: http://`+listen+`/v1
+audio: {device: none, ref: -1}
+dialog: {start_asleep: false, wake: {mode: cloud}}
+prefs: {mic: false, voice: false}
+plugins: {web: {enabled: true, addr: ""}}
+`), 0o600)
+}
+
+// mind is her model for one line: it calls the tool once, and has one word for everything else.
+type mind struct {
+	mu               sync.Mutex
+	line, tool, args string
+	system           string
+	declared, asked  bool
+	answer           string // what the call gave her
+}
+
+func (m *mind) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Messages []struct {
+			Role    string `json:"role"`
+			Content any    `json:"content"`
+		} `json:"messages"`
+		Tools []struct {
+			Function struct {
+				Name string `json:"name"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	json.NewDecoder(r.Body).Decode(&q)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	hers := false
+	for _, x := range q.Messages {
+		s, _ := x.Content.(string)
+		switch {
+		case x.Role == "system" && m.system == "":
+			m.system = s
+		case x.Role == "user" && strings.Contains(s, m.line):
+			hers = true
+		case x.Role == "tool" && m.asked:
+			m.answer = s
+		}
+	}
+	for _, t := range q.Tools {
+		m.declared = m.declared || t.Function.Name == m.tool
+	}
+	msg, end := map[string]any{"role": "assistant", "content": "All right."}, "stop"
+	if hers && !m.asked {
+		m.asked, end = true, "tool_calls"
+		msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
+			"function": map[string]any{"name": m.tool, "arguments": m.args}}}}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": end}}})
+}
+
+func try(home, sock, listen, line, tool, args, want string, wait time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	m := &mind{line: line, tool: tool, args: args}
+	l, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: m}
+	go srv.Serve(l)
+	defer srv.Close()
+
+	path := filepath.Join(home, ".local", "share", "nina-car", "log.db")
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("she has not run in this home: %w", err)
+	}
+	log, err := nlog.Open(path)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	var from int64
+	if err := log.Read(ctx, 0, func(e nlog.Event) error { from = e.Seq; return nil }); err != nil {
+		return err
+	}
+	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer cc.Close()
+	began := time.Now()
+	if _, err := panelv1.NewPanelClient(cc).Do(ctx, &panelv1.Action{Action: "type", Arg: line}, grpc.WaitForReady(true)); err != nil {
+		return fmt.Errorf("her panel at %s: %w", sock, err)
+	}
+
+	var judged, called, first, last string
+	for last == "" {
+		if err := log.Read(ctx, from, func(e nlog.Event) error {
+			from = e.Seq
+			if !strings.HasPrefix(e.Kind, "package-") && e.Kind != "plugin_call" {
+				return nil
+			}
+			fmt.Printf("%6d ms  %s %s\n", time.Since(began).Milliseconds(), e.Kind, e.Data)
+			var d struct{ Status string }
+			json.Unmarshal(e.Data, &d)
+			switch e.Kind {
+			case "package-call":
+				judged = string(e.Data)
+			case "plugin_call":
+				called = string(e.Data)
+			case "package-carry":
+				if first = d.Status; first == "failed" || first == "confirmed" {
+					last = first
+				}
+			case "package-carry-later":
+				last = d.Status
+			}
+			return nil
+		}); err != nil && ctx.Err() == nil {
+			return err
+		}
+		m.mu.Lock()
+		answer := m.answer
+		m.mu.Unlock()
+		if answer != "" && first == "" && last == "" { // answered, and nothing was carried
+			last = "refused"
+		}
+		if ctx.Err() != nil {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return fmt.Errorf("nothing came of it in %v: her model was asked %v, has the tool %v, was answered %q", wait, m.asked, m.declared, m.answer)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	fmt.Printf("the tool declared to her: %v\nwhat is plugged in, in her prompt: %v\nher model was told: %s\n",
+		m.declared, strings.Contains(m.system, "# What is plugged in"), m.answer)
+	switch {
+	case last != want:
+		return fmt.Errorf("it ended as %q, not %q", last, want)
+	case want == "refused" && called != "":
+		return fmt.Errorf("refused, and called all the same: %s", called)
+	case want != "refused" && (judged == "" || called == ""):
+		return fmt.Errorf("judged %q, called %q", judged, called)
+	case !m.declared || !strings.Contains(m.system, "# What is plugged in"):
+		return fmt.Errorf("the tool or the plugin's part is not hers")
+	}
+	fmt.Printf("PASS %s: judged, %s\n", tool, last)
+	return nil
+}
