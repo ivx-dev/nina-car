@@ -319,4 +319,44 @@ TestCase {
         tryCompare(findChild(car, "car-state"), "text", "asleep");
         verify(shown("face"));
     }
+
+    // tests/screens-shared.spec.mjs: "a tool's card is her core's: none without it; put by her core, …" (the car's part:
+    // her view makes no card of a tool's event by itself; her core's put is what docks; in the car the card that is up is
+    // the System UI's to draw, so "open" is the record's, and its glyph is none)
+    // the fixtures' record, cleared for a case and put back after it (the next cases read it)
+    function clearRecord() {
+        const was = fake.screen();
+        fake.write({ drop: (was.guests || []).map(g => g.key), openGuest: "" });
+        return was;
+    }
+    function putBack(was) { fake.write({ guests: was.guests, openGuest: was.openGuest || "" }); fake.drop(); fake.up(); }
+    function test_18_live_aToolsCardIsHerCores() {
+        const was = clearRecord();
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ tool: { name: "web_search", args: { query: "news" }, result: { status: "done", text: "Three things happened today." } } });
+        wait(800);
+        verify(!shown("glyph-info"), "a screen made a tool's card by itself");
+        compare((Presenter.screen.guests || []).length, 0);
+        fake.write({ put: [{ key: "music", kind: "music", scene: "music", title: "Music", station: "Test FM", at: String(Date.now()) }], openGuest: "music" });
+        tryCompare(Presenter.screen, "openGuest", "music");
+        verify(!shown("glyph-music"), "the card that is up has no glyph");
+        fake.write({ put: [{ key: "info", kind: "info", scene: "info", title: "Info", text: "News.", at: String(Date.now()) }], openGuest: "info" });
+        tryVerify(() => shown("glyph-music") && Presenter.screen.openGuest === "info", 5000, "both cards: the radio docked, the info up");
+        verify(!shown("glyph-info"));
+        compare(Presenter.screen.guests.map(g => g.key).sort(), ["info", "music"]);
+        putBack(was);
+    }
+    // tests/screens-shared.spec.mjs: "a screen starting later shows what the others show"
+    function test_19_live_aScreenStartingLaterShowsWhatTheOthersShow() {
+        const was = clearRecord();
+        fake.write({ put: [{ key: "music", kind: "music", scene: "music", title: "Music", station: "Test FM", at: String(Date.now()) },
+                           { key: "info", kind: "info", scene: "info", title: "Info", text: "News.", at: String(Date.now()) }], openGuest: "info" });
+        fake.drop(); fake.up();
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => shown("glyph-music"), 5000, "the radio docked, as the record has it");
+        compare(Presenter.screen.openGuest, "info");
+        verify(!shown("glyph-info"));
+        putBack(was);
+    }
 }
