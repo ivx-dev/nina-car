@@ -108,11 +108,11 @@ TestCase {
         tryCompare(Presenter.standIn, "said", "Elio");
         tryVerify(() => String(findChild(car, "face").source) === "file://" + dir + "/neutral.webp", 2000, "its face from the folder her core names");
         tryCompare(findChild(car, "face"), "status", Image.Ready);
-        compare(findChild(car, "hint").text, "Say “Elio”.");
+        compare(findChild(car, "nothing-open").text, "Say “Elio”.");
         fake.push({ personas: { personas: [{ name: "nina", said: "Nina", here: true }, // someone here who does not stand in: she
             { name: "elio", said: "Elio", standsIn: true, face: dir }] } });
         tryVerify(() => String(findChild(car, "face").source) === own, 2000, "her own look again");
-        compare(findChild(car, "hint").text, "Say “Nina”.");
+        compare(findChild(car, "nothing-open").text, "Say “Nina”.");
         verify(!Presenter.standIn.said, "nobody stands in");
     }
 }

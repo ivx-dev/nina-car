@@ -283,7 +283,6 @@ Item {
         Label {
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""
-            objectName: "hint"
             text: face.car ? "Say “" + face.herName + "”." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
             color: Theme.empty
         }
