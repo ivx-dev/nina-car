@@ -78,9 +78,11 @@ func portNina(dir string) error {
 					return
 				}
 				f := tools.Funcs[q.Tool]
-				if f == nil {
-					json.NewEncoder(c).Encode(map[string]any{"status": "no such tool"})
-					return
+				if f == nil { // of a plugin that came later: her voice has it from AddTools, as the same function
+					f = func(ctx context.Context, args map[string]any) map[string]any {
+						st, text := car.port.Call(ctx, q.Tool, args)
+						return map[string]any{"status": st, "text": text}
+					}
 				}
 				json.NewEncoder(c).Encode(f(ctx, q.Args))
 			}()
@@ -435,5 +437,35 @@ func TestPortLiveAnotherModel(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	if st, text := r.play("paradise"); st != "refused" || r.called("play") != 0 || len(r.rows("plugin_loaded")) != 0 {
 		t.Errorf("%s %q", st, text)
+	}
+}
+
+// A plugin is installed while she runs, and started: its tools and rules are hers without a restart of hers. Before
+// it is installed its node is told that no such plugin is there, and nothing of it is used.
+func TestPortLiveInstalledLater(t *testing.T) {
+	if !insidePort(t) {
+		return
+	}
+	r := startRig(t, false, nil)
+	// taken away before she can have read it: her core opens its rules first, which takes longer than this
+	was, away := filepath.Join(r.dir, "plugins", "web-radio"), filepath.Join(r.dir, "web-radio")
+	if err := os.Rename(was, away); err != nil {
+		t.Fatal(err)
+	}
+	r.until("told that it is not installed", 20*time.Second, func() bool { return len(r.rows("plugin_attach", "NO_SUCH")) > 0 })
+	if st, _ := r.play("paradise"); st != "refused" || len(r.rows("plugin_loaded")) != 0 {
+		t.Fatalf("not installed: %s", st)
+	}
+	if err := os.Rename(away, was); err != nil {
+		t.Fatal(err)
+	}
+	r.kill(os.Getenv("PORT_PLUGIN")) // the installer has it started; here it is started again
+	r.ready(1)
+	if st, text := r.play("paradise"); st != "sent" {
+		t.Errorf("%s %q", st, text)
+	}
+	r.settled(1, "confirmed")
+	if n := len(r.rows("plugin_tools")); n != 0 {
+		t.Errorf("her voice did not take its tools: %v", r.rows("plugin_tools"))
 	}
 }
