@@ -10,6 +10,7 @@ Item {
     id: face
     objectName: "view-nina"
     property real topInset: 56                 // her top bar, over her face
+    property real faceAt: 0.35                 // object-position's y (Live's 35%); the car with its row wrapped: her top
     // car: her panel in a car's System UI (CarPanel): compact, her voice the way in: no glyphs (the System UI has its
     // own controls), no typing, no profile's setup; more of her conversation
     property bool car: false
@@ -213,7 +214,7 @@ Item {
         readonly property real ia: base.implicitHeight > 0 ? base.implicitWidth / base.implicitHeight : 1
         readonly property real ca: height > 0 ? width / height : 1
         property vector2d vis: ca > ia ? Qt.vector2d(1, ia / ca) : Qt.vector2d(ca / ia, 1)
-        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * 0.35)
+        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * face.faceAt)
         mesh: GridMesh { resolution: Qt.size(48, 80) }
         vertexShader: "qrc:/qt/qml/Nina/shaders/face.vert.qsb"
         fragmentShader: "qrc:/qt/qml/Nina/shaders/face.frag.qsb"

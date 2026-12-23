@@ -54,6 +54,12 @@ TestCase {
         const xs = ["car-mic", "car-voice", "car-home", "car-gear", "car-small"].map(n => findChild(car, n).mapToItem(car, 0, 0).x);
         verify(xs.every((x, i) => i === 0 || x > xs[i - 1]), "Live's order, then make small last: " + xs);
         compare(findChild(car, "car-bar").y, 0, "on her picture's top: no strip above it");
+        // her eyes are at a quarter of her height: her row, wrapped at 370 as Live's narrow card does, ends above them, and
+        // her picture is shown from its top
+        verify(findChild(car, "car-bar").implicitHeight <= car.height * 0.25, "her row clear of her eyes: " + findChild(car, "car-bar").implicitHeight);
+        const nm = findChild(car, "car-name");
+        verify(nm.width >= nm.implicitWidth - 0.5 && nm.width > 0, "her name whole: " + nm.width + " of " + nm.implicitWidth);
+        const bar = findChild(car, "car-bar"); compare(findChild(car, "view-nina").faceAt, bar.wraps ? 0 : 0.35, "her picture from its top when her row wraps; wraps " + bar.wraps + ", buttons " + findChild(car, "car-buttons").width);
         const mic = !!Presenter.prefs.mic, voice = !!Presenter.prefs.voice;
         mouseClick(findChild(car, "car-mic"));
         tryCompare(Presenter.prefs, "mic", !mic);

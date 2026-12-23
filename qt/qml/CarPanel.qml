@@ -28,7 +28,8 @@ Control {
     background: Rectangle { color: Theme.ground }
     contentItem: FocusScope {
         focus: true
-        FaceView { anchors.fill: parent; car: true; topInset: bar.implicitHeight; focus: true } // her top row over her picture
+        FaceView { anchors.fill: parent; car: true; topInset: bar.implicitHeight; focus: true
+                   faceAt: bar.wraps ? 0 : 0.35 } // her row wrapped: her picture from its top, her eyes lower // her top row over her picture
         Label { // her core gone (stopped, restarting): the driver told, over her face, until her panel is back
             objectName: "core-gone"
             anchors.centerIn: parent

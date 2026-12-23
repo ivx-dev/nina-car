@@ -12,11 +12,13 @@ import QtQuick.Controls.Basic
 Item {
     id: bar
     objectName: "car-bar"
-    readonly property real s: Theme.carScale
-    readonly property real pad: 16 * s                    // ha-card padding 14px 16px
+    readonly property real s: Theme.carTopScale
+    readonly property real pad: 16 * Theme.carScale                    // ha-card padding 14px 16px
     readonly property real gap: 12 * s                    // .top gap
     implicitHeight: 14 * s + (wraps ? head.height + 6 * s + buttons.height : Math.max(head.height, buttons.height))
-    readonly property bool wraps: orb.width + gap + who.implicitWidth + gap + buttons.implicitWidth > width - 2 * pad
+    // who she is, at its words' width (its column's own is its parent's: none of its own)
+    readonly property real whoWidth: Math.max(nameLine.implicitWidth, stateLine.implicitWidth + (cloud ? cloudMark.width + 6 : 0))
+    readonly property bool wraps: orb.width + gap + whoWidth + gap + buttons.implicitWidth > width - 2 * pad
 
     // Live's own (nina-card.js status()): asleep is just "asleep" (a voice asleep is only a voice), awake is "here"; asleep
     // with her name heard through Google, a small cloud after it says so, its words its description
@@ -82,6 +84,7 @@ Item {
             id: who
             anchors { left: orb.right; leftMargin: bar.gap; right: parent.right; verticalCenter: parent.verticalCenter }
             Label {
+                id: nameLine
                 objectName: "car-name"
                 width: parent.width
                 text: Presenter.standIn.said || "Nina"
@@ -129,9 +132,9 @@ Item {
         id: lb
         property string glyph: ""
         property bool on: false
-        readonly property real s: Theme.carScale
+        readonly property real s: Theme.carTopScale
         padding: 0
-        implicitHeight: glyph ? 30 * s : 42 * s // the round ones: padding 6 8 around 18; a pill: its line and 8 above and below
+        implicitHeight: glyph ? 30 * s : t.implicitHeight + 16 * s // the round ones: padding 6 8 around 18; a pill: its line and 8 above and below
         implicitWidth: glyph ? 34 * s : t.implicitWidth + 28 * s
         focusPolicy: Qt.StrongFocus
         Keys.onReturnPressed: clicked()

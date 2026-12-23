@@ -38,6 +38,9 @@ QtObject {
     // the car (ivx-controller, step3-port, 24 December: a port of Nina Live): her face card's sizes are Live's times this,
     // for a finger in a car; one number, until the owner has looked
     readonly property real carScale: 1.25
+    // her top row in the car at Live's own sizes: at 370 it wraps (Live's narrow rule, nina-card.js .top), and at 1.25 its
+    // second line lay across her eyes (ivx-image's picture from the guest, 24 December)
+    readonly property real carTopScale: 1.0
     readonly property color liveText: "#e9ddd3"           // shell.html's text
     readonly property color liveText2: "#c9b8aa"          // its second text
 }
