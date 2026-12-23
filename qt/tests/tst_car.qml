@@ -1,5 +1,6 @@
 // Her car panel (CarPanel, 370x400, the owner's: the right column of a 1280x400 display, her own window): her picture
-// over all of it with her bar on it (her name, mic, voice, Home, small), no pages, glyphs or typing; her face and
+// over all of it with her bar on it (her name, mic, voice, Home, small), the glyphs of docked cards on its left edge, no
+// pages or typing; her face and
 // conversation inside it, her reply growing as she says it; hidden (small), her stream and state run on; its controls
 // in Tab order
 import QtQuick
@@ -27,7 +28,7 @@ TestCase {
         compare(car.implicitWidth, 370); compare(car.implicitHeight, 400);
         verify(!findChild(car, "top"), "not the desktop's top bar");
         verify(!shown("say"), "no typing: her voice the way in");
-        verify(!findChild(car, "glyph-weather") || !shown("glyph-weather"), "no glyphs");
+        verify(!shown("glyph-weather"), "no glyph for the card that is up");
         verify(!shown("setup-open")); verify(!shown("aside"));
         verify(shown("face"), "her face");
         const f = findChild(car, "face");
@@ -122,6 +123,31 @@ TestCase {
         compare(c, ["you: Is the boot open?", "nina: No, it is closed.", "you: And the windows?", "nina: All four are shut."]);
         compare(Presenter.conversation.filter(l => l.text === "Is the boot open?").length, 1, "none twice");
         fake.setConversation([]); // the next tests start from none
+    }
+    // the glyphs of her docked cards on her picture's left edge (IVX-HMI 20.7): one for each card that is not up, none for
+    // the one that is, 60x68 with a word, from 22% of her height down, four at most; a tap brings its card up and the
+    // one that was up gets a glyph. CONTROL: the card that is up has none.
+    function test_8_glyphsOfDockedCardsOnHerLeftEdge() {
+        car = createTemporaryObject(carC, tc);
+        tryCompare(Presenter.screen, "openGuest", "weather");
+        tryVerify(() => shown("glyph-music"));
+        verify(!shown("glyph-weather"), "CONTROL: the card that is up has no glyph");
+        for (const n of ["glyph-music", "glyph-timers", "glyph-stage"]) {
+            const x = findChild(car, n);
+            verify(shown(n), n); verify(inside(x), n + " inside the panel");
+            compare(x.width, 60); compare(x.height, 68);
+            const at = x.mapToItem(car, 0, 0);
+            compare(at.x, 8, n + " on the left edge");
+            verify(at.y >= car.height * 0.22 - 0.5, n + " from 22% down: " + at.y);
+        }
+        verify(findChild(car, "glyph-music").mapToItem(car, 0, 0).y < findChild(car, "glyph-timers").mapToItem(car, 0, 0).y, "newest on top");
+        mouseClick(findChild(car, "glyph-music"));
+        tryCompare(Presenter.screen, "openGuest", "music");
+        tryVerify(() => shown("glyph-weather"), 2000, "the card that was up is docked: its glyph");
+        verify(!shown("glyph-music"), "the card up now has none");
+        wait(50); // the glyphs drawn anew with the record: the old ones gone first
+        mouseClick(findChild(car, "glyph-weather")); // as it was
+        tryCompare(Presenter.screen, "openGuest", "weather");
     }
     function isAncestor(a, b) { for (let x = b; x; x = x.parent) if (x === a) return true; return false; }
     // Who stands in for her: its face's frames from the folder her core names, and the name it is called by; she

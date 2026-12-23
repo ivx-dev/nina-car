@@ -13,7 +13,8 @@ Item {
     // car: her panel in a car's System UI (CarPanel): compact, her voice the way in: no glyphs (the System UI has its
     // own controls), no typing, no profile's setup; more of her conversation
     property bool car: false
-    readonly property real glyphRoom: car ? 0 : 52
+    readonly property real glyphRoom: car ? 0 : 52                     // the desktop's glyphs: on her right
+    readonly property real carGlyphRoom: car && carGlyphs.keys.length > 0 ? 68 : 0 // the car's: on her left
     readonly property var screen: Presenter.screen
     readonly property var openGuest: screen.guests.find(g => g.key === screen.openGuest) || null
     readonly property bool stageOpen: !!screen.stage.what && !screen.stage.min
@@ -244,6 +245,7 @@ Item {
         Flickable {
             Layout.fillWidth: true
             Layout.rightMargin: face.glyphRoom // her glyphs
+            Layout.leftMargin: face.carGlyphRoom
             Layout.preferredHeight: Math.min(shown.implicitHeight, face.height * 0.5)
             visible: !!shown.item && shown.implicitHeight > 0
             contentHeight: shown.implicitHeight
@@ -258,6 +260,7 @@ Item {
         Chat { // the conversation, in her lower part: less of it while a card is open over her
             Layout.fillWidth: true
             Layout.rightMargin: face.glyphRoom // her glyphs
+            Layout.leftMargin: face.carGlyphRoom
             // the car: under her face, which stays whole (her chin at about 60% of 400)
             Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? (face.car ? 0.2 : 0.16) : (face.car ? 0.3 : 0.3)))
             visible: count > 0
@@ -309,7 +312,9 @@ Item {
     }
 
     // the glyphs on her right edge, under her top bar (after her words in Tab's order: the open card, her line, then these)
-    Glyphs { visible: !face.car; anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: face.topInset + 8 } }
+    Glyphs { visible: !face.car; active: !face.car; anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: face.topInset + 8 } }
+    // the car's on her left edge, the edge that faces the cards, from 22% of her height down (IVX-HMI 20.7)
+    Glyphs { id: carGlyphs; car: true; visible: face.car; active: face.car; anchors { left: parent.left; leftMargin: 8; top: parent.top; topMargin: face.height * 0.22 } }
 
     Component { id: guestC; GuestCard { guest: face.openGuest } }
     Component { id: stageC; StageCard { stage: face.screen.stage } }
