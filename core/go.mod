@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261223214600-3d0936cc61e2
-	github.com/nina-ai-dev/nina-core v0.0.0-20261223233424-adfae5cd481b
+	github.com/nina-ai-dev/nina-core v0.0.0-20261223235343-acdb3ba323a1
 	github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482
 	golang.org/x/sys v0.50.0
 	google.golang.org/genai v1.79.1

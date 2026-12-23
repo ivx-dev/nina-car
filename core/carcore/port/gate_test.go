@@ -2,12 +2,18 @@ package port
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // gatedRadio: the test radio with the car's real director, its tools behind her dialogue gate; said: a person's turn.
@@ -169,5 +175,100 @@ func TestTheGatesArgumentsInADeclaration(t *testing.T) {
 	own := gateArguments(map[string]any{"properties": map[string]any{"act": map[string]any{"type": "integer"}}}, true)
 	if own["properties"].(map[string]any)["act"].(map[string]any)["type"] != "integer" {
 		t.Errorf("a tool's own field was replaced")
+	}
+}
+
+// What the radio's state says of music reaches her director at each change, whoever caused it. Revisor's finding 4:
+// the radio stopped on its screen went on for her until her restart; started there, it never began; its process
+// gone while it played, it played on for her. Her own deeds are not told a second time by the state that confirms them.
+func TestHerDirectorHearsWhatTheRadiosStateSaysOfMusic(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
+	l, h := radioLife(t, n)
+	told := func() (out []string) { // what her director was told from the state, in her log
+		_ = h.log.Read(context.Background(), 0, func(e nlog.Event) error {
+			var d struct {
+				Class, Cause string
+				Going        bool
+				Told         []string
+			}
+			if e.Kind == "package-going" && json.Unmarshal(e.Data, &d) == nil {
+				out = append(out, fmt.Sprintf("%s (%s)", strings.Join(d.Told, " "), d.Cause))
+			}
+			return nil
+		}, "ontology")
+		return out
+	}
+	now := func(what string, want ...string) {
+		t.Helper()
+		end := time.Now().Add(2 * time.Second)
+		for !slices.Equal(told(), want) && time.Now().Before(end) {
+			select {
+			case f := <-l.a.work:
+				f()
+			default:
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		time.Sleep(80 * time.Millisecond) // and nothing more is on its way
+		if got := told(); !slices.Equal(got, want) {
+			t.Fatalf("%s: her director was told %q, want %q", what, got, want)
+		}
+	}
+	screen := func(phase string) { n.set(phase, ""); l.look() }
+	began, ended := "noted(begin,music) (its state)", "noted(end,music) (its state)"
+
+	screen("RADIO_STARTING")
+	now("it starts, and nothing goes on yet")
+	screen("RADIO_PLAYING")
+	now("started on its screen", began)
+	screen("RADIO_PLAYING")
+	now("the same state again", began)
+	screen("RADIO_STOPPED")
+	now("stopped on its screen", began, ended)
+
+	if st, text := playIt(l); st != "sent" {
+		t.Fatal(st, text)
+	}
+	if s := h.settled(t, 2*time.Second); !strings.Contains(s, `"status":"confirmed"`) {
+		t.Fatalf("her own play: %s", s)
+	}
+	now("CONTROL: her own play is her deed's to note, and the state that confirms it tells nothing", began, ended)
+	if st, text := l.a.Call(context.Background(), "radio_stop", nil); st != "done" {
+		t.Fatal(st, text)
+	}
+	l.look()
+	now("her own stop", began, ended)
+
+	screen("RADIO_PLAYING")
+	now("started on its screen again", began, ended, began)
+	l.a.mu.Lock()
+	l.a.addr(l.a.plugins[1], false) // its process is gone while it plays
+	l.a.mu.Unlock()
+	now("its process gone", began, ended, began, "noted(end,music) (it was taken away)")
+}
+
+// A class readings.yaml's going names is one the plugin's rules begin or end, or the plugin is not taken.
+func TestGoingOfAClassItsRulesDoNotKeep(t *testing.T) {
+	_, err := ReadPack(filepath.Join(changed(t, "nina/readings.yaml", "music: {phase: [RadioPhase_RADIO_PLAYING]}", "music: {phase: [RadioPhase_RADIO_LOUD]}"), "nina"))
+	if err == nil || !strings.Contains(err.Error(), `going: music: phase has no value "RadioPhase_RADIO_LOUD"`) {
+		t.Errorf("a value the state does not have: %v", err)
+	}
+	other := changed(t, "nina/readings.yaml", "music: {phase: [RadioPhase_RADIO_PLAYING]}", "cooking: {phase: [RadioPhase_RADIO_PLAYING]}")
+	p, err := ReadPack(filepath.Join(other, "nina"))
+	if err != nil || !slices.Equal(p.Keeps(), []string{"cooking"}) {
+		t.Fatalf("the pack alone cannot know her classes: %v %v", err, p)
+	}
+	if os.Getenv("RADIO_ROOT") != "" {
+		t.Skip("the real radio's folder is given: the changed test plugin is not it")
+	}
+	l, h, why := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(other))
+	if l != nil || !strings.Contains(why, `none of its offers begins or ends "cooking"`) {
+		t.Errorf("taken: %v, her log: %q", l != nil, why)
+	}
+	if err := h.k.PackageGoing("web-radio", "music", false); err == nil || !strings.Contains(err.Error(), "no package") {
+		t.Errorf("its rules stayed in her director: %v", err)
+	}
+	if l, _, why := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(changed(t, "", "", ""))); l == nil {
+		t.Errorf("CONTROL: the test plugin as it is, from a copy: %s", why)
 	}
 }

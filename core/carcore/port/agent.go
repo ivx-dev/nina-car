@@ -348,6 +348,13 @@ func (a *Agent) load(p *plugin) {
 				Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
 					SHA256: strings.TrimSpace(string(sum))}})
 		}
+		for _, class := range pack.Keeps() { // each class its state speaks of is one its rules begin or end
+			if err == nil {
+				if err = a.cfg.Core.PackageGoing(inst.Name, class, false); err != nil {
+					a.cfg.Core.UnloadPackage(inst.Name)
+				}
+			}
+		}
 		if err != nil {
 			a.log("refused", map[string]any{"plugin": inst.Name, "why": err.Error()})
 			l.end()

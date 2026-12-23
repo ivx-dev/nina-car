@@ -260,6 +260,17 @@ func (l *life) state(ctx context.Context) (protoreflect.Message, error) {
 	return s, l.ask(ctx, dynamicpb.NewMessage(l.pack.State.Request), s)
 }
 
+// goes: what its state says of the classes it keeps (readings.yaml's going), told to her core at each read: her
+// director hears from it a begin or an end that it does not hold (the radio started or stopped on its screen), and
+// nothing where it holds the same (her core keeps that). Its process gone: her core is told by the package's unloading.
+func (l *life) goes(now map[string]bool) {
+	for _, class := range l.pack.Keeps() {
+		if err := l.a.cfg.Core.PackageGoing(l.inst.Name, class, now[class]); err != nil {
+			l.a.log("going", map[string]any{"plugin": l.inst.Name, "class": class, "error": err.Error()})
+		}
+	}
+}
+
 // took: its state as look n read it (err: it could not be read). It becomes her silent line about the plugin, and
 // settles the deed that is open.
 func (l *life) took(n uint64, s protoreflect.Message, err error) {
@@ -270,6 +281,7 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
 		}
 		l.a.sounds(l.inst.Name, l.pack.Sounds(s))
+		l.goes(l.pack.Going(s))
 	}
 	l.mu.Lock()
 	d := l.open

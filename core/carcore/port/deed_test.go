@@ -108,6 +108,17 @@ func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) { return radioLifeWi
 // radioLifeWith: radioLife in a car that tells people apart by where they sit (seats; nil: as the car is today).
 func radioLifeWith(t *testing.T, n *fakeNode, seats *core.Seats) (*life, *herSide) {
 	t.Helper()
+	l, h, why := radioLifeAt(t, n, seats, "")
+	if l == nil {
+		t.Fatal("not loaded: ", why)
+	}
+	return l, h
+}
+
+// radioLifeAt: radioLifeWith for the plugin in root ("": the test plugin, or the real radio's). No life: she did not
+// take it, and why is what her log says.
+func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*life, *herSide, string) {
+	t.Helper()
 	car := os.Getenv("CAR_PERSONALITY")
 	if car == "" {
 		t.Skip("CAR_PERSONALITY not set")
@@ -129,18 +140,25 @@ func radioLifeWith(t *testing.T, n *fakeNode, seats *core.Seats) (*life, *herSid
 		t.Fatal(err)
 	}
 	h := &herSide{k: k, log: L}
+	why := ""
 	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
 		Sounds: func(on bool) { h.mu.Lock(); h.sounds = append(h.sounds, on); h.mu.Unlock() },
-		Log:    func(string, map[string]any) {},
-		Say:    func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
-		Know:   func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
-	root := "testdata"
-	if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
-		root = r
+		Log: func(kind string, d map[string]any) {
+			if kind == "plugin_refused" {
+				why = fmt.Sprint(d["why"])
+			}
+		},
+		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
+		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
+	if root == "" {
+		root = "testdata"
+		if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
+			root = r
+		}
 	}
-	found, why := ReadRecord([]string{root})
+	found, not := ReadRecord([]string{root})
 	if len(found) != 1 {
-		t.Fatal(root, why)
+		t.Fatal(root, not)
 	}
 	p, err := a.know(found[0])
 	if err != nil {
@@ -152,10 +170,10 @@ func radioLifeWith(t *testing.T, n *fakeNode, seats *core.Seats) (*life, *herSid
 	a.mu.Unlock()
 	(<-a.work)() // as her node's worker does it
 	if p.live == nil {
-		t.Fatal("not loaded")
+		return nil, h, why
 	}
 	t.Cleanup(p.live.end)
-	return p.live, h
+	return p.live, h, ""
 }
 
 func (h *herSide) settled(t *testing.T, within time.Duration) string {

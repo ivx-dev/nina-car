@@ -75,7 +75,7 @@ func check(dir string, write bool, prefix, car string) error {
 	}
 	loaded := ""
 	if car != "" {
-		if err := loads(car, core.PluginPackage{Plugin: p.Name,
+		if err := loads(car, pack.Keeps(), core.PluginPackage{Plugin: p.Name,
 			Pkg: ontolink.Package{Name: p.Rules(), Dir: build, Image: filepath.Join(build, "image"), SHA256: sum}}); err != nil {
 			return fmt.Errorf("her director does not take its rules: %w", err)
 		}
@@ -87,7 +87,7 @@ func check(dir string, write bool, prefix, car string) error {
 
 // loads has the plugin's rules loaded into a core of hers with the car's director, as her port does when the plugin
 // attaches (port.Agent.load): with a delegate for its deeds and a reader of its state, neither of which is called.
-func loads(car string, pp core.PluginPackage) error {
+func loads(car string, keeps []string, pp core.PluginPackage) error {
 	images, _ := filepath.Glob(filepath.Join(car, "domains/build/car.image.v-*"))
 	if len(images) != 1 {
 		return fmt.Errorf("-car %s: %d images in domains/build, not one", car, len(images))
@@ -115,5 +115,13 @@ func loads(car string, pp core.PluginPackage) error {
 	pp.Read = func(context.Context, string, map[string]any) (string, error) {
 		return "", errors.New("a check reads nothing")
 	}
-	return k.LoadPackage(pp)
+	if err := k.LoadPackage(pp); err != nil {
+		return err
+	}
+	for _, class := range keeps { // readings.yaml's going: a class its rules begin or end, as she checks at the load
+		if err := k.PackageGoing(pp.Plugin, class, false); err != nil {
+			return fmt.Errorf("nina/readings.yaml: going: %w", err)
+		}
+	}
+	return nil
 }

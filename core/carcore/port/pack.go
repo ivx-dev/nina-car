@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,6 +52,9 @@ type Pack struct {
 	Rules    bool             // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
 	readings map[string]reading
 	sounds   match // readings.yaml's sounds: the state in which it is heard (nil: it names none)
+	// going: readings.yaml's going: for a class its rules begin and end (music), the state in which that goes on.
+	// Her director is told at each change, whoever caused it (deed.go: took; revisor's finding 4).
+	going map[string]match
 	// OldSounding: it has no sounds key and a reading with the atom named "sounding", which still counts as what
 	// makes sound, as before the key was there (revisor, s-9421bfa0 step 4, finding 7). To go when the car's radio
 	// has the key.
@@ -321,7 +325,8 @@ func readVerbs(file string) (out []string, err error) {
 // readingsFile is readings.yaml: for a verb, which atoms of its rules a field of its state is; and, by its own key,
 // in which state the plugin is heard.
 type readingsFile struct {
-	Sounds map[string][]string `yaml:"sounds"` // field: values, all of them, as tools.yaml's sent.ok
+	Sounds map[string][]string            `yaml:"sounds"` // field: values, all of them, as tools.yaml's sent.ok
+	Going  map[string]map[string][]string `yaml:"going"`  // a class of its rules: field: values
 	Verbs  map[string]struct {
 		Field string              `yaml:"field"`
 		Atoms map[string][]string `yaml:"atoms"`
@@ -400,32 +405,58 @@ func (p *Pack) readReadings(file string) (why []error) {
 				sets[verb], verb))
 		}
 	}
-	if y.Sounds != nil {
-		p.OldSounding = false
-		p.sounds = match{}
-		for f, vs := range y.Sounds {
+	states := func(at string, in map[string][]string) match {
+		m := match{}
+		for f, vs := range in {
 			d := enumField(p.State.Reply, f)
 			if d == nil {
-				why = append(why, fmt.Errorf("readings.yaml: sounds: the state has no enum field %q", f))
+				why = append(why, fmt.Errorf("readings.yaml: %s: the state has no enum field %q", at, f))
 				continue
 			}
 			for _, v := range vs {
 				if e := enumValue(d.Enum(), v); e != nil {
-					p.sounds[d] = append(p.sounds[d], e.Number())
+					m[d] = append(m[d], e.Number())
 				} else {
-					why = append(why, fmt.Errorf("readings.yaml: sounds: %s has no value %q", f, v))
+					why = append(why, fmt.Errorf("readings.yaml: %s: %s has no value %q", at, f, v))
 				}
 			}
 			if len(vs) == 0 {
-				why = append(why, fmt.Errorf("readings.yaml: sounds: %s with no value", f))
+				why = append(why, fmt.Errorf("readings.yaml: %s: %s with no value", at, f))
 			}
 		}
-		if len(y.Sounds) == 0 {
-			why = append(why, errors.New("readings.yaml: sounds: it names no field (a plugin that is never heard leaves the key out)"))
+		if len(in) == 0 {
+			why = append(why, fmt.Errorf("readings.yaml: %s: it names no field (leave the key out where there is nothing to say)", at))
 		}
+		return m
+	}
+	if y.Sounds != nil {
+		p.OldSounding = false
+		p.sounds = states("sounds", y.Sounds)
+	}
+	for class, in := range y.Going {
+		if !p.Rules {
+			why = append(why, fmt.Errorf("readings.yaml: going: %s: it has no rules, so nothing of it begins or ends for her", class))
+			continue
+		}
+		if p.going == nil {
+			p.going = map[string]match{}
+		}
+		p.going[class] = states("going: "+class, in)
 	}
 	return why
 }
+
+// Going: for each class readings.yaml's going names, whether the state says that it goes on.
+func (p *Pack) Going(state protoreflect.Message) map[string]bool {
+	out := map[string]bool{}
+	for class, m := range p.going {
+		out[class] = m.of(state)
+	}
+	return out
+}
+
+// Keeps: the classes readings.yaml's going names, sorted.
+func (p *Pack) Keeps() []string { return slices.Sorted(maps.Keys(p.going)) }
 
 // readBounds reads nanopb's sizes, by which a node's C++ structs are made: a longer value cannot be decoded there.
 func readBounds(file string, files interface {
