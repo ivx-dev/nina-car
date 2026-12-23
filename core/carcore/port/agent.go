@@ -412,7 +412,7 @@ func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (sta
 	case p == nil:
 		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool)
 	case l == nil:
-		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it is started again by itself. Say so; do not try another way.", p.inst.Title)
+		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it may come back by itself, but do not promise it. Say so; do not try another way.", p.inst.Title)
 	}
 	return l.call(ctx, l.pack.byName[tool], args)
 }
