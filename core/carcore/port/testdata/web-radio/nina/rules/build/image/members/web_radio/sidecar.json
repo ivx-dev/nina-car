@@ -1,0 +1,205 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "web_radio",
+ "key": "944caeb84a46d81fedc50886fbe23e8f8981c03732b791cad97ba7c0eb908f70",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "serve"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 1,
+   "name": "play",
+   "rule": "play",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The radio plays what was asked."
+  },
+  {
+   "i": 1,
+   "canon": 0,
+   "name": "next",
+   "rule": "next",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "Another station."
+  },
+  {
+   "i": 2,
+   "canon": 2,
+   "name": "stop",
+   "rule": "stop",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The radio stops."
+  },
+  {
+   "i": 3,
+   "canon": 3,
+   "name": "stop_none",
+   "rule": "stop_none",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The radio is not playing."
+  }
+ ],
+ "cards": [
+  {
+   "name": "web_radio",
+   "text": "design: the car's radio on Nina's ontology (s-9421bfa0); a test",
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "verb"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "web_radio",
+   "relation": "served",
+   "text": "design: the car's radio on Nina's ontology (s-9421bfa0); a test",
+   "clauses": [
+    {
+     "name": "play",
+     "stage": "serve",
+     "doc": "The radio plays what was asked.",
+     "premises": [
+      {
+       "atom": "cmd(play)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(play)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "next",
+     "stage": "serve",
+     "doc": "Another station.",
+     "premises": [
+      {
+       "atom": "cmd(next)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(next)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "stop",
+     "stage": "serve",
+     "doc": "The radio stops.",
+     "premises": [
+      {
+       "atom": "cmd(stop)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "sounding",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(stop)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "stop_none",
+     "stage": "serve",
+     "doc": "The radio is not playing.",
+     "premises": [
+      {
+       "atom": "cmd(stop)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "quiet",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refused(stop)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "cmd",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "sounding",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "quiet",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "done",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "refused",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "cmd",
+     "sounding",
+     "quiet",
+     "done",
+     "refused"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

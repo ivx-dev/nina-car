@@ -61,7 +61,9 @@ any plugin is compiled into her.
 - When its process ends, a call that is out and a deed that is only sent end as not known. Its tools stay hers and say
   that it is not running, until it attaches again.
 
-The messages both sides share are `core/carcore/port/model/system/ivx_plugin/package.art`, and
+The messages every plugin, IVI Core and Nina share are the package `system.ivx_plugin`. Its one source is
+`manifests/ivx_plugin.art` in the repository ivx, and nothing here keeps a copy: `core/carcore/port/model/fetch.sh` takes
+it at a pinned commit, Nina's own model imports it, and `core/carcore/port/gen.sh` makes the Go in `msgs/`.
 `core/carcore/port/testdata/web-radio` is a small plugin that shows every file. Without `-plugins` she opens no port, and
 Theia is not needed. With it, a taken address ends her with exit code 78, which the supervisor does not restart.
 

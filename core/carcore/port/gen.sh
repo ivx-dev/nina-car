@@ -1,0 +1,22 @@
+#!/bin/sh
+# gen.sh [DIR]: msgs/ (or DIR), the Go of the messages Nina shares with every plugin, and the check that her own model
+# parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
+# Needs artheia (56fad8d), protoc, Go and curl.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+out=${1:-$here/msgs}
+mkdir -p "$out"; out=$(cd "$out" && pwd)
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+cp -r "$here/model/system" "$tmp/system"
+"$here/model/fetch.sh" "$tmp"
+cd "$tmp"
+artheia parse system/nina_port/component.art >/dev/null
+python3 - "$out" <<'P'
+import sys
+from pathlib import Path
+from artheia.generators.go_app import generate_messages
+from artheia.generators.proto_package import generate_package_proto
+generate_package_proto("system/ivx_plugin/package.art", "proto")
+generate_messages(Path("proto"), ["system/ivx_plugin/ivx_plugin.proto"], Path(sys.argv[1]),
+                  "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs")
+P

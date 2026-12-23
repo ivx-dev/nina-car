@@ -8,9 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
+	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
 )
 
 var update = flag.Bool("update", false, "write the digest of the test plugin's rules")
@@ -112,6 +117,28 @@ func TestAStateInWordsAndAtoms(t *testing.T) {
 	if a := p.Atoms("RADIO_PLAY", s); a != nil {
 		t.Error(a)
 	}
+}
+
+// The plugin's messages.binpb has the shared package as Nina has it: made from the same file of ivx.
+func TestTheSharedMessagesAreHers(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(radioDir, "nina/messages.binpb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set descriptorpb.FileDescriptorSet
+	if err := proto.Unmarshal(b, &set); err != nil {
+		t.Fatal(err)
+	}
+	hers := protodesc.ToFileDescriptorProto(ivx.File_system_ivx_plugin_ivx_plugin_proto)
+	for _, f := range set.File {
+		if f.GetPackage() == hers.GetPackage() {
+			if !proto.Equal(f, hers) {
+				t.Errorf("the plugin's:\n%v\nhers:\n%v", f, hers)
+			}
+			return
+		}
+	}
+	t.Error("it does not have the package")
 }
 
 // A value is found by its name in the .proto and as the .art has it, and means the same.

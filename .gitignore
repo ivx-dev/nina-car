@@ -1,2 +1,4 @@
 build*/
 qt/build*/
+# the test plugin's built rules are part of it
+!/core/carcore/port/testdata/web-radio/nina/rules/build/

@@ -23,6 +23,8 @@ env:
   PIN_CAR_PERSONALITY: da9729774d666d413f97e843667d4dc699bbc449
   PIN_NARRATIVES: 84b6352aa8c4f5814687e8454fe8908417b136d3
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
+  # the generator of the messages Nina shares with the plugins (core/carcore/port/gen.sh)
+  PIN_ARTHEIA: 56fad8dd00c7f2f8041e92c989c734fe0866327a
 
 jobs:
   core:
@@ -52,6 +54,13 @@ jobs:
           CAR_PERSONALITY: ${{ github.workspace }}/deps/nina-car-personality-plugin
           LIVE_PERSONALITY: ${{ github.workspace }}/deps/nina-personality-plugin
         run: go vet -tags grpc ./... && go test -count=1 -tags grpc ./...
+      - name: the shared messages are what ivx's file generates
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler
+          python3 -m venv "$RUNNER_TEMP/artheia"
+          "$RUNNER_TEMP/artheia/bin/pip" install -q "git+https://github.com/perotheia/artheia@$PIN_ARTHEIA"
+          PATH="$RUNNER_TEMP/artheia/bin:$PATH" core/carcore/port/gen.sh "$RUNNER_TEMP/msgs"
+          diff -r "$RUNNER_TEMP/msgs" core/carcore/port/msgs
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

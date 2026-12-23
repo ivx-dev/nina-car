@@ -1,5 +1,8 @@
 package system.web_radio
 
+// Whom it calls: Nina's node, as she declares it.
+import system.nina_port.*
+
 composition WebRadioPlugin { prototype WebRadioPlugin web_radio_plugin }
 
 composition WebRadioWiring {

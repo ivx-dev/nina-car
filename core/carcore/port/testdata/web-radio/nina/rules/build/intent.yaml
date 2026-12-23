@@ -1,0 +1,10 @@
+verbs:
+  - {verb: RADIO_PLAY, meaning: "play a station (station)"}
+  - {verb: RADIO_NEXT, meaning: "another station"}
+  - {verb: RADIO_STOP, meaning: "stop the radio"}
+slots:
+  station: string
+map:
+  - {verb: RADIO_PLAY, atom: "cmd(play)", act: play}
+  - {verb: RADIO_NEXT, atom: "cmd(next)", act: next}
+  - {verb: RADIO_STOP, atom: "cmd(stop)", act: stop}

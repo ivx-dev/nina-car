@@ -68,12 +68,3 @@ node atomic WebRadioPlugin {
         sender changes provides PluginChanges
     }
 }
-
-// Whom it calls: Nina's port as nina-car declares it.
-node atomic NinaAgent {
-    tipc type=0xd0495305 instance=0
-    ports {
-        server   core    provides PluginCore
-        receiver changes requires PluginChanges
-    }
-}
