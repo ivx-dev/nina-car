@@ -70,6 +70,7 @@ void Presenter::takeState(const QJsonObject &s) {
   takePlugins(facts.value("plugins").toArray());
   takePersonas(facts.value("personas").toArray());
   panel_ = facts.value("panel").toObject().toVariantMap();
+  surprises_ = facts.value("surprises").toObject().toVariantMap();
   account_ = facts.value("account").toString();
   if (aside_ >= 0) { if (asideOut_) asideAgain_ = true; else tellAside(); } // her core started again: aside is not kept
   if (setupDue_ && nativeSetup_) { setupDue_ = false; emit setupWanted(); } // a fresh profile: her setup, in her window

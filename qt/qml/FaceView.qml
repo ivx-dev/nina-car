@@ -263,8 +263,9 @@ Item {
             Layout.fillWidth: true
             Layout.rightMargin: face.glyphRoom // her glyphs
             Layout.leftMargin: face.carGlyphRoom
-            // the car: Live's .chat, flex 1: all of her card under her top row, the newest at the bottom
-            Layout.preferredHeight: face.car ? Math.min(contentHeight, face.height - face.topInset - 14 * face.s)
+            // the car: her turns where Live lets text lie, below her gradient's 55% (ivx-controller, 24 December: at 400
+            // high, Live's whole-card chat reached her eyes), the newest at the bottom, the older fading out upward
+            Layout.preferredHeight: face.car ? Math.min(contentHeight, face.height * 0.45 - 14 * face.s - 2)
                                              : Math.min(contentHeight, face.height * (shown.visible ? 0.16 : 0.3))
             live: face.car
             visible: count > 0

@@ -5,7 +5,7 @@
 // the car's one more, make her small (her host's: Presenter.askHost, shown while a host takes them). As Live's row
 // wraps on a narrow card, her buttons go under her name when they do not fit beside it (row-gap 6).
 // The orb's looks are Live's classes from her status (not Presenter.mood, which is the System UI's one word).
-// Not ported: the flag of her surprises (her panel does not type them yet), the QR and phone buttons (no pairing in a car).
+// Not ported: the QR and phone buttons (no pairing in a car).
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -17,7 +17,7 @@ Item {
     readonly property real gap: 12 * s                    // .top gap
     implicitHeight: 14 * s + (wraps ? head.height + 6 * s + buttons.height : Math.max(head.height, buttons.height))
     // who she is, at its words' width (its column's own is its parent's: none of its own)
-    readonly property real whoWidth: Math.max(nameLine.implicitWidth, stateLine.implicitWidth + (cloud ? cloudMark.width + 6 : 0))
+    readonly property real whoWidth: Math.max(nameRow.implicitWidth, stateLine.implicitWidth + (cloud ? cloudMark.width + 6 : 0))
     readonly property bool wraps: orb.width + gap + whoWidth + gap + buttons.implicitWidth > width - 2 * pad
 
     // Live's own (nina-card.js status()): asleep is just "asleep" (a voice asleep is only a voice), awake is "here"; asleep
@@ -83,15 +83,38 @@ Item {
         Column { // .who
             id: who
             anchors { left: orb.right; leftMargin: bar.gap; right: parent.right; verticalCenter: parent.verticalCenter }
-            Label {
-                id: nameLine
-                objectName: "car-name"
+            Row {
+                id: nameRow
                 width: parent.width
-                text: Presenter.standIn.said || "Nina"
-                color: "white"
-                font.pixelSize: 16 * 1.25 * bar.s; font.weight: Font.Medium
-                elide: Text.ElideRight
-                style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.6)
+                spacing: 6 * bar.s
+                Label {
+                    id: nameLine
+                    objectName: "car-name"
+                    width: Math.min(implicitWidth, parent.width - (flag.visible ? flag.width + parent.spacing : 0))
+                    text: Presenter.standIn.said || "Nina"
+                    color: "white"
+                    font.pixelSize: 16 * 1.25 * bar.s; font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.6)
+                }
+                // Live's .flag (nina-card.js): what surprised her, not yet told. Shown while she is up and has any: "⚑ N" in
+                // her accent for the new ones, a quiet "⚑" for those only open; a tap asks her, as if typed
+                Button {
+                    id: flag
+                    objectName: "car-flag"
+                    readonly property var su: Presenter.surprises || ({})
+                    readonly property int unseen: su.unseen || 0
+                    visible: Presenter.up && (unseen > 0 || (su.open || 0) > 0)
+                    anchors.verticalCenter: nameLine.verticalCenter
+                    padding: 0
+                    implicitWidth: ft.implicitWidth + 16 * bar.s; implicitHeight: ft.implicitHeight + 2 * bar.s
+                    Accessible.name: unseen + " new surprise" + (unseen === 1 ? "" : "s") + ", " + (su.open || 0) + " open: tap to hear them"
+                    onClicked: Presenter.act("type", "What surprised you?")
+                    background: Rectangle { radius: height / 2; color: flag.unseen > 0 ? Theme.accent : Qt.rgba(1, 1, 1, 0.18) }
+                    contentItem: Label { id: ft; text: flag.unseen > 0 ? "⚑ " + flag.unseen : "⚑"; color: "white"
+                                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                         font.pixelSize: nameLine.font.pixelSize * 0.7; font.weight: flag.unseen > 0 ? Font.DemiBold : Font.Normal }
+                }
             }
             Row {
                 width: parent.width

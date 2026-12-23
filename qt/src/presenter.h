@@ -30,6 +30,9 @@ class Presenter : public QObject {
   // conversation: what was said here, in order, the last 20 ({who: "you" or "nina", text}): her face's chat
   Q_PROPERTY(QVariantList conversation READ conversation NOTIFY saidChanged)
   Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
+  // surprises: {unseen, open}, what surprised her that she has not told (facts.surprises; panel.proto does not type it
+  // yet, so over gRPC it is empty and her flag stays hidden, as Live's does without them)
+  Q_PROPERTY(QVariantMap surprises READ surprises NOTIFY stateChanged)
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
   Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
@@ -57,6 +60,7 @@ public:
   QString heard() const { return heard_; }
   QUrl assets() const { return assets_; }
   QVariantMap panel() const { return panel_; }
+  QVariantMap surprises() const { return surprises_; }
   QString fault() const { return fault_; }
   QString account() const { return account_; }
   QVariantMap standIn() const { return standIn_; }
@@ -118,7 +122,7 @@ private:
   Screen *screen_;
   QUrl assets_;
   bool up_ = false;
-  QVariantMap status_, prefs_, choices_, cards_, codes_, panel_, standIn_;
+  QVariantMap status_, prefs_, choices_, cards_, codes_, panel_, standIn_, surprises_;
   QString fault_, account_, profile_, opened_;
   bool hostAsks_ = false;
   QString mood_; // as last told (moodChanged)

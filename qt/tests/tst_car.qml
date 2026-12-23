@@ -365,4 +365,46 @@ TestCase {
         verify(!shown("glyph-info"));
         putBack(was);
     }
+
+    // ivx-controller (24 December): her turns lie below 55% of her height, where Live's gradient darkens, at Live's sizes
+    function test_20_herTurnsBelowHerGradientsLine() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        for (let k = 0; k < 6; k++) {
+            fake.push({ turn: { text: "Question number " + k + " about the road ahead and the weather there?" } });
+            fake.push({ replyDone: { said: "Answer " + k + ": dry, eight degrees, light traffic on the ring road." } });
+        }
+        const chat = findChild(car, "chat");
+        tryVerify(() => chat.count >= 12);
+        wait(200);
+        const top = chat.mapToItem(car, 0, 0).y;
+        verify(top >= car.height * 0.55 - 0.5, "her turns from 55% down: " + top);
+        verify(inside(chat));
+        const b = chat.itemAtIndex(chat.count - 1);
+        compare(findChild(b, "text").font.pixelSize, 16, "Live's size");
+    }
+    // Live's .flag: hidden without surprises; "⚑ N" for the new ones; a quiet "⚑" for those only open; a tap asks her
+    function test_21_herFlagAsLives() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        verify(!shown("car-flag"), "CONTROL: no surprises, no flag");
+        const st = JSON.parse(JSON.stringify(fake.stateNow()));
+        st.facts = st.facts || {}; st.facts.surprises = { unseen: 2, open: 3 };
+        fake.setState(st); fake.drop(); fake.up();
+        tryVerify(() => shown("car-flag"));
+        const f = findChild(car, "car-flag");
+        compare(f.contentItem.text, "⚑ 2");
+        verify(inside(f));
+        fake.clearCalls();
+        waitForRendering(car); // her name's row laid out with the flag
+        mouseClick(f);
+        tryVerify(() => fake.calls().some(c => c.call === "Do" && c.action === "type" && c.arg === "What surprised you?"), 5000,
+                  "asked: " + JSON.stringify(fake.calls()));
+        st.facts.surprises = { unseen: 0, open: 3 };
+        fake.setState(st); fake.drop(); fake.up();
+        tryCompare(f.contentItem, "text", "⚑");
+        delete st.facts.surprises;
+        fake.setState(st); fake.drop(); fake.up();
+        tryVerify(() => !shown("car-flag"));
+    }
 }

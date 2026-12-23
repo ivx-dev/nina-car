@@ -20,6 +20,7 @@ public:
   // for a test: her state as GetState answers it, a card a plugin answers (/ui/card), an event of her stream, her
   // panel started again (a new epoch), another screen's write
   Q_INVOKABLE void setState(const QJsonObject &state) { state_ = state; }
+  Q_INVOKABLE QJsonObject stateNow() const { return state_; } // a test changes it and puts it back
   // her conversation as GetConversation answers it (none set: a panel without it, as before)
   Q_INVOKABLE void setConversation(const QJsonArray &events) { conversation_ = events; hasConversation_ = true; }
   Q_INVOKABLE void setCard(const QString &plugin, const QJsonObject &card) { cards_[plugin] = card; }

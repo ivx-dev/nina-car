@@ -10,10 +10,10 @@ ListView {
     objectName: "chat"
     model: Presenter.conversation
     clip: true
-    // live: her face card's bubbles as Live has them (nina-card.js .chat, .b, .user, .nina), Theme.carScale times its sizes:
+    // live: her face card's bubbles as Live has them (nina-card.js .chat, .b, .user, .nina), at Live's own sizes:
     // 16 px, padding 8 12, corners 20, at most 82% wide, gap 8; hers rgba(60,60,60,.66); faded out over the top 35%
     property bool live: false
-    readonly property real s: live ? Theme.carScale : 1
+    readonly property real s: 1
     spacing: live ? 8 * s : 6
     boundsBehavior: Flickable.StopAtBounds
     // short: its lines at the bottom of its part
