@@ -70,7 +70,7 @@ jobs:
           CAR_PERSONALITY: ${{ github.workspace }}/deps/nina-car-personality-plugin
         run: |
           core/carcore/port/radio.sh "$RUNNER_TEMP/radio"
-          cd core && go run ./cmd/nina-plugin-check "$RUNNER_TEMP/radio/web-radio"
+          cd core && go run ./cmd/nina-plugin-check -car "$CAR_PERSONALITY" "$RUNNER_TEMP/radio/web-radio"   # and loaded into her director, as at attach
           RADIO_ROOT="$RUNNER_TEMP/radio" go test -count=1 -v ./carcore/port -run "$RADIO_TESTS" | tee "$RUNNER_TEMP/radio.txt"
           test "$(grep -c '^ *--- PASS' "$RUNNER_TEMP/radio.txt")" = 7   # none left out quietly
   test:
