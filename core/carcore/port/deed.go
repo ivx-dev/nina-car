@@ -166,7 +166,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		return core.Carried{Status: "failed", Text: Words(rep)}, nil
 	case t.Sent == nil:
 		l.mu.Lock()
-		l.settle(&core.Carried{Status: "failed", Text: "another deed took its place"})
+		l.settle(nil) // displaced by a newer deed: what became of it is not known. Never "failed": it may have happened
 		l.mu.Unlock()
 		l.look()
 		return core.Carried{Status: "confirmed", Text: Words(rep)}, nil
@@ -186,7 +186,7 @@ func says(err error) string {
 func (l *life) wait(t *Tool) <-chan core.Carried {
 	later := make(chan core.Carried, 1)
 	l.mu.Lock()
-	l.settle(&core.Carried{Status: "failed", Text: "another deed took its place"})
+	l.settle(nil) // displaced by a newer deed: what became of it is not known. Never "failed": it may have happened
 	if l.over {
 		close(later)
 		l.mu.Unlock()
@@ -205,7 +205,9 @@ func (l *life) wait(t *Tool) <-chan core.Carried {
 	return later
 }
 
-// settle ends the open deed, with mu held: c nil, it is never known.
+// settle ends the open deed, with mu held: c nil, it is never known. A newer deed that takes its place ends it so
+// (revisor, s-9421bfa0 step 4, finding 5: it was told her director as failed, "another deed took its place", and
+// with a plugin of two things, the cabin's two zones, the first had happened).
 func (l *life) settle(c *core.Carried) {
 	d := l.open
 	if d == nil {

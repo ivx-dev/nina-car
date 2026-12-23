@@ -103,7 +103,10 @@ type herSide struct {
 }
 
 // radioLife is the test plugin loaded into a core with the car's real director, its node a fake.
-func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) {
+func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) { return radioLifeWith(t, n, nil) }
+
+// radioLifeWith: radioLife in a car that tells people apart by where they sit (seats; nil: as the car is today).
+func radioLifeWith(t *testing.T, n *fakeNode, seats *core.Seats) (*life, *herSide) {
 	t.Helper()
 	car := os.Getenv("CAR_PERSONALITY")
 	if car == "" {
@@ -118,7 +121,7 @@ func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { L.Close() })
-	k, err := core.Open(context.Background(), core.Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-"})
+	k, err := core.Open(context.Background(), core.Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-", Seats: seats})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +208,9 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 			if st, text := playIt(l); st != "sent" || !strings.Contains(text, "Do not say that it is done") {
 				t.Fatalf("%s %q", st, text)
 			}
-			time.Sleep(100 * time.Millisecond) // the look right after the answer: nothing is settled by "starting"
-			if s := h.settled(t, 1); s != "" {
+			// the look right after the answer: nothing is settled by "starting". Read over 150 ms: a window of 1 ns read
+			// nothing and could not fail (revisor, finding 10d)
+			if s := h.settled(t, 150*time.Millisecond); s != "" {
 				t.Fatalf("settled by the state of the start: %s", s)
 			}
 			n.set(c.phase, c.prob)
@@ -372,7 +376,8 @@ func TestANewerDeedTakesItsPlace(t *testing.T) {
 	if st, text := l.a.Call(context.Background(), "radio_stop", nil); st != "done" {
 		t.Fatalf("%s %q", st, text)
 	}
-	if s := h.settled(t, time.Second); !strings.Contains(s, "took its place") || h.aloud() != "" {
+	// the play that the stop displaced is not known, and never told as failed: it may have happened
+	if s := h.settled(t, time.Second); !strings.Contains(s, `"status":"unknown"`) || strings.Contains(s, "failed") || h.aloud() != "" {
 		t.Errorf("%q, aloud %q", s, h.aloud())
 	}
 }

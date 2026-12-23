@@ -71,6 +71,11 @@ func TestAnInstalledPluginIsInHerPromptWithNoProcess(t *testing.T) {
 			if strings.Contains(got, "# What is plugged in") != (c.want != "") || !strings.Contains(got, c.want) || strings.Count(got, "Marked:") > 1 {
 				t.Errorf("want %q in it:\n%s", c.want, got)
 			}
+			// with tools comes what every call of one carries, told once (her gate's arguments), before the plugins' parts
+			acts, parts := strings.Index(got, "Acts: every call"), strings.Index(got, "# What is plugged in")
+			if (acts >= 0) != (c.want != "") || acts > parts || strings.Count(got, "Acts: every call") > 1 {
+				t.Errorf("the gate's arguments are explained at %d, the plugins' parts begin at %d:\n%s", acts, parts, got)
+			}
 			t.Logf("%d bytes", len(got))
 		})
 	}

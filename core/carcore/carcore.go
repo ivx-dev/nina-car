@@ -76,6 +76,7 @@ type Car struct {
 	opts Options
 	who  *personaHost
 	port *port.Agent // nil: no plugins given
+	gate *port.Gate  // her dialogue gate around every tool
 	ears *sound.Sound
 	out  *os.File
 }
@@ -162,6 +163,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	var d *dialogue.Dialogue
 	var agent *port.Agent
+	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go)
+	gate := port.NewGate(func(kind, key string, data any) { L.Append(now(), "gate", kind, key, "", data, 1) }, k.NoDeed)
 	if len(o.Plugins) > 0 {
 		agent = port.New(port.Config{Plugins: o.Plugins, Core: k,
 			Say: func(key, text string) {
@@ -179,7 +182,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 					L.Append(now(), "sys", "plugin_sounds", "", "", map[string]any{"error": err.Error()}, 1)
 				}
 			},
-			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(ts)) },
+			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
 	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
@@ -196,7 +199,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
-	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k, agent))
+	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent))
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
@@ -204,7 +207,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
@@ -230,6 +233,11 @@ func (c *Car) Run(ctx context.Context) error {
 	events, unsubscribe := c.D.Ev.Subscribe()
 	// Her panel keeps the last "personas" it saw, for a view that comes later, and it starts after Open told who can be
 	// here: told again each time her panel says that it listens.
+	turns, unheard := c.D.Ev.Subscribe()
+	go func() {
+		defer unheard()
+		followTurns(ctx, turns, c.gate.G.Observe, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
+	}()
 	listens, deaf := c.D.Ev.Subscribe()
 	go func() {
 		defer deaf()
@@ -356,7 +364,7 @@ func panelOnGRPC(cfg *dialogue.Config, addr string) error {
 var notInTheCar = map[string]bool{"music": true}
 
 // voiceTools: her core's tools and the installed plugins', declared to her voice (her core has none without a world: 5b).
-func voiceTools(k *core.Core, plugins *port.Agent) dialogue.Tools {
+func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent) dialogue.Tools {
 	var all []port.VoiceTool
 	for _, t := range k.HomeTools() {
 		if !notInTheCar[t.Domain] {
@@ -366,23 +374,51 @@ func voiceTools(k *core.Core, plugins *port.Agent) dialogue.Tools {
 	if plugins != nil {
 		all = append(all, plugins.Tools()...)
 	}
-	return pluginTools(all)
+	return pluginTools(gate, all)
 }
 
-func pluginTools(all []port.VoiceTool) dialogue.Tools {
+// pluginTools: tools as her voice has them, each behind her dialogue gate (gate nil: a test's, as they are).
+func pluginTools(gate *port.Gate, all []port.VoiceTool) dialogue.Tools {
 	var decls []*genai.FunctionDeclaration
 	funcs := map[string]dialogue.ToolFunc{}
 	for _, t := range all {
-		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: t.Parameters})
-		funcs[t.Name] = func(ctx context.Context, args map[string]any) map[string]any {
-			status, text := t.Call(ctx, args)
-			return map[string]any{"status": status, "text": text}
-		}
+		parameters, call := gate.Tool(t)
+		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: parameters})
+		funcs[t.Name] = call
 	}
 	if len(decls) == 0 {
 		return dialogue.Tools{Funcs: funcs}
 	}
 	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
+}
+
+// followTurns gives her dialogue gate the turns its tools' calls belong to, and a person's words to her open question
+// first: when they answer it (a yes, a no), the turn is that answer and asks for nothing else (spend), and what became
+// of it stands in her context beside the turn, so that she says it and guesses nothing.
+func followTurns(ctx context.Context, events <-chan map[string]any, observe func(map[string]any), spend func(string) bool,
+	answer func(via, words string, taken func()) (bool, string), know func(key, line string)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case e, ok := <-events:
+			if !ok {
+				return
+			}
+			observe(e)
+			words, _ := e["text"].(string)
+			if note, _ := e["note"].(bool); e["ev"] != "turn" || note || strings.TrimSpace(words) == "" {
+				continue // her own turn, a note, or nothing said
+			}
+			answered, became := answer(core.ViaRoom, words, func() { spend("") })
+			line := ""
+			if answered {
+				spend(became)
+				line = "Their answer to your question: " + became
+			}
+			know("answer", line)
+		}
+	}
 }
 
 // writeMissing writes b to path when nothing is there (her own edits are never overwritten).

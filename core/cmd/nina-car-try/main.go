@@ -39,6 +39,8 @@ func main() {
 	line := flag.String("line", "play Radio Paradise", "what the person types")
 	tool := flag.String("tool", "radio_play", "the tool her model then calls")
 	args := flag.String("args", `{"station":"Radio Paradise"}`, "with these arguments")
+	turnWas := flag.String("act", "request", "what the stand-in says the line was (her dialogue gate's act: request, question, …), "+
+		"with the line as the person's words; empty: it names nothing, and her gate refuses the call")
 	want := flag.String("want", "confirmed", "how it must end: confirmed, failed, unknown, refused (then the plugin must not be called), or ok (a question, such as radio_now)")
 	says := flag.String("says", "", "words that must be in what her model is told, or in how the deed ended")
 	wait := flag.Duration("wait", 20*time.Second, "for all of it")
@@ -68,7 +70,7 @@ func main() {
 	if *setup {
 		err = writeConfig(*home, *listen)
 	} else {
-		err = try(*home, *sock, *listen, *line, *tool, *args, *want, *says, *wait)
+		err = try(*home, *sock, *listen, *line, *tool, *args, *turnWas, *want, *says, *wait)
 	}
 	if err != nil {
 		fmt.Println("FAIL", err)
@@ -100,6 +102,7 @@ plugins: {web: {enabled: true, addr: ""}}
 type mind struct {
 	mu               sync.Mutex
 	line, tool, args string
+	act              string // what the stand-in says the turn was; "": it names nothing, as a model that forgot would
 	system           string
 	declared, asked  bool
 	answer           string // what the call gave her
@@ -113,7 +116,10 @@ func (m *mind) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} `json:"messages"`
 		Tools []struct {
 			Function struct {
-				Name string `json:"name"`
+				Name       string `json:"name"`
+				Parameters struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"parameters"`
 			} `json:"function"`
 		} `json:"tools"`
 	}
@@ -132,23 +138,46 @@ func (m *mind) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			m.answer = s
 		}
 	}
+	args := m.args
 	for _, t := range q.Tools {
-		m.declared = m.declared || t.Function.Name == m.tool
+		if t.Function.Name == m.tool {
+			m.declared = true
+			args = m.gated(t.Function.Parameters.Properties)
+		}
 	}
 	msg, end := map[string]any{"role": "assistant", "content": "All right."}, "stop"
 	if hers && !m.asked {
 		m.asked, end = true, "tool_calls"
 		msg = map[string]any{"role": "assistant", "content": "", "tool_calls": []any{map[string]any{"id": "c1", "type": "function",
-			"function": map[string]any{"name": m.tool, "arguments": m.args}}}}
+			"function": map[string]any{"name": m.tool, "arguments": args}}}}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": msg, "finish_reason": end}}})
 }
 
-func try(home, sock, listen, line, tool, args, want, says string, wait time.Duration) error {
+// gated: the call's arguments with what her dialogue gate asks of every call, where the tool's declaration has it and
+// -args does not: the act (-act), whom the line was said to (her), and the line itself as the person's words.
+func (m *mind) gated(declared map[string]any) string {
+	var a map[string]any
+	if m.act == "" || json.Unmarshal([]byte(m.args), &a) != nil {
+		return m.args
+	}
+	if a == nil {
+		a = map[string]any{}
+	}
+	for name, v := range map[string]any{"act": m.act, "said_to": "you", "evidence": m.line} {
+		if _, has := a[name]; !has && declared[name] != nil {
+			a[name] = v
+		}
+	}
+	b, _ := json.Marshal(a)
+	return string(b)
+}
+
+func try(home, sock, listen, line, tool, args, act, want, says string, wait time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	m := &mind{line: line, tool: tool, args: args}
+	m := &mind{line: line, tool: tool, args: args, act: act}
 	l, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err

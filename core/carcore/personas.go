@@ -14,6 +14,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/nina-ai-dev/nina-core/prompts"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -134,8 +135,8 @@ func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
 
 func withPlugins(system string, plugins func() string) string {
 	if plugins != nil {
-		if p := plugins(); p != "" {
-			return strings.TrimRight(system, "\n") + "\n\n" + p + "\n"
+		if p := plugins(); p != "" { // with tools comes what every call of one carries: her gate's arguments (Acts)
+			return strings.TrimRight(system, "\n") + "\n\n" + prompts.Acts() + "\n\n" + p + "\n"
 		}
 	}
 	return system

@@ -50,7 +50,7 @@ func portNina(dir string) error {
 	if err != nil {
 		return err
 	}
-	tools := voiceTools(car.K, car.port)
+	tools := voiceTools(nil, car.K, car.port)
 	go func() {
 		for {
 			c, err := l.Accept()

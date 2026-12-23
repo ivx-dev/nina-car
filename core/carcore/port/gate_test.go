@@ -1,0 +1,169 @@
+package port
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
+)
+
+// gatedRadio: the test radio with the car's real director, its tools behind her dialogue gate; said: a person's turn.
+func gatedRadio(t *testing.T, n *fakeNode) (l *life, call func(tool string, args map[string]any) map[string]any, said func(words string), verdicts func() string) {
+	return gatedRadioWith(t, n, nil)
+}
+
+func gatedRadioWith(t *testing.T, n *fakeNode, seats *core.Seats) (l *life, call func(tool string, args map[string]any) map[string]any, said func(words string), verdicts func() string) {
+	t.Helper()
+	l, _ = radioLifeWith(t, n, seats)
+	var recs []string
+	g := NewGate(func(kind, _ string, d any) {
+		if m, ok := d.(map[string]any); ok && kind == "verdict" {
+			recs = append(recs, fmt.Sprint(m["tool"], " ", m["outcome"], " ", m["reason"]))
+		}
+	}, l.a.cfg.Core.NoDeed)
+	funcs := map[string]dialoguegate.ToolFunc{}
+	for _, p := range l.a.plugins {
+		for _, vt := range l.a.toolsOf(p) {
+			_, funcs[vt.Name] = g.Tool(vt)
+		}
+	}
+	turn := 0
+	said = func(words string) {
+		turn++
+		g.G.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprint(turn), "text": words})
+	}
+	call = func(tool string, args map[string]any) map[string]any { return funcs[tool](context.Background(), args) }
+	return l, call, said, func() string { return strings.Join(recs, "; ") }
+}
+
+// "What is Radio Paradise?" does not play it. What the turn was goes with the call to her director, and her rules
+// leave a deed that a question names; a request in the person's own words plays. Without the gate's arguments, or with
+// words nobody said, nothing is asked of anybody. Revisor's finding 2, s-9421bfa0 step 4.
+func TestAQuestionAboutTheRadioDoesNotPlayIt(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
+	_, call, said, verdicts := gatedRadio(t, n)
+	play := func(act, evidence string) map[string]any {
+		a := map[string]any{"station": "Radio Paradise", dialoguegate.SaidTo: dialoguegate.AddressedHer}
+		if act != "" {
+			a["act"] = act
+		}
+		if evidence != "" {
+			a["evidence"] = evidence
+		}
+		return call("radio_play", a)
+	}
+	for _, c := range []struct {
+		name, words, act, evidence string
+		played                     bool
+	}{
+		{"a question", "What is Radio Paradise?", "question", "What is Radio Paradise?", false},
+		{"a statement", "I used to listen to Radio Paradise.", "statement", "Radio Paradise", false},
+		{"no act named", "Play Radio Paradise.", "", "Play Radio Paradise", false},
+		{"words nobody said", "What a day.", "request", "play Radio Paradise", false},
+		{"said to someone else", "Elena, play Radio Paradise.", "request", "play Radio Paradise", false},
+		{"a request in their words", "Play Radio Paradise, please.", "request", "Play Radio Paradise", true}, // CONTROL
+	} {
+		before := n.made("RadioPlay")
+		said(c.words)
+		var r map[string]any
+		if c.name == "said to someone else" {
+			r = call("radio_play", map[string]any{"station": "Radio Paradise", "act": c.act, "evidence": c.evidence,
+				dialoguegate.SaidTo: dialoguegate.AddressedOther})
+		} else {
+			r = play(c.act, c.evidence)
+		}
+		if played := n.made("RadioPlay") > before; played != c.played {
+			t.Errorf("%s: played %v, want %v: %v\n%s", c.name, played, c.played, r, verdicts())
+		}
+	}
+}
+
+// A read is no deed: it needs no act and takes no quote, so the words that ask for the state may carry a request too;
+// said to someone else it is not hers.
+func TestAReadPassesTheGateOnItsAddresseeAlone(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_PLAYING"}
+	_, call, said, _ := gatedRadio(t, n)
+	said("What is playing? And stop it.")
+	if r := call("radio_now", map[string]any{dialoguegate.SaidTo: dialoguegate.AddressedHer}); r["status"] != "ok" || n.made("RadioNow") == 0 {
+		t.Fatalf("a read: %v", r)
+	}
+	if r := call("radio_stop", map[string]any{"act": "request", "evidence": "stop it", dialoguegate.SaidTo: dialoguegate.AddressedHer}); r["status"] != "done" || n.made("RadioStop") != 1 {
+		t.Fatalf("the request in the same words: %v", r)
+	}
+	before := n.made("RadioNow")
+	said("Elena, what is playing?")
+	call("radio_now", map[string]any{dialoguegate.SaidTo: dialoguegate.AddressedOther})
+	if n.made("RadioNow") != before {
+		t.Errorf("a read on words said to someone else was made")
+	}
+}
+
+// A request the interpreter read with no words of the person's is held by her rules; a yes that counts makes it, once.
+// Revisor's finding 3: before, nothing could release it. Whose yes counts is her rules' (the car's composition takes
+// the authority unit: answerer(R)); her core tells them the role of whoever answered from the seat it was heard at.
+// (For music a guest's yes counts with her rules too; which role's does not is theirs to say, and not tested here.)
+func TestAnUnquotedRequestWaitsForTheYes(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
+	l, call, said, verdicts := gatedRadioWith(t, n, &core.Seats{Roles: map[string]string{"driver": core.Owner}})
+	k := l.a.cfg.Core
+	unquoted := func() map[string]any {
+		said("Some music would be nice.")
+		return call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+	}
+	k.HeardFrom("driver")
+	if r := unquoted(); n.made("RadioPlay") != 0 || len(k.Asking()) != 1 || !strings.Contains(fmt.Sprint(r["text"]), "Ask the person") {
+		t.Fatalf("held: %v, %d calls, asking %v\n%s", r, n.made("RadioPlay"), k.Asking(), verdicts())
+	}
+	if answered, became := k.ConfirmSays(core.ViaRoom, "Yes."); !answered || n.made("RadioPlay") != 1 || len(k.Asking()) != 0 {
+		t.Fatalf("the owner's yes: answered %v %q, %d calls, asking %v", answered, became, n.made("RadioPlay"), k.Asking())
+	}
+}
+
+// The car as it is today: her core is told no seats (nothing senses where a turn comes from), so her rules are told
+// nobody's role with an answer, and no yes counts: a doubted deed is asked once, is not made, and its question lapses.
+// It fails closed. This test changes the day the car gives her core its seats (s-0fb95164).
+func TestInTheCarAsItIsNoYesCounts(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
+	l, call, said, _ := gatedRadio(t, n)
+	k := l.a.cfg.Core
+	said("Some music would be nice.")
+	call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+	if len(k.Asking()) != 1 {
+		t.Fatalf("not held: asking %v", k.Asking())
+	}
+	answered, became := k.ConfirmSays(core.ViaRoom, "Yes.")
+	if !answered || n.made("RadioPlay") != 0 || !strings.Contains(became, "not one that counts") {
+		t.Fatalf("answered %v %q, %d calls", answered, became, n.made("RadioPlay"))
+	}
+	said("Play Radio Paradise.") // CONTROL: in their own words it needs no yes, and plays
+	if r := call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", "evidence": "Play Radio Paradise",
+		dialoguegate.SaidTo: dialoguegate.AddressedHer}); n.made("RadioPlay") != 1 {
+		t.Fatalf("the control: %v", r)
+	}
+}
+
+// The gate's arguments stand beside a tool's own, and a tool's own field of the same name stays the tool's.
+func TestTheGatesArgumentsInADeclaration(t *testing.T) {
+	deed := gateArguments(map[string]any{"type": "object", "properties": map[string]any{"station": map[string]any{"type": "string"}},
+		"required": []string{"station"}}, true)
+	props := deed["properties"].(map[string]any)
+	for _, name := range []string{"station", "act", dialoguegate.SaidTo, "evidence", "also"} {
+		if props[name] == nil {
+			t.Errorf("a deed's declaration has no %s", name)
+		}
+	}
+	if got := fmt.Sprint(deed["required"]); got != "[station act said_to evidence]" {
+		t.Errorf("required: %s", got)
+	}
+	read := gateArguments(nil, false)
+	if p := read["properties"].(map[string]any); p[dialoguegate.SaidTo] == nil || p["act"] != nil || p["evidence"] != nil {
+		t.Errorf("a read's declaration: %v", p)
+	}
+	own := gateArguments(map[string]any{"properties": map[string]any{"act": map[string]any{"type": "integer"}}}, true)
+	if own["properties"].(map[string]any)["act"].(map[string]any)["type"] != "integer" {
+		t.Errorf("a tool's own field was replaced")
+	}
+}
