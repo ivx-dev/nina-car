@@ -44,6 +44,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSocketNotifier>
+#include <QSurfaceFormat>
 #include <csignal>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -74,6 +75,13 @@ int main(int argc, char **argv) {
   // this launch's activation token (GNOME's, for the app it launched): given to the window it raises, if one is open;
   // read before Qt does (its Wayland plugin takes it at the first activation)
   const QString token = qEnvironmentVariable("XDG_ACTIVATION_TOKEN", qEnvironmentVariable("DESKTOP_STARTUP_ID"));
+  // Eight bits a colour: Qt takes the first that EGL offers, on a virtual or embedded GPU 5-6-5, and dark areas turn
+  // green. The other fields stay as they are by default.
+  QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+  format.setRedBufferSize(8);
+  format.setGreenBufferSize(8);
+  format.setBlueBufferSize(8);
+  QSurfaceFormat::setDefaultFormat(format);
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName("nina");
   QGuiApplication::setDesktopFileName("nina"); // the Wayland app_id
