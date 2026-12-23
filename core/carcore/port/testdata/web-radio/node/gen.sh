@@ -1,11 +1,9 @@
 #!/bin/sh
 # The generated part, from the models. Needs artheia (main), protoc and curl. THEIA_ROOT: Theia (main).
-# MODEL: nina-car's core/carcore/port/model, when this folder was copied out of nina-car.
+# FETCH: nina-car's core/carcore/port/model/fetch.sh, when this folder was copied out of nina-car.
 set -eu
 cd "$(dirname "$0")"
-MODEL=${MODEL:-../../../model}
-"$MODEL/fetch.sh" .                        # the shared package, from ivx
-mkdir -p system/nina_port && cp "$MODEL/system/nina_port/package.art" system/nina_port/   # Nina's node, from herself
+"${FETCH:-../../../model/fetch.sh}" .   # the shared messages and Nina's node, from ivx
 artheia gen-fc system/web_radio/component.art --out apps --proto-out proto --composition WebRadioPlugin >/dev/null
 # the shared package: gen-fc names it and does not write it
 python3 - <<'P'

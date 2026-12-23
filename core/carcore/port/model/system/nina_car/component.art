@@ -1,0 +1,8 @@
+// Her core as a process of the car: the one node by which plugins reach her.
+package system.nina_car
+
+import system.nina_port.*
+
+composition NinaCarCore { prototype NinaAgent nina_agent }
+
+cluster Applications { composition NinaCarCore nina_car_core }

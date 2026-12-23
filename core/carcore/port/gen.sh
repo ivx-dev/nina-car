@@ -10,7 +10,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cp -r "$here/model/system" "$tmp/system"
 "$here/model/fetch.sh" "$tmp"
 cd "$tmp"
-artheia parse system/nina_port/component.art >/dev/null
+artheia parse system/nina_car/component.art >/dev/null
 python3 - "$out" <<'P'
 import sys
 from pathlib import Path
