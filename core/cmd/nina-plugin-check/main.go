@@ -1,6 +1,6 @@
 // nina-plugin-check DIR: whether Nina would take the plugin in DIR (plugin.yaml, nina/), as she reads it when it is
 // installed: its tools and readings against its messages, and its rules against their digest. -write writes the digest,
-// after the rules were built. Every tool and verb begins with the plugin's prefix and an underscore: -prefix names it
+// after the rules were built. A plugin whose tools all only read has no nina/rules and no digest. Every tool and verb begins with the plugin's prefix and an underscore: -prefix names it
 // (the ledger's column, as IVX's gate passes it); without it they must all have the first tool's. For a plugin's
 // build and its CI: exit 1 says what is wrong.
 package main
@@ -43,6 +43,10 @@ func check(dir string, write bool, prefix string) error {
 	prefix, err = pack.Prefix(prefix)
 	if err != nil {
 		return err
+	}
+	if !pack.Rules { // every tool of it only reads: no rules, no digest
+		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, no rules (it only reads)\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model)
+		return nil
 	}
 	build := filepath.Join(dir, "nina/rules/build")
 	sum, err := ontolink.Digest(ontolink.Package{Name: p.Rules(), Dir: build, Image: filepath.Join(build, "image")})

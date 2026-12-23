@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
@@ -117,6 +118,46 @@ func TestAStateInWordsAndAtoms(t *testing.T) {
 	}
 	if a := p.Atoms("RADIO_PLAY", s); a != nil {
 		t.Error(a)
+	}
+}
+
+// A plain number that is 0 is said (0 degrees is a temperature, and not "set" on the wire); a list with no element,
+// an empty text and a value 0 of an enum are left out, as before; also inside a message of a list.
+func TestANumberThatIsZeroIsSaid(t *testing.T) {
+	str, f32, u32, msg := descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), descriptorpb.FieldDescriptorProto_TYPE_FLOAT.Enum(),
+		descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum(), descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum()
+	one, many := descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum()
+	field := func(name string, n int32, k *descriptorpb.FieldDescriptorProto_Type, l *descriptorpb.FieldDescriptorProto_Label, of string) *descriptorpb.FieldDescriptorProto {
+		f := &descriptorpb.FieldDescriptorProto{Name: proto.String(name), Number: proto.Int32(n), Type: k, Label: l}
+		if of != "" {
+			f.TypeName = proto.String(of)
+		}
+		return f
+	}
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{Name: proto.String("t.proto"), Package: proto.String("t"), Syntax: proto.String("proto3"),
+		MessageType: []*descriptorpb.DescriptorProto{
+			{Name: proto.String("Step"), Field: []*descriptorpb.FieldDescriptorProto{
+				field("celsius", 1, f32, one, ""), field("hours", 2, u32, one, ""), field("words", 3, str, one, ""), field("rain", 4, f32, many, "")}},
+			{Name: proto.String("Ahead"), Field: []*descriptorpb.FieldDescriptorProto{
+				field("age_minutes", 1, u32, one, ""), field("steps", 2, msg, many, ".t.Step")}}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step, ahead := file.Messages().ByName("Step"), file.Messages().ByName("Ahead")
+	s := dynamicpb.NewMessage(step)
+	if w := Words(s); w != `{"celsius":0,"hours":0}` {
+		t.Errorf("a step at 0 degrees: %s", w)
+	}
+	s.Set(step.Fields().ByName("celsius"), protoreflect.ValueOfFloat32(-3.5))
+	s.Set(step.Fields().ByName("words"), protoreflect.ValueOfString("snow"))
+	s.Mutable(step.Fields().ByName("rain")).List().Append(protoreflect.ValueOfFloat32(0))
+	if w := Words(s); w != `{"celsius":-3.5,"hours":0,"rain":[0],"words":"snow"}` { // CONTROL: what is set, as it was
+		t.Errorf("a step: %s", w)
+	}
+	a := dynamicpb.NewMessage(ahead)
+	a.Mutable(ahead.Fields().ByName("steps")).List().Append(protoreflect.ValueOfMessage(dynamicpb.NewMessage(step)))
+	if w := Words(a); w != `{"age_minutes":0,"steps":[{"celsius":0,"hours":0}]}` {
+		t.Errorf("inside a list: %s", w)
 	}
 }
 

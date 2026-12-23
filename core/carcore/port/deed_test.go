@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -446,4 +447,114 @@ type attachMsg = ivx.PluginAttach
 
 func attachOf(p *plugin, start string) *attachMsg {
 	return &attachMsg{Plugin: p.inst.ID, Name: p.inst.Name, Start: start, Version: p.inst.Version, Model: p.pack.Model}
+}
+
+// readsOnly is the test plugin with its two reads alone: no deed, so no nina/rules and nothing read for rules.
+func readsOnly(t *testing.T) string {
+	t.Helper()
+	d := changed(t, "", "", "")
+	tools := filepath.Join(d, "nina", "tools.yaml")
+	b, err := os.ReadFile(tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(b), "  - name: radio_play\n")
+	_, reads, ok := strings.Cut(string(b), "  - name: radio_now\n")
+	if !ok {
+		t.Fatal("the test plugin has no radio_now")
+	}
+	if err := os.WriteFile(tools, []byte(head+"  - name: radio_now\n"+reads), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"nina/rules", "nina/readings.yaml"} {
+		if err := os.RemoveAll(filepath.Join(d, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d
+}
+
+// A plugin whose tools all only read brings no rules: it is taken without nina/rules, nothing is loaded into her
+// director (here she has none: loading would fail), its reads answer, and it goes without a package to take away.
+// CONTROL: with one deed and no rules it is refused, by the deed's name; the whole test plugin is one with rules.
+func TestAPluginThatOnlyReadsNeedsNoRules(t *testing.T) {
+	if p := radioPack(t); !p.Rules || len(p.Verbs) == 0 {
+		t.Fatalf("CONTROL: the test plugin's rules: %v, %d verbs", p.Rules, len(p.Verbs))
+	}
+	d := changed(t, "", "", "")
+	os.RemoveAll(filepath.Join(d, "nina/rules"))
+	if _, err := ReadPack(filepath.Join(d, "nina")); err == nil || !strings.Contains(err.Error(), "radio_play: it is not marked `read`") {
+		t.Fatalf("CONTROL: a deed without rules: %v", err)
+	}
+	d = readsOnly(t)
+	pack, err := ReadPack(filepath.Join(d, "nina"))
+	if err != nil || pack.Rules || len(pack.Tools) != 2 || len(pack.Verbs) != 0 {
+		t.Fatalf("the pack: %+v, %v", pack, err)
+	}
+	if pre, err := pack.Prefix("radio"); err != nil || pre != "radio" {
+		t.Errorf("its prefix: %q, %v", pre, err)
+	}
+	os.Mkdir(filepath.Join(d, "nina/rules"), 0o755) // the folder there and empty: then all of it is asked
+	if _, err := ReadPack(filepath.Join(d, "nina")); err == nil || !strings.Contains(err.Error(), "intent.yaml") {
+		t.Errorf("an empty nina/rules: %v", err)
+	}
+	os.Remove(filepath.Join(d, "nina/rules"))
+
+	n := &fakeNode{}
+	n.set("RADIO_PLAYING", "")
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { L.Close() })
+	k, err := core.Open(context.Background(), core.Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var logged []string
+	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
+		Log: func(kind string, f map[string]any) {
+			mu.Lock()
+			logged = append(logged, fmt.Sprint(kind, " ", f["why"], f["error"]))
+			mu.Unlock()
+		},
+		Say: func(_, _ string) {}}}
+	found, why := ReadRecord([]string{filepath.Dir(d)})
+	if len(found) != 1 {
+		t.Fatal(why)
+	}
+	p, err := a.know(found[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	p.up, p.cur = true, "1"
+	a.load(p)
+	a.mu.Unlock()
+	(<-a.work)()
+	said := func() string { mu.Lock(); defer mu.Unlock(); return strings.Join(logged, "\n") }
+	if p.live == nil {
+		t.Fatalf("not loaded: %s", said()) // she has no director here: a package loaded would have been refused
+	}
+	if status, text := a.Call(context.Background(), "radio_now", nil); status != "ok" || !strings.Contains(text, "RADIO_PLAYING") {
+		t.Errorf("its read: %s %q", status, text)
+	}
+	a.mu.Lock()
+	a.unload(p)
+	a.mu.Unlock()
+	for end := time.After(2 * time.Second); !strings.Contains(said(), "plugin_unloaded"); { // whatever else her worker has first
+		select {
+		case f := <-a.work:
+			f()
+		case <-end:
+			t.Fatalf("never unloaded: %s", said())
+		}
+	}
+	if s := said(); !strings.Contains(s, "plugin_unloaded <nil> <nil>") || strings.Contains(s, "plugin_refused") {
+		t.Errorf("her log: %s", s)
+	}
+	if status, _ := a.Call(context.Background(), "radio_now", nil); status == "ok" {
+		t.Error("gone, its read still answers")
+	}
 }

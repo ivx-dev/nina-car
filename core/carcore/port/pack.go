@@ -48,6 +48,7 @@ type Pack struct {
 
 	Verbs    map[string]*Tool // by the verb of its rules: the tool's name in capitals
 	Named    []string         // every verb of its rules (intent.yaml), a tool's or not
+	Rules    bool             // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
 	readings map[string]reading
 	byName   map[string]*Tool
 	limits   map[string]limits.Field
@@ -178,8 +179,15 @@ func ReadPack(dir string) (*Pack, error) {
 		return Op{find(o.Request), find(o.Reply)}
 	}
 	p.State = op("state", t.State)
-	verbs, err := readVerbs(filepath.Join(dir, "rules", "intent.yaml"))
-	if err != nil {
+	// A plugin whose tools all only read brings no rules: no nina/rules at all (a deed then finds no verb, below). One
+	// that has the folder has all of it.
+	var verbs []string
+	if st, err := os.Stat(filepath.Join(dir, "rules")); err == nil && st.IsDir() {
+		p.Rules = true
+		if verbs, err = readVerbs(filepath.Join(dir, "rules", "intent.yaml")); err != nil {
+			no("%v", err)
+		}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		no("%v", err)
 	}
 	p.Named = verbs
@@ -310,7 +318,11 @@ func (p *Pack) readReadings(file string) (why []error) {
 		Field string              `yaml:"field"`
 		Atoms map[string][]string `yaml:"atoms"`
 	}
-	if err := strict(file, &y); err != nil && !errors.Is(err, io.EOF) { // an empty file: its rules read nothing
+	err := strict(file, &y)
+	if errors.Is(err, os.ErrNotExist) && !p.Rules { // no rules: nothing of its state is read for them
+		return nil
+	}
+	if err != nil && !errors.Is(err, io.EOF) { // an empty file: its rules read nothing
 		return []error{err}
 	}
 	for verb, r := range y {
@@ -544,7 +556,9 @@ func (p *Pack) Sounds(state protoreflect.Message) bool {
 	return false
 }
 
-// Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp.
+// Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp. A
+// plain number is always there: 0 is a value (0 degrees, 0 mm of rain), and on the wire it is not "set". What is not
+// known is a list with no element (Artheia has no optional), so a number left out would be read as not known.
 func Words(m protoreflect.Message) string {
 	b, err := json.Marshal(plain(m))
 	if err != nil {
@@ -585,7 +599,23 @@ func plain(m protoreflect.Message) map[string]any {
 		out[string(f.Name())] = one(v)
 		return true
 	})
+	for fs, i := m.Descriptor().Fields(), 0; i < fs.Len(); i++ {
+		f := fs.Get(i)
+		if _, said := out[string(f.Name())]; said || f.IsList() || f.IsMap() || f.HasPresence() || !number(f.Kind()) {
+			continue
+		}
+		out[string(f.Name())] = m.Get(f).Interface()
+	}
 	return out
+}
+
+func number(k protoreflect.Kind) bool {
+	switch k {
+	case protoreflect.BoolKind, protoreflect.EnumKind, protoreflect.StringKind, protoreflect.BytesKind,
+		protoreflect.MessageKind, protoreflect.GroupKind:
+		return false
+	}
+	return true
 }
 
 // Prefix checks that every tool and every verb of the plugin begins with one prefix and an underscore (the ledger's

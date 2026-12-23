@@ -325,8 +325,12 @@ func (a *Agent) load(p *plugin) {
 	inst, pack, start := p.inst, p.pack, p.cur
 	a.do(func() {
 		l := newLife(a, inst, pack, start)
-		sum, err := os.ReadFile(filepath.Join(inst.Dir, "nina", "rules", "build", "sha256"))
-		if err == nil {
+		var sum []byte
+		var err error
+		if pack.Rules { // one that only reads has none: nothing to load, its tools are hers as they are
+			sum, err = os.ReadFile(filepath.Join(inst.Dir, "nina", "rules", "build", "sha256"))
+		}
+		if err == nil && pack.Rules {
 			rules := filepath.Join(inst.Dir, "nina", "rules")
 			err = a.cfg.Core.LoadPackage(core.PluginPackage{Plugin: inst.Name, Carry: l.carry, Read: l.read,
 				Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
@@ -379,7 +383,7 @@ func (a *Agent) unload(p *plugin) {
 			a.cfg.Know("plugin "+name, title+": not running")
 		}
 		a.sounds(name, false)
-		if err := a.cfg.Core.UnloadPackage(name); err != nil {
+		if err := a.cfg.Core.UnloadPackage(name); err != nil { // one that brought no rules: none to take away, and no fault
 			a.log("unloaded", map[string]any{"plugin": name, "error": err.Error()})
 			return
 		}
