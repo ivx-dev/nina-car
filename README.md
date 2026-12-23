@@ -69,7 +69,8 @@ any plugin is compiled into her.
 The messages every plugin, IVI Core and Nina share are the package `system.ivx_plugin`, and Nina's node is
 `system.nina_port`. The one source of both is `manifests/` in the repository ivx, and nothing here keeps a copy:
 `core/carcore/port/model/fetch.sh` takes them from ivx's main, and `core/carcore/port/gen.sh` makes the Go in `msgs/`.
-`core/carcore/port/testdata/web-radio` is a small plugin that shows every file. Without `-plugins` she opens no port, and
+`core/carcore/port/testdata/web-radio` is a small plugin that shows every file. The car's real radio is in ivx-hmi:
+CI takes its folder from there (`port/radio.sh`) and tries it, and ivx-hmi's `scripts/nina-radio` runs both together. Without `-plugins` she opens no port, and
 Theia is not needed. With it, a taken address ends her with exit code 78, which the supervisor does not restart.
 
 ## Build and test

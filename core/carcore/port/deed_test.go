@@ -127,9 +127,13 @@ func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) {
 		Log:  func(string, map[string]any) {},
 		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
 		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
-	found, why := ReadRecord([]string{"testdata"})
+	root := "testdata"
+	if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
+		root = r
+	}
+	found, why := ReadRecord([]string{root})
 	if len(found) != 1 {
-		t.Fatal(why)
+		t.Fatal(root, why)
 	}
 	p, err := a.know(found[0])
 	if err != nil {

@@ -24,6 +24,9 @@ env:
   PIN_NARRATIVES: 84b6352aa8c4f5814687e8454fe8908417b136d3
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
 
+  # those of port's tests that know nothing of the stand-in's stations and times
+  RADIO_TESTS: 'ASent.*/^(heard,_and_told|no_sound|stopped_on_the_screen)$|WhatItsRules|EndsWith|Newer'
+
 jobs:
   core:
     # her core (core/: nina-car-core on nina-core, gRPC alone): vet and its tests, as the image builds it (-tags grpc)
@@ -59,6 +62,17 @@ jobs:
           "$RUNNER_TEMP/artheia/bin/pip" install -q "git+https://github.com/perotheia/artheia@main"
           PATH="$RUNNER_TEMP/artheia/bin:$PATH" core/carcore/port/gen.sh "$RUNNER_TEMP/msgs"
           diff -r "$RUNNER_TEMP/msgs" core/carcore/port/msgs
+      - name: the car's real radio (ivx-hmi on main) is one she takes, and its deeds end right
+        env:
+          GOWORK: "off"
+          CGO_CFLAGS: -I${{ github.workspace }}/deps/metis-lang/runtime/c
+          CGO_LDFLAGS: -L${{ github.workspace }}/deps/metis-lang/runtime/build -Wl,-rpath,${{ github.workspace }}/deps/metis-lang/runtime/build
+          CAR_PERSONALITY: ${{ github.workspace }}/deps/nina-car-personality-plugin
+        run: |
+          core/carcore/port/radio.sh "$RUNNER_TEMP/radio"
+          cd core && go run ./cmd/nina-plugin-check "$RUNNER_TEMP/radio/web-radio"
+          RADIO_ROOT="$RUNNER_TEMP/radio" go test -count=1 -v ./carcore/port -run "$RADIO_TESTS" | tee "$RUNNER_TEMP/radio.txt"
+          test "$(grep -c '^ *--- PASS' "$RUNNER_TEMP/radio.txt")" = 7   # none left out quietly
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
