@@ -10,11 +10,15 @@ ListView {
     objectName: "chat"
     model: Presenter.conversation
     clip: true
-    spacing: 6
+    // live: her face card's bubbles as Live has them (nina-card.js .chat, .b, .user, .nina), Theme.carScale times its sizes:
+    // 16 px, padding 8 12, corners 20, at most 82% wide, gap 8; hers rgba(60,60,60,.66); faded out over the top 35%
+    property bool live: false
+    readonly property real s: live ? Theme.carScale : 1
+    spacing: live ? 8 * s : 6
     boundsBehavior: Flickable.StopAtBounds
     // short: its lines at the bottom of its part
     topMargin: Math.max(0, height - contentHeight)
-    readonly property real fade: height * 0.5 // the top half: older lines fade out
+    readonly property real fade: height * (live ? 0.35 : 0.5) // older lines fade out over the top of it
     // follow: kept at the newest as lines come and take their size, unless the person scrolled up to read
     property bool follow: true
     onMovementEnded: follow = atYEnd
@@ -32,19 +36,26 @@ ListView {
         width: chat.width
         height: bubble.height
         // under the fade (the top half of its part): fainter the higher
-        opacity: Math.max(0.12, Math.min(1, (y - chat.contentY + height * 0.6) / chat.fade))
+        opacity: chat.live ? Math.max(0, Math.min(1, (y - chat.contentY + height * 0.5) / chat.fade))
+                           : Math.max(0.12, Math.min(1, (y - chat.contentY + height * 0.6) / chat.fade))
         Rectangle {
             id: bubble
             x: line.mine ? line.width - width : 0
-            width: Math.min(words.implicitWidth + 26, line.width * 0.84)
-            height: words.implicitHeight + 14
-            radius: 16
-            color: line.mine ? Qt.rgba(59 / 255, 110 / 255, 165 / 255, 0.62) : Qt.rgba(30 / 255, 26 / 255, 24 / 255, 0.66)
+            readonly property real padX: chat.live ? 12 * chat.s : 13
+            readonly property real padY: chat.live ? 8 * chat.s : 7
+            readonly property real most: line.width * (chat.live ? 0.82 : 0.84)
+            width: Math.min(words.implicitWidth + 2 * padX, most)
+            height: words.implicitHeight + 2 * padY
+            radius: chat.live ? 20 * chat.s : 16
+            color: line.mine ? Qt.rgba(59 / 255, 110 / 255, 165 / 255, 0.62)
+                 : chat.live ? Qt.rgba(60 / 255, 60 / 255, 60 / 255, 0.66) : Qt.rgba(30 / 255, 26 / 255, 24 / 255, 0.66)
             Label {
                 id: words
                 objectName: "text"
-                x: 13; y: 7
-                width: Math.min(implicitWidth, line.width * 0.84 - 26)
+                x: bubble.padX; y: bubble.padY
+                width: Math.min(implicitWidth, bubble.most - 2 * bubble.padX)
+                font.pixelSize: chat.live ? 16 * chat.s : Theme.font
+                lineHeight: chat.live ? 1.35 : 1
                 text: line.modelData.text
                 color: Theme.text
                 wrapMode: Text.Wrap

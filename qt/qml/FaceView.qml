@@ -14,7 +14,8 @@ Item {
     // own controls), no typing, no profile's setup; more of her conversation
     property bool car: false
     readonly property real glyphRoom: car ? 0 : 52                     // the desktop's glyphs: on her right
-    readonly property real carGlyphRoom: car && carGlyphs.keys.length > 0 ? 68 : 0 // the car's: on her left
+    readonly property real carGlyphRoom: car && carGlyphs.keys.length > 0 ? carGlyphs.width + 4 : 0 // the car's: on her left
+    readonly property real s: car ? Theme.carScale : 1
     readonly property var screen: Presenter.screen
     readonly property var openGuest: screen.guests.find(g => g.key === screen.openGuest) || null
     readonly property bool stageOpen: !!screen.stage.what && !screen.stage.min
@@ -173,7 +174,7 @@ Item {
         component Frame: Image {
             anchors.fill: parent
             fillMode: Image.PreserveAspectCrop
-            verticalAlignment: face.car ? Image.AlignVCenter : Image.AlignTop
+            verticalAlignment: Image.AlignTop
             asynchronous: true
             smooth: true
             property bool there: status === Image.Ready
@@ -212,9 +213,7 @@ Item {
         readonly property real ia: base.implicitHeight > 0 ? base.implicitWidth / base.implicitHeight : 1
         readonly property real ca: height > 0 ? width / height : 1
         property vector2d vis: ca > ia ? Qt.vector2d(1, ia / ca) : Qt.vector2d(ca / ia, 1)
-        // the car (370×400, the owner): her picture's middle, as the frames themselves are there: her bar over her hair, her
-        // chin above her words
-        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * (face.car ? 0.5 : 0.35))
+        property vector2d org: Qt.vector2d((1 - vis.x) * 0.5, (1 - vis.y) * 0.35)
         mesh: GridMesh { resolution: Qt.size(48, 80) }
         vertexShader: "qrc:/qt/qml/Nina/shaders/face.vert.qsb"
         fragmentShader: "qrc:/qt/qml/Nina/shaders/face.frag.qsb"
@@ -234,12 +233,13 @@ Item {
         height: parent.height * 0.55
         gradient: Gradient {
             GradientStop { position: 0; color: "transparent" }
-            GradientStop { position: 1; color: Qt.rgba(20 / 255, 16 / 255, 14 / 255, 0.92) }
+            GradientStop { position: 1; color: Qt.rgba(20 / 255, 16 / 255, 14 / 255, face.car ? 0.6 : 0.92) } // the car: Live's .face::after
         }
     }
 
-    ColumnLayout {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
+    ColumnLayout { // the car: Live's ha-card padding 14 16, the hint 18 above the bottom
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: face.car ? 16 * face.s : 12
+                  bottomMargin: face.car ? 14 * face.s : 12 }
         spacing: 8
         // what her screen shows open: over her lower half
         Flickable {
@@ -262,8 +262,10 @@ Item {
             Layout.fillWidth: true
             Layout.rightMargin: face.glyphRoom // her glyphs
             Layout.leftMargin: face.carGlyphRoom
-            // the car: under her face, which stays whole (her chin at about 60% of 400)
-            Layout.preferredHeight: Math.min(contentHeight, face.height * (shown.visible ? (face.car ? 0.2 : 0.16) : (face.car ? 0.3 : 0.3)))
+            // the car: Live's .chat, flex 1: all of her card under her top row, the newest at the bottom
+            Layout.preferredHeight: face.car ? Math.min(contentHeight, face.height - face.topInset - 14 * face.s)
+                                             : Math.min(contentHeight, face.height * (shown.visible ? 0.16 : 0.3))
+            live: face.car
             visible: count > 0
         }
         Button { // a new profile: her setup (a Google account linked names it)
@@ -287,11 +289,17 @@ Item {
             color: Theme.note
             font.pixelSize: Theme.small
         }
-        Label {
+        Label { // the car: Live's .hint on her face: white, shadowed, centred, 18 above the bottom
+            Layout.fillWidth: face.car
+            Layout.bottomMargin: face.car ? 4 * face.s : 0
+            horizontalAlignment: face.car ? Text.AlignHCenter : Text.AlignLeft
+            lineHeight: face.car ? 1.6 : 1
+            font.pixelSize: face.car ? 16 * face.s : Theme.font
+            style: face.car ? Text.Raised : Text.Normal; styleColor: Qt.rgba(0, 0, 0, 0.7)
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""
-            text: face.car ? "Say “" + face.herName + "”." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
-            color: Theme.empty
+            text: face.car ? "Say “" + face.herName + "”, or tap the mic." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
+            color: face.car ? "white" : Theme.empty
         }
         RowLayout {
             Layout.fillWidth: true
@@ -315,8 +323,19 @@ Item {
     // the glyphs on her right edge, under her top bar (after her words in Tab's order: the open card, her line, then these)
     Glyphs { visible: !face.car; active: !face.car; anchors { right: parent.right; rightMargin: 8; top: parent.top; topMargin: face.topInset + 8 } }
     // the car's on her left edge, the edge that faces the cards, from 22% of her height down (IVX-HMI 20.7)
-    Glyphs { id: carGlyphs; car: true; visible: face.car; active: face.car; anchors { left: parent.left; leftMargin: 8; top: parent.top; topMargin: face.height * 0.22 } }
+    // Live's 22% down; at the car's scale her top row wraps, and the dock starts under it (not over her buttons)
+    readonly property real dockTop: Math.max(height * 0.22, topInset + 8 * s)
+    Glyphs { id: carGlyphs; car: true; visible: face.car; active: face.car; room: face.height - face.dockTop
+             anchors { left: parent.left; top: parent.top; topMargin: face.dockTop } }
 
+    Label { // Live's .credit: who drew her picture, at its bottom left
+        objectName: "credit"
+        visible: face.car && base.status === Image.Ready && !face.standInFace
+        anchors { left: parent.left; leftMargin: 10; bottom: parent.bottom; bottomMargin: 6 }
+        text: "Claudia by anabology · AI-generated"
+        color: Qt.rgba(1, 1, 1, 0.55)
+        font.pixelSize: 10 * face.s; font.letterSpacing: 0.2
+    }
     Component { id: guestC; GuestCard { guest: face.openGuest } }
     Component { id: stageC; StageCard { stage: face.screen.stage } }
 

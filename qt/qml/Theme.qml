@@ -35,4 +35,9 @@ QtObject {
     readonly property int cardRadius: 12
     readonly property int icon: 38                        // .head .icon
     readonly property int control: 34                     // a field's, a button's height
+    // the car (ivx-controller, step3-port, 24 December: a port of Nina Live): her face card's sizes are Live's times this,
+    // for a finger in a car; one number, until the owner has looked
+    readonly property real carScale: 1.25
+    readonly property color liveText: "#e9ddd3"           // shell.html's text
+    readonly property color liveText2: "#c9b8aa"          // its second text
 }

@@ -45,13 +45,14 @@ TestCase {
         asked.clear();
         tryVerify(() => Presenter.up);
         Presenter.hostAsks = false;
-        verify(!shown("car-home") && !shown("car-small"), "CONTROL: no host, no Home and no –");
+        verify(!shown("car-home") && !shown("car-gear") && !shown("car-small"), "CONTROL: no host, no Home, gear or –");
         Presenter.hostAsks = true;
         waitForRendering(car); // her bar laid out anew with the two buttons
-        for (const n of ["car-bar", "car-name", "car-mic", "car-voice", "car-home", "car-small"]) {
+        for (const n of ["car-bar", "car-name", "car-orb", "car-mic", "car-voice", "car-home", "car-gear", "car-small"]) {
             verify(shown(n), n + " shown"); verify(inside(findChild(car, n)), n + " inside the panel");
         }
-        verify(findChild(car, "car-home").mapToItem(car, 0, 0).x < findChild(car, "car-small").mapToItem(car, 0, 0).x, "Home, then –");
+        const xs = ["car-mic", "car-voice", "car-home", "car-gear", "car-small"].map(n => findChild(car, n).mapToItem(car, 0, 0).x);
+        verify(xs.every((x, i) => i === 0 || x > xs[i - 1]), "Live's order, then make small last: " + xs);
         compare(findChild(car, "car-bar").y, 0, "on her picture's top: no strip above it");
         const mic = !!Presenter.prefs.mic, voice = !!Presenter.prefs.voice;
         mouseClick(findChild(car, "car-mic"));
@@ -59,9 +60,11 @@ TestCase {
         mouseClick(findChild(car, "car-voice"));
         tryCompare(Presenter.prefs, "voice", !voice);
         mouseClick(findChild(car, "car-home"));
+        mouseClick(findChild(car, "car-gear"));
         mouseClick(findChild(car, "car-small"));
-        compare(asked.count, 2);
-        compare(asked.signalArguments[0][0], "home"); compare(asked.signalArguments[1][0], "small");
+        compare(asked.count, 3);
+        compare(asked.signalArguments[0][0], "home"); compare(asked.signalArguments[1][0], "settings");
+        compare(asked.signalArguments[2][0], "small");
         compare(!!Presenter.prefs.mic, !mic, "Home and small change nothing of hers");
         mouseClick(findChild(car, "car-mic")); mouseClick(findChild(car, "car-voice")); // as it was, for the next tests
         tryCompare(Presenter.prefs, "voice", voice);
@@ -145,15 +148,22 @@ TestCase {
         tryCompare(Presenter.screen, "openGuest", "weather");
         tryVerify(() => shown("glyph-music"));
         verify(!shown("glyph-weather"), "CONTROL: the card that is up has no glyph");
-        for (const n of ["glyph-music", "glyph-timers", "glyph-stage"]) {
+        // Live's .tab times the car's scale, flush on her left edge, from 22% down (under her top row where it wraps), as
+        // many as fit in her height, newest on top (the stage, docked, first, as Live has it)
+        waitForRendering(car); // the dock laid out
+        const s = Theme.carScale, shownG = ["glyph-stage", "glyph-music", "glyph-timers"].filter(n => shown(n));
+        verify(shownG.length >= 2, "at least two fit: " + shownG);
+        compare(shownG[0], "glyph-stage"); compare(shownG[1], "glyph-music");
+        for (const n of shownG) {
             const x = findChild(car, n);
-            verify(shown(n), n); verify(inside(x), n + " inside the panel");
-            compare(x.width, 60); compare(x.height, 68);
+            verify(inside(x), n + " inside the panel");
+            compare(x.width, 60 * s); compare(x.height, 68 * s);
             const at = x.mapToItem(car, 0, 0);
-            compare(at.x, 8, n + " on the left edge");
+            compare(at.x, 0, n + " flush on the left edge");
             verify(at.y >= car.height * 0.22 - 0.5, n + " from 22% down: " + at.y);
         }
-        verify(findChild(car, "glyph-music").mapToItem(car, 0, 0).y < findChild(car, "glyph-timers").mapToItem(car, 0, 0).y, "newest on top");
+        verify(findChild(car, "glyph-stage").mapToItem(car, 0, 0).y < findChild(car, "glyph-music").mapToItem(car, 0, 0).y, "newest on top");
+        compare(findChild(car, "glyph-music").Accessible.name, "radio", "Live's word for the radio");
         mouseClick(findChild(car, "glyph-music"));
         tryCompare(Presenter.screen, "openGuest", "music");
         tryVerify(() => shown("glyph-weather"), 2000, "the card that was up is docked: its glyph");
@@ -178,11 +188,11 @@ TestCase {
         tryCompare(Presenter.standIn, "said", "Elio");
         tryVerify(() => String(findChild(car, "face").source) === "file://" + dir + "/neutral.webp", 2000, "its face from the folder her core names");
         tryCompare(findChild(car, "face"), "status", Image.Ready);
-        compare(findChild(car, "nothing-open").text, "Say “Elio”.");
+        compare(findChild(car, "nothing-open").text, "Say “Elio”, or tap the mic.");
         fake.push({ personas: { personas: [{ name: "nina", said: "Nina", here: true }, // someone here who does not stand in: she
             { name: "elio", said: "Elio", standsIn: true, face: dir }] } });
         tryVerify(() => String(findChild(car, "face").source) === own, 2000, "her own look again");
-        compare(findChild(car, "nothing-open").text, "Say “Nina”.");
+        compare(findChild(car, "nothing-open").text, "Say “Nina”, or tap the mic.");
         verify(!Presenter.standIn.said, "nobody stands in");
     }
 }
