@@ -124,7 +124,7 @@ void Presenter::tellMood() {
 }
 
 bool Presenter::askHost(const QString &what) {
-  if (!hostAsks_ || (what != QLatin1String("home") && what != QLatin1String("small"))) return false;
+  if (!hostAsks_ || (what != QLatin1String("home") && what != QLatin1String("settings") && what != QLatin1String("small"))) return false;
   emit hostAsk(what);
   return true;
 }

@@ -70,7 +70,7 @@ public:
   void setProfile(const QString &id, bool fresh) { profile_ = id; setupDue_ = fresh; }
   // openSetup: her guided setup (setup.html on her panel's web, as bound) in the default browser; with
   // NINA_QT_OPEN_LOG set (tests) only told (opened), no browser
-  // Her picture's buttons whose doing is her host's (a car's System UI: ivxcontrol.h): "home", "small". Nothing
+  // Her picture's buttons whose doing is her host's (a car's System UI: ivxcontrol.h): "home", "settings", "small". Nothing
   // happens here: the host is asked, and does it. false: no host takes it (the buttons are not shown then).
   bool hostAsks() const { return hostAsks_; }
   void setHostAsks(bool on) { if (on != hostAsks_) { hostAsks_ = on; emit hostAsksChanged(); } }

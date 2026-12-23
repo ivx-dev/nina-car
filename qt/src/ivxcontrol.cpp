@@ -37,7 +37,7 @@ void IvxControl::readable() {
 }
 
 bool IvxControl::ask(const QString &what) {
-  if (!two_ || (what != QLatin1String("home") && what != QLatin1String("small"))) return false;
+  if (!two_ || !Asks.contains(what.toLatin1())) return false;
   print("ask " + what.toLatin1());
   return true;
 }

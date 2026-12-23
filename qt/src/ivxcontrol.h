@@ -15,10 +15,12 @@
 //   her -> System UI:  state asleep|awake|hearing|speaking|away    at once, and at each change: what stands for her in
 //                                                                  its bar shows (away: her core does not answer)
 //   her -> System UI:  ask home     the home icon on her picture: its Home, on its side of the screen
+//   her -> System UI:  ask settings the gear on her picture: its settings page (the plugins' settings are its)
 //   her -> System UI:  ask small    her button: it hides her by `place ... 0`, as its own button did; she never
 //                                   hides herself
 #pragma once
 #include <QByteArray>
+#include <QList>
 #include <QObject>
 #include <QRect>
 #include <QString>
@@ -43,7 +45,8 @@ public:
   void line(const QByteArray &line);
 
   bool asks() const { return two_; } // the System UI takes her asks and her state
-  // what: home, small. false, and nothing said: the System UI does not take it, or it is no such word
+  // what: one of Asks. false, and nothing said: the System UI does not take it, or it is no such word
+  static inline const QList<QByteArray> Asks{"home", "settings", "small"};
   bool ask(const QString &what);
   // what stands for her shows: asleep, awake, hearing, speaking, away. Said when it changes; kept until it is taken
   void state(const QByteArray &s);

@@ -70,10 +70,11 @@ private slots:
     QCOMPARE(lines().size(), 2);
     c.state("speaking");
     QVERIFY(c.ask("home"));
+    QVERIFY(c.ask("settings"));
     QVERIFY(c.ask("small"));
     QVERIFY(!c.ask("hide"));
     QVERIFY(!c.ask("home now"));
-    QCOMPARE(lines().mid(2), (QList<QByteArray>{"state speaking", "ask home", "ask small"}));
+    QCOMPARE(lines().mid(2), (QList<QByteArray>{"state speaking", "ask home", "ask settings", "ask small"}));
     QCOMPARE(told, 1);
   }
 

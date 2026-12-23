@@ -33,10 +33,10 @@ TestCase {
         verify(!Presenter.askHost("home"), "no host: not asked");
         compare(asked.count, 0);
         Presenter.hostAsks = true;
-        verify(Presenter.askHost("home")); verify(Presenter.askHost("small"));
+        verify(Presenter.askHost("home")); verify(Presenter.askHost("settings")); verify(Presenter.askHost("small"));
         verify(!Presenter.askHost("quit"), "no word of hers");
-        compare(asked.count, 2);
-        compare(asked.signalArguments[1][0], "small");
+        compare(asked.count, 3);
+        compare(asked.signalArguments[1][0], "settings");
         Presenter.hostAsks = false;
     }
 }
