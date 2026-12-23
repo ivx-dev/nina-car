@@ -12,7 +12,7 @@ The tests of `port` need none of it built. The live tests (`go test ./carcore -r
 supervisor, and are skipped without them:
 
 ```sh
-# beside each other: this folder's node/ as radio/, Theia as theia/ (feat/late-nodes 7b160e82, Artheia 56fad8d in theia/artheia)
+# beside each other: this folder's node/ as radio/, Theia as theia/ (main, with Artheia in theia/artheia)
 cd radio && THEIA_ROOT=../theia ./gen.sh       # artheia, nanopb 0.4.9.1 and protoc on the path
 bazel build //apps/... @pero_theia//platform/supervisor/main:supervisor
 export PORT_PLUGIN=$PWD/bazel-bin/apps/WebRadioPlugin/main/web_radio

@@ -1,7 +1,7 @@
 #!/bin/sh
 # gen.sh [DIR]: msgs/ (or DIR), the Go of the messages Nina shares with every plugin, and the check that her own model
 # parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
-# Needs artheia (56fad8d), protoc, Go and curl.
+# Needs artheia (main), protoc, Go and curl.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:-$here/msgs}

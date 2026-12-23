@@ -1,5 +1,5 @@
 #!/bin/sh
-# The generated part, from the models. Needs artheia (56fad8d), protoc and curl. THEIA_ROOT: Theia 7b160e82.
+# The generated part, from the models. Needs artheia (main), protoc and curl. THEIA_ROOT: Theia (main).
 # MODEL: nina-car's core/carcore/port/model, when this folder was copied out of nina-car.
 set -eu
 cd "$(dirname "$0")"
