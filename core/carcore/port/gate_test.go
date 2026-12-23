@@ -122,26 +122,30 @@ func TestAnUnquotedRequestWaitsForTheYes(t *testing.T) {
 	}
 }
 
-// The car as it is today: her core is told no seats (nothing senses where a turn comes from), so her rules are told
-// nobody's role with an answer, and no yes counts: a doubted deed is asked once, is not made, and its question lapses.
-// It fails closed. This test changes the day the car gives her core its seats (s-0fb95164).
-func TestInTheCarAsItIsNoYesCounts(t *testing.T) {
-	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
-	l, call, said, _ := gatedRadio(t, n)
-	k := l.a.cfg.Core
-	said("Some music would be nice.")
-	call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", dialoguegate.SaidTo: dialoguegate.AddressedHer})
-	if len(k.Asking()) != 1 {
-		t.Fatalf("not held: asking %v", k.Asking())
-	}
-	answered, became := k.ConfirmSays(core.ViaRoom, "Yes.")
-	if !answered || n.made("RadioPlay") != 0 || !strings.Contains(became, "not one that counts") {
-		t.Fatalf("answered %v %q, %d calls", answered, became, n.made("RadioPlay"))
-	}
-	said("Play Radio Paradise.") // CONTROL: in their own words it needs no yes, and plays
-	if r := call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", "evidence": "Play Radio Paradise",
-		dialoguegate.SaidTo: dialoguegate.AddressedHer}); n.made("RadioPlay") != 1 {
-		t.Fatalf("the control: %v", r)
+// The car as it is today (carcore.UnsensedSeats): nothing senses the seat, a turn is from no seat, and that is the
+// owner's: the speaker's yes makes the doubted deed, once. With no table at all (the car before this) her rules were
+// told nobody's role and no yes counted: that is the control, and it fails closed.
+func TestInTheCarAsItIsTheSpeakersYesCounts(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		seats *core.Seats
+		calls int
+	}{
+		{"the car's table", &core.Seats{Roles: map[string]string{"": core.Owner}}, 1},
+		{"CONTROL: no table", nil, 0},
+	} {
+		n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_PLAYING"}
+		l, call, said, _ := gatedRadioWith(t, n, c.seats)
+		k := l.a.cfg.Core
+		said("Some music would be nice.")
+		call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+		if len(k.Asking()) != 1 || n.made("RadioPlay") != 0 {
+			t.Fatalf("%s: not held: asking %v, %d calls", c.name, k.Asking(), n.made("RadioPlay"))
+		}
+		answered, became := k.ConfirmSays(core.ViaRoom, "Yes.")
+		if !answered || n.made("RadioPlay") != c.calls || strings.Contains(became, "not one that counts") != (c.calls == 0) {
+			t.Errorf("%s: answered %v %q, %d calls", c.name, answered, became, n.made("RadioPlay"))
+		}
 	}
 }
 

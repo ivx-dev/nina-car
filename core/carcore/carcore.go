@@ -149,7 +149,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
 	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
-		Car: carState, CarSource: carSource})
+		Car: carState, CarSource: carSource, Seats: UnsensedSeats()})
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her core: %w", err)
@@ -391,6 +391,14 @@ func pluginTools(gate *port.Gate, all []port.VoiceTool) dialogue.Tools {
 	}
 	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
 }
+
+// UnsensedSeats is the car's table of seats while nothing senses which seat a turn comes from: a turn is from no seat
+// (""), and that is the owner's, so whoever speaks to her asks and answers as the owner (the owner's rule until
+// direction is sensed: the speaker's yes counts). The table has to be there: the car's rules take the authority unit
+// and are told the role of whoever answered with every yes; with no table her core told them nobody's, and no yes
+// counted for anything she asked. When the cabin says where a turn came from (Core.HeardFrom), the seats' own roles
+// go in here, and a seat it does not have is a guest's.
+func UnsensedSeats() *core.Seats { return &core.Seats{Roles: map[string]string{"": core.Owner}} }
 
 // followTurns gives her dialogue gate the turns its tools' calls belong to, and a person's words to her open question
 // first: when they answer it (a yes, a no), the turn is that answer and asks for nothing else (spend), and what became

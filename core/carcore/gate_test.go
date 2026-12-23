@@ -75,3 +75,18 @@ func TestHerVoicesToolsAreBehindHerGate(t *testing.T) {
 		t.Errorf("with no gate: called %d, %v", called, r)
 	}
 }
+
+// Her core in the car has the car's table of seats: without one her rules are told nobody's role with a yes, and no
+// yes counts (port: TestInTheCarAsItIsTheSpeakersYesCounts has both).
+func TestHerCoreInTheCarHasTheCarsSeats(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	url, _ := systemMind(t)
+	car, err := Open(ctx, Options{Home: carHome(t, url, ""), Grpc: "unix:" + socket(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := car.K.Cfg.Seats; s == nil || s.RoleAt("") != core.Owner || s.RoleAt("rear left") != core.Guest {
+		t.Errorf("her core's seats: %+v", s)
+	}
+}
