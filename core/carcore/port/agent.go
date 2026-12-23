@@ -61,6 +61,7 @@ type Agent struct {
 
 	mu      sync.Mutex
 	plugins map[uint32]*plugin
+	served  map[uint32]*served // her own cards' nodes, in this process: no plugins to her
 	byTool  map[string]*plugin
 	order   []uint32
 	loud    map[string]bool // the plugins that sound
@@ -82,7 +83,7 @@ type plugin struct {
 
 // New reads what is installed and makes her node. Run starts it.
 func New(cfg Config) *Agent {
-	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, work: make(chan func(), 256)}
+	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, served: map[uint32]*served{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, work: make(chan func(), 256)}
 	if a.cfg.Log == nil {
 		a.cfg.Log = func(string, map[string]any) {}
 	}
@@ -220,6 +221,12 @@ func (a *Agent) attach(m *ivx.PluginAttach) (*ivx.PluginAttached, error) {
 }
 
 func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
+	a.mu.Lock()
+	own := a.served[m.Plugin]
+	a.mu.Unlock()
+	if own != nil { // whoever says so is not that node: hers says Attach to IVI Core only
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, "the id is her own card's, " + own.Name
+	}
 	found, why := ReadRecord(a.cfg.Plugins) // read anew: it may have been installed or updated while she runs
 	var inst *Installed
 	for i := range found {
@@ -269,7 +276,11 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 func (a *Agent) seen(at theia.Addr, up bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	p := a.plugins[at.Instance-a.node.Addr().Instance]
+	id := at.Instance - a.node.Addr().Instance
+	if a.served[id] != nil { // her own card's node: she does not attach to herself
+		return
+	}
+	p := a.plugins[id]
 	if p == nil {
 		if up { // told when it attaches: then the record is read again
 			a.log("unknown", map[string]any{"id": at.Instance, "why": "a node is there that the record does not have"})

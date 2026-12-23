@@ -7,6 +7,7 @@
 //	pack.go     nina/: messages, bounds, tools, readings; a tool's schema, a typed request, an answer as she reads it
 //	agent.go    her node: a plugin attaches, changes, goes; its rules loaded and taken away
 //	deed.go     a deed as a call, and what became of one that was only sent
+//	served.go   her own cards: plugins to IVI Core whose nodes are in her process
 package port
 
 import (
