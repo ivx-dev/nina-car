@@ -77,6 +77,12 @@ func LogPath(home string) string { return filepath.Join(home, ".local", "share",
 func EventsPath(home string) string {
 	return filepath.Join(home, ".local", "state", "nina-car", "events.jsonl")
 }
+
+// SystemPath: her system prompt as she started with it, written anew at each start: her charter and the installed
+// plugins' parts.
+func SystemPath(home string) string {
+	return filepath.Join(home, ".local", "state", "nina-car", "system.md")
+}
 func CatalogPath(home string) string {
 	return filepath.Join(home, ".local", "share", "nina-car", "catalog")
 }
@@ -156,17 +162,26 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
-	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k, agent))
-	if err != nil {
-		out.Close()
-		return nil, fmt.Errorf("her dialogue: %w", err)
-	}
 	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her charter: %w", err)
 	}
-	who := newPersonaHost(d, k.AsksAs, string(charter), PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
+	var parts func() string
+	if agent != nil { // her voice opens with the installed plugins' parts in: they are read from the disk, now
+		parts = agent.Prompt
+		cfg.Charter = SystemPath(o.Home)
+		if err := os.WriteFile(cfg.Charter, []byte(withPlugins(string(charter), parts)), 0o600); err != nil {
+			out.Close()
+			return nil, err
+		}
+	}
+	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k, agent))
+	if err != nil {
+		out.Close()
+		return nil, fmt.Errorf("her dialogue: %w", err)
+	}
+	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
 	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent}, nil
@@ -196,6 +211,20 @@ func (c *Car) Run(ctx context.Context) error {
 	if c.port != nil {
 		plugins = make(chan error, 1)
 		go func() { plugins <- c.port.Run(ctx) }()
+		events, unsubscribe := c.D.Ev.Subscribe()
+		defer unsubscribe()
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case e := <-events:
+					if e["ev"] == "sleep" { // a plugin that was installed or updated while she was awake
+						c.who.refresh()
+					}
+				}
+			}
+		}()
 		defer func() { cancel(); <-plugins }() // it takes its last calls back before her core goes
 	}
 	select {

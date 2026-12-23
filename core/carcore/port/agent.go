@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -132,6 +134,21 @@ func (a *Agent) know(i Installed) (*plugin, error) {
 		a.byTool[t.Name] = p
 	}
 	return p, nil
+}
+
+// Prompt is what her system prompt says of the plugins, from each one's prompt.md on this device's disk: of all that are
+// installed, by id, whether their processes run or not. "" when there is none.
+func (a *Agent) Prompt() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.plugins) == 0 {
+		return ""
+	}
+	parts := []string{"# What is plugged in\n\nThese are installed in the car. One of them may not be running at the moment: its tools say so then."}
+	for _, id := range slices.Sorted(maps.Keys(a.plugins)) {
+		parts = append(parts, a.plugins[id].pack.Prompt)
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 // Run serves her node until ctx ends. An error carries the exit code the supervisor should see (ExitCode).

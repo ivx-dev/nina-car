@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -27,6 +29,7 @@ import (
 )
 
 const (
+	maxPrompt   = 2048            // bytes of prompt.md
 	maxDeadline = 3 * time.Second // of a call; a handler that needs longer answers "started" (her core's CarryWait)
 	maxWithin   = time.Minute     // until a deed only sent must be settled
 	maxAnswer   = 16 << 10        // of an answer, to her model
@@ -37,9 +40,10 @@ const (
 
 // Pack is what a plugin's folder nina/ says, checked as a whole: one fault and nothing of it is used.
 type Pack struct {
-	Model string // first 16 hex digits of the SHA-256 of messages.binpb: what the running node must say too
-	State Op
-	Tools []*Tool
+	Model  string // first 16 hex digits of the SHA-256 of messages.binpb: what the running node must say too
+	State  Op
+	Tools  []*Tool
+	Prompt string // prompt.md: what she must know of it beyond its tools' words
 
 	Verbs    map[string]*Tool // by the verb of its rules: the tool's name in capitals
 	readings map[string]reading
@@ -147,6 +151,16 @@ func ReadPack(dir string) (*Pack, error) {
 	}
 	var why []error
 	no := func(f string, a ...any) { why = append(why, fmt.Errorf(f, a...)) }
+	switch b, err := os.ReadFile(filepath.Join(dir, "prompt.md")); {
+	case err != nil:
+		no("%v", err)
+	case len(b) > maxPrompt:
+		no("prompt.md has %d bytes, more than %d", len(b), maxPrompt)
+	case !utf8.Valid(b) || strings.TrimSpace(string(b)) == "":
+		no("prompt.md is empty or no text")
+	default:
+		p.Prompt = strings.TrimSpace(string(b))
+	}
 	op := func(at string, o opFile) (out Op) {
 		find := func(n string) protoreflect.MessageDescriptor {
 			if !strings.Contains(n, ".") {
@@ -289,14 +303,11 @@ func readVerbs(file string) (out []string, err error) {
 }
 
 func (p *Pack) readReadings(file string) (why []error) {
-	if _, err := os.Stat(file); err != nil {
-		return nil // its rules read nothing
-	}
 	var y map[string]struct {
 		Field string              `yaml:"field"`
 		Atoms map[string][]string `yaml:"atoms"`
 	}
-	if err := strict(file, &y); err != nil {
+	if err := strict(file, &y); err != nil && !errors.Is(err, io.EOF) { // an empty file: its rules read nothing
 		return []error{err}
 	}
 	for verb, r := range y {

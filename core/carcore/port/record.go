@@ -3,17 +3,18 @@
 // plugin is compiled into her.
 //
 //	record.go   what is installed: plugin.yaml of each, and its folder nina/
+//	platform.go where that is, by the platform's own rule
 //	pack.go     nina/: messages, bounds, tools, readings; a tool's schema, a typed request, an answer as she reads it
 //	agent.go    her node: a plugin attaches, changes, goes; its rules loaded and taken away
 //	deed.go     a deed as a call, and what became of one that was only sent
 package port
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 
 	"gopkg.in/yaml.v3"
 )
@@ -32,26 +33,32 @@ func (i Installed) Rules() string { return ident.ReplaceAllString(i.Name, "_") }
 var ident = regexp.MustCompile(`[^A-Za-z0-9_]`)
 
 // ReadRecord reads every plugin of the roots (each a folder of plugins) that brings something for her (nina/). A name
-// or an id that is there twice: the earlier root's stays (the image's, before the installed one). What is left out is
-// said in why.
+// of an earlier root is that root's, whatever is in it (IVI Core's rule): an installed plugin never stands in for the
+// image's, not even for one that is refused or has nothing for her. What is left out is said in why.
 func ReadRecord(roots []string) (found []Installed, why []string) {
-	names, ids := map[string]bool{}, map[uint32]string{}
+	taken, ids := map[string]bool{}, map[uint32]string{}
 	for _, root := range roots {
-		dirs, err := filepath.Glob(filepath.Join(root, "*", "plugin.yaml"))
-		if err != nil {
-			why = append(why, fmt.Sprintf("%s: %v", root, err))
+		dirs, err := os.ReadDir(root) // sorted by name
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			why = append(why, err.Error())
 		}
-		sort.Strings(dirs)
-		for _, f := range dirs {
-			dir := filepath.Dir(f)
-			if _, err := os.Stat(filepath.Join(dir, "nina", "tools.yaml")); err != nil {
+		var here []string
+		for _, e := range dirs {
+			name, dir := e.Name(), filepath.Join(root, e.Name())
+			if st, err := os.Stat(dir); err != nil || !st.IsDir() || name[0] == '.' { // hidden: the installer's
+				continue
+			}
+			here = append(here, name)
+			if _, err := os.Stat(filepath.Join(dir, "nina")); err != nil {
 				continue // nothing for her
 			}
-			i, err := readInstalled(f)
+			i, err := ReadPlugin(dir)
 			switch {
+			case taken[name]:
+				err = fmt.Errorf("a plugin of the name %s is there already", name)
 			case err != nil:
-			case names[i.Name]:
-				err = fmt.Errorf("a plugin of the name %s is there already", i.Name)
+			case i.Name != name:
+				err = fmt.Errorf("its name is %s, and its folder's is not", i.Name)
 			case ids[i.ID] != "":
 				err = fmt.Errorf("its id %d is %s's", i.ID, ids[i.ID])
 			}
@@ -59,8 +66,11 @@ func ReadRecord(roots []string) (found []Installed, why []string) {
 				why = append(why, fmt.Sprintf("%s: %v", dir, err))
 				continue
 			}
-			names[i.Name], ids[i.ID] = true, i.Name
+			ids[i.ID] = i.Name
 			found = append(found, i)
+		}
+		for _, n := range here {
+			taken[n] = true
 		}
 	}
 	return found, why

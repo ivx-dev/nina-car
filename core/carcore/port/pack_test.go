@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -180,6 +181,7 @@ func TestAFaultyPackIsRefused(t *testing.T) {
 		{"nina/tools.yaml", "read: true", "reads: true", "reads"},
 		{"nina/readings.yaml", "RADIO_STOPPED", "RADIO_OFF", "RADIO_OFF"},
 		{"nina/bounds.options", "RadioPlay.station", "RadioPlay.channel", "channel"},
+		{"nina/prompt.md", "# The radio", strings.Repeat("a", 2048), "more than 2048"},
 	} {
 		if _, err := ReadPack(filepath.Join(changed(t, c.file, c.old, c.new), "nina")); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s with %q: %v, want %q", c.file, c.new, err, c.want)
@@ -187,17 +189,81 @@ func TestAFaultyPackIsRefused(t *testing.T) {
 	}
 }
 
-// The record: the image's plugin stays when an installed one has its name or its number, and each is said.
+// Nothing of nina/ may lack.
+func TestAPackThatLacksAPartIsRefused(t *testing.T) {
+	for _, f := range []string{"messages.binpb", "bounds.options", "tools.yaml", "readings.yaml", "prompt.md", "rules/intent.yaml"} {
+		d := changed(t, "", "", "")
+		if err := os.Remove(filepath.Join(d, "nina", f)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReadPack(filepath.Join(d, "nina")); err == nil {
+			t.Errorf("without %s it is taken", f)
+		}
+	}
+	d := changed(t, "", "", "")
+	os.WriteFile(filepath.Join(d, "nina/readings.yaml"), nil, 0o644)
+	if _, err := ReadPack(filepath.Join(d, "nina")); err != nil { // rules that read nothing
+		t.Error(err)
+	}
+}
+
+// The record: a name of the image is the image's, whatever is in it; a number is given once; each is said.
 func TestTheRecord(t *testing.T) {
 	image := filepath.Dir(changed(t, "", "", ""))
 	same := filepath.Dir(changed(t, "plugin.yaml", "0.1.0", "9"))
 	number := filepath.Dir(changed(t, "plugin.yaml", "name: web-radio", "name: other"))
+	os.Rename(filepath.Join(number, "web-radio"), filepath.Join(number, "other"))
+	folder := filepath.Dir(changed(t, "plugin.yaml", "name: web-radio", "name: third"))
+	os.Rename(filepath.Join(folder, "web-radio"), filepath.Join(folder, "fourth"))
 	none := filepath.Dir(changed(t, "plugin.yaml", "id: 1", "id: 0"))
-	got, why := ReadRecord([]string{image, same, number, none, "/nowhere"})
+	got, why := ReadRecord([]string{image, same, number, folder, "/nowhere"})
 	if len(got) != 1 || got[0].Version != "0.1.0" || got[0].Rules() != "web_radio" || got[0].Title != "Web Radio" {
 		t.Fatalf("%+v", got)
 	}
-	if s := strings.Join(why, "\n"); len(why) != 3 || !strings.Contains(s, "there already") || !strings.Contains(s, "web-radio's") || !strings.Contains(s, "1 to 65535") {
+	if s := strings.Join(why, "\n"); len(why) != 3 || !strings.Contains(s, "there already") || !strings.Contains(s, "web-radio's") || !strings.Contains(s, "its folder's is not") {
 		t.Fatal(s)
+	}
+	// the image's is refused, or has nothing for her: the installed one still does not stand in for it
+	bare := filepath.Dir(changed(t, "", "", ""))
+	os.RemoveAll(filepath.Join(bare, "web-radio", "nina"))
+	for _, first := range []string{none, bare} {
+		if got, why := ReadRecord([]string{first, same}); len(got) != 0 {
+			t.Errorf("%+v %v", got, why)
+		}
+	}
+	if got, _ := ReadRecord([]string{same}); len(got) != 1 { // CONTROL
+		t.Error("alone it is not taken")
+	}
+}
+
+// IVI Core's rule for the two roots, on the cases of its own test (ivx-hmi tests/plugin/manifest_check.cpp).
+func TestTheRoots(t *testing.T) {
+	here := machines[runtime.GOARCH]
+	image := "build: agl-1\nmachine: " + here + "\nqt: 6.12.0\nfacilities: [ivx-view/1]\nplugins: {install: true, listing: {repo: a/b, commit: " + strings.Repeat("a", 40) + "}}\n"
+	f := filepath.Join(t.TempDir(), "platform.yaml")
+	for _, c := range []struct {
+		old, new, why string
+		both          bool
+	}{
+		{"", "", "", true}, // CONTROL
+		{"install: true", "install: false", "", false},
+		{image[strings.Index(image, "plugins:"):], "", "", false},
+		{"install: true", "install: yes", "true or false", false},
+		{"install: true, ", "", "true or false", false},
+		{"machine: " + here, "machine: riscv", "not this one's", false},
+		{"qt: 6.12.0", "qt: 6.12", "qt is not valid", false},
+		{"build: agl-1\n", "", "build is missing", false},
+		{strings.Repeat("a", 40), "main", "listing is not valid", false},
+		{"a/b", "https://a/b", "listing is not valid", false},
+		{"build:", "extra: 1\nbuild:", "extra", false},
+	} {
+		os.WriteFile(f, []byte(strings.Replace(image, c.old, c.new, 1)), 0o644)
+		got, why := Roots("i", "v", f)
+		if (len(got) == 2) != c.both || got[0] != "i" || (why != nil) != (c.why != "") || why != nil && !strings.Contains(why.Error(), c.why) {
+			t.Errorf("%q: %v, %v", c.new, got, why)
+		}
+	}
+	if got, why := Roots("i", "v", "/nowhere"); len(got) != 1 || why == nil {
+		t.Error(got, why)
 	}
 }

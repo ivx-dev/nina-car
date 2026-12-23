@@ -62,7 +62,9 @@ type personaHost struct {
 	reg     *personas.Registry
 	d       personaDialogue
 	asksAs  func() string
-	charter string // Nina's own charter's text (her config's charter file)
+	charter string        // Nina's own charter's text (her config's charter file)
+	plugins func() string // what the installed plugins add to whoever is here (port.Agent.Prompt); nil: none
+	system  string        // what she was last given
 	path    string
 	k       kept
 }
@@ -95,9 +97,10 @@ func personaDirs(roots []string) []string {
 	return out
 }
 
-func newPersonaHost(d personaDialogue, asksAs func() string, charter, path string, roots []string, ninaVoice string) *personaHost {
+func newPersonaHost(d personaDialogue, asksAs func() string, charter string, plugins func() string, path string, roots []string, ninaVoice string) *personaHost {
 	nina := &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
-	h := &personaHost{reg: personas.NewRegistry(nina, personaDirs(roots)), d: d, asksAs: asksAs, charter: charter, path: path}
+	h := &personaHost{reg: personas.NewRegistry(nina, personaDirs(roots)), d: d, asksAs: asksAs, charter: charter, plugins: plugins, path: path}
+	h.system = withPlugins(charter, plugins)
 	h.k.NinaVoice = ninaVoice
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &h.k)
@@ -109,10 +112,10 @@ func newPersonaHost(d personaDialogue, asksAs func() string, charter, path strin
 }
 
 // systemFor: the system prompt of who is here: Nina's charter as it is; a stand-in's character, its slots filled with
-// the car's words, the car's rules under it.
+// the car's words, the car's rules under it. Then, for either, what is plugged in.
 func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
 	if !b.StandsIn {
-		return h.charter, nil
+		return withPlugins(h.charter, h.plugins), nil
 	}
 	var missing []string
 	ch := slot.ReplaceAllStringFunc(b.CharacterMD, func(m string) string {
@@ -126,7 +129,40 @@ func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
 	if len(missing) > 0 {
 		return "", fmt.Errorf("%s's character leaves %s to where it is, and the car has no words for it", b.Said, strings.Join(missing, ", "))
 	}
-	return strings.Replace(standinCharter, "{{character}}", strings.TrimSpace(ch), 1), nil
+	return withPlugins(strings.Replace(standinCharter, "{{character}}", strings.TrimSpace(ch), 1), h.plugins), nil
+}
+
+func withPlugins(system string, plugins func() string) string {
+	if plugins != nil {
+		if p := plugins(); p != "" {
+			return strings.TrimRight(system, "\n") + "\n\n" + p + "\n"
+		}
+	}
+	return system
+}
+
+// refresh gives whoever is here the parts of the plugins as they are installed now. It ends her conversation, so it is
+// for the moment she fell asleep; with nothing changed it does nothing.
+func (h *personaHost) refresh() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b, err := h.reg.Get(h.k.Active)
+	if err != nil {
+		return // who is here was taken away: said when she next starts
+	}
+	system, err := h.systemFor(b)
+	if err == nil && system == h.system {
+		return
+	}
+	if err == nil {
+		err = h.d.SetPersona(system, b.Names, "") // her voice stays
+	}
+	if err != nil {
+		h.d.Log("persona_error", map[string]any{"name": b.Name, "err": "the plugins' parts: " + err.Error()})
+		return
+	}
+	h.system = system
+	h.d.Log("plugins_told", map[string]any{"bytes": len(system)})
 }
 
 // apply makes b who is here; the others' names are not hers to answer to.
@@ -142,6 +178,7 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	if err := h.d.SetPersona(system, b.Names, voice); err != nil {
 		return err
 	}
+	h.system = system
 	var others []string
 	for _, o := range h.reg.List() {
 		if o.Name != b.Name {

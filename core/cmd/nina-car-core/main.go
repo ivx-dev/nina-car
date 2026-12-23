@@ -21,7 +21,9 @@ func main() {
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
 	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
 	rulesDirs := flag.String("rules", "", "the plugins of her rules installed for the car: folders, colon separated (each a plugin or a folder of them); she starts only on one built on the car's director")
-	pluginDirs := flag.String("plugins", "", "the folders of the car's installed plugins, colon separated, the image's first: each attaches to her port (Theia)")
+	pluginDir := flag.String("plugins", "", "the folder of the image's plugins (IVX: "+port.ImagePlugins+"): each attaches to her port (Theia); none: no port")
+	installedDir := flag.String("installed-plugins", port.InstalledPlugins, "the folder of the plugins installed on the device: read only where -platform allows it")
+	platform := flag.String("platform", port.PlatformFile, "what the image says of itself: whether plugins may be installed")
 	flag.String("tipc", "", "her port's address, as Theia's supervisor passes it (read by Theia's runtime)")
 	flag.Parse()
 	if *home == "" {
@@ -45,8 +47,11 @@ func main() {
 		rules = strings.Split(*rulesDirs, ":")
 	}
 	var plugins []string
-	if *pluginDirs != "" {
-		plugins = strings.Split(*pluginDirs, ":")
+	if *pluginDir != "" {
+		var why error
+		if plugins, why = port.Roots(*pluginDir, *installedDir, *platform); why != nil {
+			log.Print(why)
+		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins})
 	if err != nil {

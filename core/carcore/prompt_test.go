@@ -1,0 +1,112 @@
+package carcore
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	"github.com/nina-ai-dev/nina-core/core"
+)
+
+// installed is a root with the test plugin in it, its prompt.md this text.
+func installed(t *testing.T, prompt string) string {
+	t.Helper()
+	root := t.TempDir()
+	if out, err := exec.Command("cp", "-r", "port/testdata/web-radio", root).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "web-radio/nina/prompt.md"), []byte(prompt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// What her mind is told of a plugin is read from the installed folder: no plugin process runs here, and not even her
+// port is open. CONTROLS: another text in the file is another prompt; an empty root adds nothing.
+func TestAnInstalledPluginIsInHerPromptWithNoProcess(t *testing.T) {
+	for _, c := range []struct{ name, root, want string }{
+		{"installed", installed(t, "The radio has stations. Marked: heron."), "Marked: heron."},
+		{"another file", installed(t, "The radio has stations. Marked: osprey."), "Marked: osprey."},
+		{"nothing installed", t.TempDir(), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			url, system := systemMind(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			sock := socket(t)
+			car, err := Open(ctx, Options{Home: carHome(t, url, ""), Grpc: "unix:" + sock, Plugins: []string{c.root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := car.D.StartPluginsWatched(ctx); err != nil { // her panel and her dialogue; not car.Run: no port
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- car.D.Run(ctx) }()
+			defer func() { cancel(); <-done }()
+			cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cc.Close()
+			if _, err := panelv1.NewPanelClient(cc).Do(ctx, &panelv1.Action{Action: "type", Arg: "hello"}, grpc.WaitForReady(true)); err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			for end := time.Now().Add(20 * time.Second); time.Now().Before(end) && got == ""; time.Sleep(20 * time.Millisecond) {
+				got, _ = system()
+			}
+			if !strings.Contains(got, "You are Nina") {
+				t.Fatalf("her charter is not in it:\n%s", got)
+			}
+			if strings.Contains(got, "# What is plugged in") != (c.want != "") || !strings.Contains(got, c.want) || strings.Count(got, "Marked:") > 1 {
+				t.Errorf("want %q in it:\n%s", c.want, got)
+			}
+			t.Logf("%d bytes", len(got))
+		})
+	}
+}
+
+// Whoever is here has the plugins' parts. One installed while she is awake is told when she falls asleep, once.
+func TestThePluginsPartsGoToWhoeverIsHere(t *testing.T) {
+	root := t.TempDir()
+	persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
+	d, parts := &fakeDialogue{}, "# What is plugged in\n\nThe radio."
+	h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina.", func() string { return parts }, filepath.Join(t.TempDir(), "persona.json"), []string{root}, "Kore")
+	h.refresh()
+	if d.system != "" {
+		t.Fatalf("nothing changed, and she is told anew: %q", d.system)
+	}
+	if _, err := h.Action("persona", "elio"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(d.system, parts) || strings.Contains(d.system, "You are Nina.") || d.voice != "Enceladus" {
+		t.Fatalf("%q, voice %s", d.system, d.voice)
+	}
+	parts += "\n\nThe mail."
+	h.refresh()
+	if !strings.Contains(d.system, "The mail.") || strings.Contains(d.system, "You are Nina.") || d.voice != "" {
+		t.Fatalf("%q, voice %q", d.system, d.voice)
+	}
+	d.system = ""
+	h.refresh()
+	if d.system != "" {
+		t.Error("told twice")
+	}
+	parts, d.fail = "", errors.New("no") // refused: tried again the next time
+	h.refresh()
+	d.fail = nil
+	h.refresh()
+	if d.system == "" || strings.Contains(d.system, "plugged in") {
+		t.Errorf("%q", d.system)
+	}
+}

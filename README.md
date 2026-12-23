@@ -49,11 +49,16 @@ An image installs these of the plugin, and nothing else of `domains/` is read:
 
 ## Her port to the plugins
 
-`-plugins DIR[:DIR]` names the folders of installed plugins, the image's first. Each plugin is a process of its own with
+`-plugins DIR` names the folder of the image's plugins, on IVX `/usr/share/ivx/plugins`. Those installed on the device,
+in `/var/lib/ivx/plugins` (`-installed-plugins`), are read only where `/etc/ivx/platform.yaml` (`-platform`) allows it, by
+IVI Core's own rule (`port/platform.go`). Each plugin is a process of its own with
 a Theia node, and Theia's supervisor starts it, as it starts her. It attaches to her node `NinaAgent` (TIPC type
 0xd0495305, instance 0) and her core then loads its rules. Her voice has its tools from its folder `nina/`: nothing of
 any plugin is compiled into her.
 
+- Its words, its rules and its text for her system prompt (`nina/prompt.md`, 2 KiB at most) are read from that folder on
+  the disk, never from the process. So the prompt follows what is installed, not what runs. Of a plugin installed while
+  she runs she has the tools at once, and its text when she next falls asleep, because a new prompt ends a conversation.
 - A tool is an operation of the plugin's own interface. She makes the typed request from `nina/messages.binpb`.
 - A deed is asked of her director, then of the plugin's own rules on its state of that moment, and then called once.
 - An answer "started" is not the end: the plugin's state settles the deed. She reads it when the plugin says that it

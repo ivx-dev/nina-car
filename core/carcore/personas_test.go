@@ -70,7 +70,7 @@ const elioMD = "# Elio\n\n{{premises.intro}}\n\nYou're covering for Nina today. 
 func host(t *testing.T, d *fakeDialogue, as string, roots ...string) (*personaHost, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "persona.json")
-	return newPersonaHost(d, func() string { return as }, "You are Nina, riding along in the car.", path, roots, "Kore"), path
+	return newPersonaHost(d, func() string { return as }, "You are Nina, riding along in the car.", nil, path, roots, "Kore"), path
 }
 
 // The owner chooses a stand-in: its character with the car's words in its slots and the car's rules under it, its
@@ -164,7 +164,7 @@ func TestWhatCannotStandInIsRefusedInWords(t *testing.T) {
 	}
 	os.WriteFile(path, []byte(`{"active":"teodor","nina_voice":"Kore"}`), 0o600)
 	d2 := &fakeDialogue{}
-	h2 := newPersonaHost(d2, func() string { return core.Owner }, "N", path, []string{root}, "")
+	h2 := newPersonaHost(d2, func() string { return core.Owner }, "N", nil, path, []string{root}, "")
 	h2.start()
 	if e := d2.last("persona_error"); e == nil || e["instead"] != "nina" {
 		t.Fatalf("a kept choice that no longer loads: %v", d2.logs)
