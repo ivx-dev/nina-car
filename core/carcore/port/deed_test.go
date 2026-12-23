@@ -186,7 +186,7 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 		{"heard, the event lost", "RADIO_PLAYING", "", false, false, 5 * time.Second, `"status":"confirmed"`, false},
 		{"no sound", "RADIO_STOPPED", "RADIO_STATION_NO_SOUND", false, true, time.Second, `"status":"failed"`, true},
 		{"stopped on the screen", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, false},
-		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, "did not happen in its time", false},
+		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, `"status":"unknown"`, false},
 		{"its state cannot be read", "", "", true, false, 5 * time.Second, `"status":"unknown"`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

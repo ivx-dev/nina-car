@@ -335,7 +335,7 @@ func TestPortLiveDeeds(t *testing.T) {
 	}
 	// CONTROL: a state that never comes
 	r.play("Never FM")
-	if took := r.settled(4, "failed"); took < 2500*time.Millisecond || len(r.rows("package-carry-later", "did not happen in its time")) != 1 {
+	if took := r.settled(4, "unknown"); took < 2500*time.Millisecond || len(r.rows("package-carry-later", "still under way")) != 1 {
 		t.Errorf("settled after %v", took)
 	}
 	// slower than she waits: not known, and its own event settles it

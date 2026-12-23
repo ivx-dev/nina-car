@@ -5,7 +5,7 @@ fixed by its name (`node/apps/WebRadioPlugin/impl/WebRadioPlugin_handlers.cc`), 
 
 | Folder | |
 |---|---|
-| `plugin.yaml`, `nina/` | what an installed plugin brings for her. `messages.binpb` and `bounds.options` come from `node/gen.sh`, `rules/build` from `build-rules.sh`, its `sha256` from `go test ./carcore/port -run Digest -update` |
+| `plugin.yaml`, `nina/` | what an installed plugin brings for her. `messages.binpb` and `bounds.options` come from `node/gen.sh`, `rules/build` from `build-rules.sh`, its `sha256` from `go run ./cmd/nina-plugin-check -write DIR`, which also says what is wrong with a plugin's folder |
 | `node/` | its process: a Theia node, from `theia init --kind plugin`, its view left out |
 
 The tests of `port` need none of it built. The live tests (`go test ./carcore -run PortLive`) need the process and Theia's

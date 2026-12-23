@@ -279,8 +279,8 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 	case !x.While.of(s):
 		l.settle(&core.Carried{Status: "failed", Text: Words(s)})
 		aloud = x.Say != nil && s.Get(x.Say).Enum() != 0
-	case d.due:
-		l.settle(&core.Carried{Status: "failed", Text: "it did not happen in its time"})
+	case d.due: // not a failure: a radio that waits for a phone call to end plays after it
+		l.settle(&core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
 	}
 	l.mu.Unlock()
 	if aloud {

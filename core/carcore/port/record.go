@@ -66,6 +66,11 @@ func ReadRecord(roots []string) (found []Installed, why []string) {
 	return found, why
 }
 
+// ReadPlugin is the plugin of one folder.
+func ReadPlugin(dir string) (Installed, error) {
+	return readInstalled(filepath.Join(dir, "plugin.yaml"))
+}
+
 func readInstalled(file string) (Installed, error) {
 	b, err := os.ReadFile(file)
 	if err != nil {

@@ -1,6 +1,6 @@
 #!/bin/sh
-# nina/rules/build: what of the rules she loads. METISC: metis-lang's compiler; ONTOLOGY: nina-narratives' ontology/;
-# GO_CORE: nina-car's core/ (for the digest).
+# nina/rules/build: what of the rules she loads. METISC: metis-lang's compiler; ONTOLOGY: nina-narratives' ontology/.
+
 set -eu
 cd "$(dirname "$0")/nina/rules"
 home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
