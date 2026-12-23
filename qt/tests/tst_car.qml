@@ -251,4 +251,72 @@ TestCase {
         compare(line.text, "asleep");
         compare(line.Accessible.description, "");
     }
+
+    // the bubbles drawn now in her chat, by whose: a page opened anew in Live; here her Presenter outlives a panel, so the
+    // judgement is on the last lines drawn
+    function bubbles(who) {
+        const chat = findChild(car, "chat"), out = [];
+        for (let k = 0; k < chat.count; k++) { const it = chat.itemAtIndex(k); if (it && it.mine === (who === "you")) out.push(it.text); }
+        return out;
+    }
+    // tests/topbar.spec.mjs: "mic and voice switch her preferences"
+    function test_13_live_micAndVoiceSwitchHerPreferences() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ prefs: { mic: false, voice: true } });
+        const mic = findChild(car, "car-mic"), voice = findChild(car, "car-voice");
+        tryCompare(mic, "on", false); tryCompare(voice, "on", true);
+        fake.clearCalls();
+        mouseClick(mic);
+        tryVerify(() => fake.calls().some(c => c.call === "SetPrefs" && c.mic === true), 5000, "{mic: true} asked");
+        tryCompare(mic, "on", true);
+        mouseClick(voice);
+        tryVerify(() => fake.calls().some(c => c.call === "SetPrefs" && c.voice === false), 5000, "{voice: false} asked");
+        tryCompare(voice, "on", false);
+    }
+    // tests/chat.spec.mjs: "a spoken turn and her reply" (its first step, the person's words as they are heard, cannot be
+    // sent: her panel's protocol has no interim)
+    function test_14_live_aSpokenTurnAndHerReply() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ status: { awake: true, mind: true, hearing: true } });
+        fake.push({ turn: { text: "what time is it" } });
+        fake.push({ status: { hearing: false, replying: true } });
+        fake.push({ said: { text: "It's nine " } });
+        fake.push({ said: { text: "in the morning." } });
+        fake.push({ replyDone: { said: "It's nine in the morning." } });
+        tryVerify(() => bubbles("nina").slice(-1)[0] === "It's nine in the morning.", 5000, "her reply: " + bubbles("nina").slice(-2));
+        compare(bubbles("you").slice(-1)[0], "what time is it");
+        const lines = Presenter.conversation.map(l => l.text);
+        compare(lines.filter(x => x === "what time is it").length, 1, "the turn once");
+        compare(lines.filter(x => x.indexOf("It's nine") === 0).length, 1, "her reply once, whole: " + lines.slice(-3));
+    }
+    // tests/chat.spec.mjs: "her explanation joins the conversation"
+    function test_15_live_herExplanationJoinsTheConversation() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ explanation: { text: "The night scene turned the light off." } });
+        tryVerify(() => bubbles("nina").slice(-1)[0] === "The night scene turned the light off.");
+    }
+    // tests/shell.spec.mjs: "her conversation so far is shown on a screen starting now"
+    function test_16_live_herConversationSoFarOnAScreenStartingNow() {
+        const at = Math.floor(Date.now() / 1000) - 60; // a minute ago
+        fake.drop();
+        fake.setConversation([{ at: at, turn: { text: "what is the weather tomorrow" } },
+                              { at: at + 2, replyDone: { said: "Cloudy, eight degrees." } }]);
+        fake.up();
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => bubbles("nina").indexOf("Cloudy, eight degrees.") >= 0, 5000, "her reply drawn: " + bubbles("nina"));
+        verify(bubbles("you").indexOf("what is the weather tomorrow") >= 0);
+        fake.setConversation([]);
+    }
+    // tests/shell.spec.mjs: "her screen loads" (its part a car has: her card, its state "asleep"; no side page, no
+    // address looked for: a car's view has no shell)
+    function test_17_live_herScreenLoads() {
+        fake.push({ status: liveAsleep });
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        tryCompare(findChild(car, "car-state"), "text", "asleep");
+        verify(shown("face"));
+    }
 }
