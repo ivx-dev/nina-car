@@ -47,6 +47,24 @@ An image installs these of the plugin, and nothing else of `domains/` is read:
 | `domains/build/` | the image itself |
 | `domains/ontology/port/her.rows` | from nina-narratives, at the commit the image was built from. In the plugin's repository `domains/ontology` is a link, so the file has to be put there. Without it she does not start |
 
+## Her port to the plugins
+
+`-plugins DIR[:DIR]` names the folders of installed plugins, the image's first. Each plugin is a process of its own with
+a Theia node, and Theia's supervisor starts it, as it starts her. It attaches to her node `NinaAgent` (TIPC type
+0xd0495305, instance 0) and her core then loads its rules. Her voice has its tools from its folder `nina/`: nothing of
+any plugin is compiled into her.
+
+- A tool is an operation of the plugin's own interface. She makes the typed request from `nina/messages.binpb`.
+- A deed is asked of her director, then of the plugin's own rules on its state of that moment, and then called once.
+- An answer "started" is not the end: the plugin's state settles the deed. She reads it when the plugin says that it
+  changed, and once more when the tool's `within_ms` is over.
+- When its process ends, a call that is out and a deed that is only sent end as not known. Its tools stay hers and say
+  that it is not running, until it attaches again.
+
+The messages both sides share are `core/carcore/port/model/system/ivx_plugin/package.art`, and
+`core/carcore/port/testdata/web-radio` is a small plugin that shows every file. Without `-plugins` she opens no port, and
+Theia is not needed. With it, a taken address ends her with exit code 78, which the supervisor does not restart.
+
 ## Build and test
 
 Qt 6.8 or later with QtGrpc/QtProtobuf, ShaderTools and Svg (QtImageFormats for her WebP scenes), CMake 3.25, Ninja,
