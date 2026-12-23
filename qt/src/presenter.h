@@ -33,6 +33,7 @@ class Presenter : public QObject {
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
   Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
+  Q_PROPERTY(QVariantMap standIn READ standIn NOTIFY whoChanged)    // who stands in for her now (Persona: name, said, face…); {}: she
   Q_PROPERTY(QString profile READ profile CONSTANT)                 // the profile this window is ("": none)
   Q_PROPERTY(QString opened READ opened NOTIFY openedChanged)       // the last address opened in the browser (her setup)
   Q_PROPERTY(int raised READ raised NOTIFY openedChanged)           // times a second launch brought this window to the front
@@ -56,6 +57,7 @@ public:
   QVariantMap panel() const { return panel_; }
   QString fault() const { return fault_; }
   QString account() const { return account_; }
+  QVariantMap standIn() const { return standIn_; }
   QString profile() const { return profile_; }
   QString opened() const { return opened_; }
   int raised() const { return raised_; }
@@ -86,6 +88,7 @@ signals:
   void statusChanged();
   void prefsChanged();
   void stateChanged();
+  void whoChanged();
   void pluginsChanged();
   void cardsChanged();
   void saidChanged();
@@ -104,7 +107,7 @@ private:
   Screen *screen_;
   QUrl assets_;
   bool up_ = false;
-  QVariantMap status_, prefs_, choices_, cards_, codes_, panel_;
+  QVariantMap status_, prefs_, choices_, cards_, codes_, panel_, standIn_;
   QString fault_, account_, profile_, opened_;
   bool setupDue_ = false;
   bool nativeSetup_ = false; // her setup is her window's own page (GoogleSetup)
@@ -124,5 +127,6 @@ private:
   void takeEvent(const QJsonObject &e);
   void takeConversation(const QJsonArray &events);
   void takePlugins(const QJsonArray &ps);
+  void takePersonas(const QJsonArray &ps);
   Port::Answer answer(const QJSValue &done, const QString &what);
 };

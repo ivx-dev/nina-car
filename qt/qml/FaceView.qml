@@ -24,7 +24,14 @@ Item {
         const d = new Date(), day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
         return personas[(day * 7 + d.getFullYear()) % personas.length];
     }
-    function frame(name) { return Presenter.assets.toString().replace(/\/?$/, "/") + "personas/" + persona + "/" + name + ".webp"; }
+    // who stands in for her now (a persona package: her core says its face's folder on this machine and the name it is
+    // called by): its frames, the same six; she herself: her own look
+    readonly property string standInFace: Presenter.standIn.face || ""
+    readonly property string herName: Presenter.standIn.said || "Nina"
+    function frame(name) {
+        if (standInFace) return "file://" + standInFace.replace(/\/?$/, "/") + name + ".webp";
+        return Presenter.assets.toString().replace(/\/?$/, "/") + "personas/" + persona + "/" + name + ".webp";
+    }
 
     Rectangle { anchors.fill: parent; color: Theme.ground }
     Rectangle { // her orb, large, while her face loads or where it can't be read
@@ -276,7 +283,8 @@ Item {
         Label {
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""
-            text: face.car ? "Say “Nina”." : "Say “Nina”, or write to her."
+            objectName: "hint"
+            text: face.car ? "Say “" + face.herName + "”." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
             color: Theme.empty
         }
         RowLayout {

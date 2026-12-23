@@ -96,4 +96,23 @@ TestCase {
         fake.setConversation([]); // the next tests start from none
     }
     function isAncestor(a, b) { for (let x = b; x; x = x.parent) if (x === a) return true; return false; }
+    // Who stands in for her: its face's frames from the folder her core names, and the name it is called by; she
+    // herself again: her own look and name. CONTROL first: her own.
+    function test_9_whoStandsInShowsItsFaceAndName() {
+        car = createTemporaryObject(carC, tc);
+        const own = String(findChild(car, "face").source);
+        verify(own.indexOf("/personas/") > 0, "her own look: " + own);
+        const dir = String(Presenter.assets).replace(/^file:\/\//, "").replace(/\/?$/, "/") + "personas/contact";
+        fake.push({ personas: { personas: [{ name: "nina", said: "Nina" },
+            { name: "elio", said: "Elio", standsIn: true, here: true, voice: "Enceladus", face: dir }] } });
+        tryCompare(Presenter.standIn, "said", "Elio");
+        tryVerify(() => String(findChild(car, "face").source) === "file://" + dir + "/neutral.webp", 2000, "its face from the folder her core names");
+        tryCompare(findChild(car, "face"), "status", Image.Ready);
+        compare(findChild(car, "hint").text, "Say “Elio”.");
+        fake.push({ personas: { personas: [{ name: "nina", said: "Nina", here: true }, // someone here who does not stand in: she
+            { name: "elio", said: "Elio", standsIn: true, face: dir }] } });
+        tryVerify(() => String(findChild(car, "face").source) === own, 2000, "her own look again");
+        compare(findChild(car, "hint").text, "Say “Nina”.");
+        verify(!Presenter.standIn.said, "nobody stands in");
+    }
 }

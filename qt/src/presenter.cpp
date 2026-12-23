@@ -65,6 +65,7 @@ void Presenter::takeState(const QJsonObject &s) {
   }
   const QJsonObject facts = s.value("facts").toObject();
   takePlugins(facts.value("plugins").toArray());
+  takePersonas(facts.value("personas").toArray());
   panel_ = facts.value("panel").toObject().toVariantMap();
   account_ = facts.value("account").toString();
   if (aside_ >= 0) { if (asideOut_) asideAgain_ = true; else tellAside(); } // her core started again: aside is not kept
@@ -102,6 +103,19 @@ void Presenter::takePlugins(const QJsonArray &ps) {
   emit pluginsChanged();
 }
 
+// takePersonas: who can be here (Facts.personas, the event personas): the one here now, when it stands in for her. None
+// here, or she herself: {} (her view's own faces and her own name).
+void Presenter::takePersonas(const QJsonArray &ps) {
+  QVariantMap who;
+  for (const auto &p : ps) {
+    const QJsonObject o = p.toObject();
+    if (o.value("here").toBool() && o.value("standsIn").toBool()) { who = o.toVariantMap(); break; }
+  }
+  if (who == standIn_) return;
+  standIn_ = who;
+  emit whoChanged();
+}
+
 void Presenter::takeEvent(const QJsonObject &e) {
   if (e.contains("status")) { status_ = e.value("status").toObject().toVariantMap(); emit statusChanged(); }
   else if (e.contains("screen")) screen_->follow(e.value("screen").toObject());
@@ -120,7 +134,8 @@ void Presenter::takeEvent(const QJsonObject &e) {
     if (c.value("qr").toString().isEmpty() && c.value("text").toString().isEmpty()) codes_.remove(k);
     else codes_.insert(k, QVariantMap{{"qr", c.value("qr").toString()}, {"text", c.value("text").toString()}});
     emit cardsChanged();
-  } else if (e.contains("plugins")) { // her settings: her plugins, and her account when she signed in since her state
+  } else if (e.contains("personas")) takePersonas(e.value("personas").toObject().value("personas").toArray());
+  else if (e.contains("plugins")) { // her settings: her plugins, and her account when she signed in since her state
     const QJsonObject p = e.value("plugins").toObject();
     const QString a = p.value("account").toString();
     if (!a.isEmpty() && a != account_) { account_ = a; emit stateChanged(); }
