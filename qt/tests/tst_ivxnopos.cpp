@@ -45,6 +45,38 @@ private slots:
     QVERIFY(!IvxControl::nopos("eglfs"));
   }
 
+  // Contract 2's lines are hers only after the System UI said "speaks 2": before, an ask is refused and no state is
+  // said (it would kill her for them); after, the state kept is said at once, each change once, and only the
+  // contract's words.
+  void contractTwoOnlyWhenTheSystemUiSpeaksIt() {
+    QQuickWindow w;
+    IvxControl c(&w, pipe_[0], out_, [] {}, true);
+    int told = 0;
+    connect(&c, &IvxControl::asksChanged, this, [&told] { ++told; });
+    c.ready("ivx-nina");
+    c.state("asleep");
+    QVERIFY(!c.ask("home"));
+    QVERIFY(!c.asks());
+    QCOMPARE(lines(), QList<QByteArray>{"ivx.persona/1 ready ivx-nina nopos"}); // CONTROL: contract 1, nothing more
+    c.state("hearing");
+    c.line("speaks 2");
+    QVERIFY(c.asks());
+    QCOMPARE(told, 1);
+    QCOMPARE(lines().last(), QByteArray("state hearing")); // the one kept, not the first
+    c.line("speaks 2");
+    c.state("hearing");
+    QCOMPARE(lines().size(), 2); // said once
+    c.state("singing");          // no word of the contract: not said, the state stays
+    QCOMPARE(lines().size(), 2);
+    c.state("speaking");
+    QVERIFY(c.ask("home"));
+    QVERIFY(c.ask("small"));
+    QVERIFY(!c.ask("hide"));
+    QVERIFY(!c.ask("home now"));
+    QCOMPARE(lines().mid(2), (QList<QByteArray>{"state speaking", "ask home", "ask small"}));
+    QCOMPARE(told, 1);
+  }
+
   void noposSaysNoPosition_data() {
     QTest::addColumn<bool>("nopos");
     QTest::newRow("nopos") << true;

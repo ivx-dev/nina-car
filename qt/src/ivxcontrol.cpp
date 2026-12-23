@@ -36,7 +36,27 @@ void IvxControl::readable() {
   }
 }
 
+bool IvxControl::ask(const QString &what) {
+  if (!two_ || (what != QLatin1String("home") && what != QLatin1String("small"))) return false;
+  print("ask " + what.toLatin1());
+  return true;
+}
+
+void IvxControl::state(const QByteArray &s) {
+  static const QList<QByteArray> words{"asleep", "awake", "hearing", "speaking", "away"};
+  if (!words.contains(s) || s == state_) return;
+  state_ = s;
+  if (two_) print("state " + s);
+}
+
 void IvxControl::line(const QByteArray &l) {
+  if (l == "speaks 2") { // from now on it takes her state and her asks
+    if (two_) return;
+    two_ = true;
+    if (!state_.isEmpty()) print("state " + state_);
+    emit asksChanged();
+    return;
+  }
   const QList<QByteArray> p = l.split(' ');
   if (p.size() != 7 || p[0] != "place") return;
   bool ok = true;

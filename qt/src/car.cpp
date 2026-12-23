@@ -123,6 +123,12 @@ int main(int argc, char **argv) {
       }).detach();
       app.quit();
     }, IvxControl::nopos(QGuiApplication::platformName()), &app);
+    // contract 2: what stands for her in the System UI's bar shows her mood, and her picture's home and "small"
+    // buttons are its doing (shown by the view only while it takes them)
+    control->state(p->mood().toLatin1());
+    QObject::connect(p, &Presenter::moodChanged, control, [p, control] { control->state(p->mood().toLatin1()); });
+    QObject::connect(control, &IvxControl::asksChanged, p, [p, control] { p->setHostAsks(control->asks()); });
+    QObject::connect(p, &Presenter::hostAsk, control, [control](const QString &what) { control->ask(what); });
     control->ready(cl.value("app-id"));
     return app.exec();
   }

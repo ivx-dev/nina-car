@@ -34,6 +34,8 @@ class Presenter : public QObject {
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
   Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
   Q_PROPERTY(QVariantMap standIn READ standIn NOTIFY whoChanged)    // who stands in for her now (Persona: name, said, face…); {}: she
+  Q_PROPERTY(bool hostAsks READ hostAsks WRITE setHostAsks NOTIFY hostAsksChanged) // the System UI that hosts her takes askHost (a car's; else false)
+  Q_PROPERTY(QString mood READ mood NOTIFY moodChanged)             // asleep, awake, hearing, speaking, away: for what stands for her elsewhere
   Q_PROPERTY(QString profile READ profile CONSTANT)                 // the profile this window is ("": none)
   Q_PROPERTY(QString opened READ opened NOTIFY openedChanged)       // the last address opened in the browser (her setup)
   Q_PROPERTY(int raised READ raised NOTIFY openedChanged)           // times a second launch brought this window to the front
@@ -68,6 +70,12 @@ public:
   void setProfile(const QString &id, bool fresh) { profile_ = id; setupDue_ = fresh; }
   // openSetup: her guided setup (setup.html on her panel's web, as bound) in the default browser; with
   // NINA_QT_OPEN_LOG set (tests) only told (opened), no browser
+  // Her picture's buttons whose doing is her host's (a car's System UI: ivxcontrol.h): "home", "small". Nothing
+  // happens here: the host is asked, and does it. false: no host takes it (the buttons are not shown then).
+  bool hostAsks() const { return hostAsks_; }
+  void setHostAsks(bool on) { if (on != hostAsks_) { hostAsks_ = on; emit hostAsksChanged(); } }
+  Q_INVOKABLE bool askHost(const QString &what);
+  QString mood() const;
   Q_INVOKABLE void openSetup();
   Q_INVOKABLE void askSetup(); // her setup: in her own window when it has one (a profile's), else her panel's page
   void setNativeSetup(bool on) { nativeSetup_ = on; }
@@ -89,6 +97,9 @@ signals:
   void prefsChanged();
   void stateChanged();
   void whoChanged();
+  void hostAsksChanged();
+  void hostAsk(const QString &what); // askHost, while a host takes it
+  void moodChanged();
   void pluginsChanged();
   void cardsChanged();
   void saidChanged();
@@ -109,6 +120,9 @@ private:
   bool up_ = false;
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_, standIn_;
   QString fault_, account_, profile_, opened_;
+  bool hostAsks_ = false;
+  QString mood_; // as last told (moodChanged)
+  void tellMood();
   bool setupDue_ = false;
   bool nativeSetup_ = false; // her setup is her window's own page (GoogleSetup)
   bool inSetup_ = false, setupRestart_ = false; // her setup opened here; her core gone since (her setup's restart)

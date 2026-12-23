@@ -9,6 +9,14 @@
 // decision, 2026-12-22: (b) now; a geometry event in agl-shell upstream, (a), later).
 // Hidden, she keeps running (her stream, her state, her conversation); stdin closed: she ends within 1 s. She never
 // restarts herself: the System UI does, with backoff.
+// Contract 2's lines, hers only after the System UI has said that it takes them (it kills her for a line it does not
+// know; she ignores one she does not know, so each side lands when it is ready):
+//   System UI -> her, any time after her ready line:  speaks 2
+//   her -> System UI:  state asleep|awake|hearing|speaking|away    at once, and at each change: what stands for her in
+//                                                                  its bar shows (away: her core does not answer)
+//   her -> System UI:  ask home     the home icon on her picture: its Home, on its side of the screen
+//   her -> System UI:  ask small    her button: it hides her by `place ... 0`, as its own button did; she never
+//                                   hides herself
 #pragma once
 #include <QByteArray>
 #include <QObject>
@@ -31,8 +39,17 @@ public:
   static bool nopos(const QString &platformName) { return platformName.startsWith(QLatin1String("wayland")); }
   void ready(const QString &appId); // her window exists: tell the System UI
 
-  // one line from the System UI (without its newline): a place applied, anything else ignored
+  // one line from the System UI (without its newline): a place applied, "speaks 2" taken, anything else ignored
   void line(const QByteArray &line);
+
+  bool asks() const { return two_; } // the System UI takes her asks and her state
+  // what: home, small. false, and nothing said: the System UI does not take it, or it is no such word
+  bool ask(const QString &what);
+  // what stands for her shows: asleep, awake, hearing, speaking, away. Said when it changes; kept until it is taken
+  void state(const QByteArray &s);
+
+signals:
+  void asksChanged();
 
 private:
   void readable();
@@ -48,6 +65,8 @@ private:
   QSocketNotifier *notifier_ = nullptr;
   QByteArray buffer_;
   bool skipping_ = false; // the rest of a line too long
+  bool two_ = false;    // the System UI said "speaks 2"
+  QByteArray state_;    // the last state given ("": none yet)
   quint64 pending_ = 0; // the place waiting for a frame (0: none)
   QRect placed_;        // what the pending place asked for
 };

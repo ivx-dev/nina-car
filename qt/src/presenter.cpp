@@ -19,6 +19,9 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
   screen_ = new Screen(port, "qt-" + QUuid::createUuid().toString(QUuid::Id128).left(8), this);
   connect(port, &Port::state, this, &Presenter::takeState);
   connect(port, &Port::event, this, &Presenter::takeEvent);
+  connect(this, &Presenter::statusChanged, this, &Presenter::tellMood);
+  connect(this, &Presenter::linkChanged, this, &Presenter::tellMood);
+  mood_ = mood();
   connect(port, &Port::conversation, this, &Presenter::takeConversation);
   connect(port, &Port::link, this, [this](bool up) {
     if (up_ == up) return;
@@ -101,6 +104,29 @@ void Presenter::takeConversation(const QJsonArray &events) {
 void Presenter::takePlugins(const QJsonArray &ps) {
   plugins_ = ps.toVariantList();
   emit pluginsChanged();
+}
+
+// mood: what stands for her elsewhere shows (a car's bar: a circle and a microphone), from her status as her panel
+// tells it: her link down, away; else what she does, the loudest first.
+QString Presenter::mood() const {
+  if (!up_) return QStringLiteral("away");
+  if (status_.value("speaking").toBool()) return QStringLiteral("speaking");
+  if (status_.value("hearing").toBool()) return QStringLiteral("hearing");
+  if (status_.value("awake").toBool() || status_.value("heeding").toBool()) return QStringLiteral("awake");
+  return QStringLiteral("asleep");
+}
+
+void Presenter::tellMood() {
+  const QString m = mood();
+  if (m == mood_) return;
+  mood_ = m;
+  emit moodChanged();
+}
+
+bool Presenter::askHost(const QString &what) {
+  if (!hostAsks_ || (what != QLatin1String("home") && what != QLatin1String("small"))) return false;
+  emit hostAsk(what);
+  return true;
 }
 
 // takePersonas: who can be here (Facts.personas, the event personas): the one here now, when it stands in for her. None

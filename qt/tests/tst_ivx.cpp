@@ -52,6 +52,19 @@ private slots:
     QCOMPARE(her.exitCode(), 0);
   }
 
+  // Contract 2 with the real program: nothing of it before the System UI says "speaks 2" (the case above); then her
+  // state, one of the contract's words, and places go on as before.
+  void speaksTwoThenHerState() {
+    QCOMPARE(next(), QByteArray("ivx.persona/1 ready ivx-nina"));
+    send("speaks 2");
+    const QByteArray state = next();
+    QVERIFY2((QList<QByteArray>{"state asleep", "state awake", "state hearing", "state speaking", "state away"}).contains(state),
+             state.constData());
+    send("speaks 2"); // again: said once
+    send("place 1 910 0 370 400 1");
+    QCOMPARE(next(), QByteArray("applied 1 910 0 370 400 1"));
+  }
+
   void herAppId() {
     her.kill();
     her.waitForFinished();

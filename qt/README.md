@@ -79,6 +79,18 @@ On stdin/stdout, one line each way (at most 256 bytes; anything else on stdin is
     nina-car -> System UI   applied <rev> <x> <y> <w> <h> 1              shown there, after the next frame
                             applied <rev> <x> <y> <w> <h> 0              hidden, at once; her core, stream and state run on
 
+Contract 2's lines are hers only after the System UI has said `speaks 2` (it kills her for a line it does not know,
+she ignores one she does not know: each side lands when it is ready):
+
+    System UI -> nina-car   speaks 2                                     any time after her ready line
+    nina-car -> System UI   state asleep|awake|hearing|speaking|away     at once, and at each change (away: her core
+                                                                         does not answer): what stands for her in its bar
+                            ask home                                     the home icon on her picture
+                            ask small                                    her button: the System UI hides her by `place`
+
+For her view: `Presenter.mood`, `Presenter.hostAsks` (show the two buttons only then) and `Presenter.askHost("home")`,
+`Presenter.askHost("small")`.
+
 stdin closed: she ends within 1 s. She never restarts herself (the System UI does). Under Wayland (AGL) the
 compositor places her by app id (`--app-id`, default `ivx-nina`), so the position she reports is the placed one. On
 the host, with the System UI too:
