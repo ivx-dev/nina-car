@@ -29,6 +29,7 @@ TestCase {
         verify(!findChild(car, "top"), "not the desktop's top bar");
         verify(!shown("say"), "no typing: her voice the way in");
         verify(!shown("glyph-weather"), "no glyph for the card that is up");
+        verify(!shown("guest-open"), "no card over her face: the System UI draws it");
         verify(!shown("setup-open")); verify(!shown("aside"));
         verify(shown("face"), "her face");
         const f = findChild(car, "face");
@@ -36,17 +37,22 @@ TestCase {
         compare(f.fillMode, Image.PreserveAspectCrop); // covered: not stretched, not banded
     }
     // her bar on her picture, inside the panel: her microphone and voice switch her prefs as Live's card does; Home and
-    // "–" are asked of the System UI (wants), and change nothing of hers. CONTROL: before a press, nothing asked.
+    // "–" are asked of the System UI (Presenter.askHost: ivx.persona/2) and shown only while a host takes them; they change
+    // nothing of hers. CONTROL: no host, no Home and no "–".
+    SignalSpy { id: asked; target: Presenter; signalName: "hostAsk" }
     function test_7_herBarOnHerPicture() {
         car = createTemporaryObject(carC, tc);
-        const asked = [];
-        car.wants.connect((w) => asked.push(w));
+        asked.clear();
         tryVerify(() => Presenter.up);
+        Presenter.hostAsks = false;
+        verify(!shown("car-home") && !shown("car-small"), "CONTROL: no host, no Home and no –");
+        Presenter.hostAsks = true;
+        waitForRendering(car); // her bar laid out anew with the two buttons
         for (const n of ["car-bar", "car-name", "car-mic", "car-voice", "car-home", "car-small"]) {
             verify(shown(n), n + " shown"); verify(inside(findChild(car, n)), n + " inside the panel");
         }
+        verify(findChild(car, "car-home").mapToItem(car, 0, 0).x < findChild(car, "car-small").mapToItem(car, 0, 0).x, "Home, then –");
         compare(findChild(car, "car-bar").y, 0, "on her picture's top: no strip above it");
-        compare(asked, [], "CONTROL: nothing asked before a press");
         const mic = !!Presenter.prefs.mic, voice = !!Presenter.prefs.voice;
         mouseClick(findChild(car, "car-mic"));
         tryCompare(Presenter.prefs, "mic", !mic);
@@ -54,10 +60,12 @@ TestCase {
         tryCompare(Presenter.prefs, "voice", !voice);
         mouseClick(findChild(car, "car-home"));
         mouseClick(findChild(car, "car-small"));
-        compare(asked, ["home", "small"]);
+        compare(asked.count, 2);
+        compare(asked.signalArguments[0][0], "home"); compare(asked.signalArguments[1][0], "small");
         compare(!!Presenter.prefs.mic, !mic, "Home and small change nothing of hers");
         mouseClick(findChild(car, "car-mic")); mouseClick(findChild(car, "car-voice")); // as it was, for the next tests
         tryCompare(Presenter.prefs, "voice", voice);
+        Presenter.hostAsks = false;
     }
     function test_2_herReplyGrowsInsideIt() {
         car = createTemporaryObject(carC, tc);
@@ -82,10 +90,15 @@ TestCase {
         car.visible = true;
         tryVerify(() => shown("chat"));
     }
-    function test_4_theOpenCardInsideAndReachedByTab() {
+    // a card that is up (here her own weather) is drawn in the System UI's cards' area, never over her face: her view
+    // shows nothing of it, and Tab reaches her own controls (her glyphs, her bar) inside the panel. CONTROL: the record
+    // has a card up.
+    function test_4_noCardOverHerFaceAndTabReachesHerControls() {
         car = createTemporaryObject(carC, tc);
-        tryVerify(() => shown("guest-open"));
-        tryVerify(() => inside(findChild(car, "guest-open")), 2000, "her open card inside the panel");
+        tryCompare(Presenter.screen, "openGuest", "weather"); // CONTROL
+        wait(200);
+        verify(!shown("guest-open"), "no card over her face");
+        verify(!shown("stage-card"), "nor the stage");
         car.forceActiveFocus();
         let reached = false;
         for (let i = 0; i < 12 && !reached; i++) {
@@ -145,6 +158,9 @@ TestCase {
         tryCompare(Presenter.screen, "openGuest", "music");
         tryVerify(() => shown("glyph-weather"), 2000, "the card that was up is docked: its glyph");
         verify(!shown("glyph-music"), "the card up now has none");
+        // her own tool's card (music) has no place in the cards' area yet (the build's part 8): a glyph only, and its tap
+        // shows nothing she cannot show: no card over her face
+        verify(!shown("guest-open"), "nothing over her face after the tap");
         wait(50); // the glyphs drawn anew with the record: the old ones gone first
         mouseClick(findChild(car, "glyph-weather")); // as it was
         tryCompare(Presenter.screen, "openGuest", "weather");

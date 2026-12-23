@@ -1,6 +1,7 @@
 // CarBar: her bar on her picture in the car (nina-card.js .top, the owner's 370×400 panel): no strip of its own, her
 // face under it. Left her orb (her state's colour), the name she is called by and her state; right her microphone and
-// her voice (hers: her prefs, as Live's card switches them), Home and "–" (the System UI's: asked, not done here).
+// her voice (hers: her prefs, as Live's card switches them), Home and "–" (the System UI's: asked of it by
+// Presenter.askHost, ivx.persona/2's 'ask home' and 'ask small'; shown only while a host takes them).
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -8,7 +9,6 @@ import QtQuick.Layouts
 FocusScope {
     id: bar
     objectName: "car-bar"
-    signal wants(string what)
     implicitHeight: 48
     readonly property string herState: {
         const s = Presenter.status;
@@ -38,7 +38,9 @@ FocusScope {
                     Accessible.name: "her microphone"; onClicked: Presenter.setPrefs({ mic: !Presenter.prefs.mic }) }
         BarButton { objectName: "car-voice"; label: "voice"; on: !!Presenter.prefs.voice
                     Accessible.name: "her voice"; onClicked: Presenter.setPrefs({ voice: !Presenter.prefs.voice }) }
-        BarButton { objectName: "car-home"; glyph: "mdi:home-heart"; Accessible.name: "Home"; onClicked: bar.wants("home") }
-        BarButton { objectName: "car-small"; label: "–"; Accessible.name: "make Nina small"; onClicked: bar.wants("small") }
+        BarButton { objectName: "car-home"; glyph: "mdi:home-heart"; Accessible.name: "Home"; visible: Presenter.hostAsks
+                    onClicked: Presenter.askHost("home") }
+        BarButton { objectName: "car-small"; label: "–"; Accessible.name: "make Nina small"; visible: Presenter.hostAsks
+                    onClicked: Presenter.askHost("small") }
     }
 }

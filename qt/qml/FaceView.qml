@@ -254,7 +254,8 @@ Item {
             Loader {
                 id: shown
                 width: parent.width
-                sourceComponent: face.stageOpen ? stageC : face.openGuest ? guestC : null
+                // the car: no card over her face, of hers or any other: the System UI draws it in its cards' area (IVX-HMI 20.7)
+                sourceComponent: face.car ? null : face.stageOpen ? stageC : face.openGuest ? guestC : null
             }
         }
         Chat { // the conversation, in her lower part: less of it while a card is open over her

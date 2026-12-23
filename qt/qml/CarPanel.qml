@@ -2,10 +2,10 @@
 // right column of its 1280×400 display, 370×400, her own window from the top of the display to its bottom. Her picture
 // over the whole of it, her face whole and not stretched (FaceView car: covered, from its top); on her picture what Nina
 // Live's card has (nina-card.js .top): her orb, her name and state, her microphone and her voice, and for the car Home
-// and the button that makes her small (asked of the System UI: wants("home"), wants("small")). Her conversation, compact,
-// under her face; her tools' cards over her lower half. No pages (her Home cards are the System UI's), no glyphs, no
-// typing. Small (hidden) her core, her stream and her state run on (Presenter is the module's, not this item's).
-// Its controls in Tab order (Tab, Backtab, Return: a dial): her open card, her bar. Her panel: the Presenter made by
+// and the button that makes her small (asked of the System UI: Presenter.askHost). Her conversation, compact, under her
+// face; the glyphs of docked cards on her left edge. No card over her face: a card is drawn in the System UI's cards'
+// area, never here (IVX-HMI §5, 20.7). No pages, no typing. Small (hidden) her core, her stream and her state run on (Presenter is the module's, not this item's).
+// Its controls in Tab order (Tab, Backtab, Return: a dial): her glyphs, her bar. Her panel: the Presenter made by
 // the host, or from the environment (NINA_GRPC, NINA_TOKEN, NINA_ASSETS) at its first use.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -15,9 +15,6 @@ Control {
     objectName: "car-panel"
     implicitWidth: 370
     implicitHeight: 400
-    // the person asked the System UI for something her panel does not do itself: "home" (its Home), "small" (her panel
-    // made small, the cards wider)
-    signal wants(string what)
     padding: 0
     focusPolicy: Qt.NoFocus
     clip: true
@@ -57,10 +54,6 @@ Control {
             Timer { id: clear; interval: 5000; onTriggered: refusal.text = "" }
             Connections { target: Presenter; function onRefused(what) { refusal.text = what; clear.restart(); } }
         }
-        CarBar {
-            id: bar
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            onWants: (what) => car.wants(what)
-        }
+        CarBar { id: bar; anchors { left: parent.left; right: parent.right; top: parent.top } }
     }
 }

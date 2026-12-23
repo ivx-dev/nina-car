@@ -1,7 +1,8 @@
 // nina-car: her car panel (CarPanel.qml) by itself, as a car's System UI hosts it (ivx; the owner, 2026-12-23: 370×400):
 // her own window, in a plain view here for a look and for a render to compare with the System UI's.
 //   nina-car --panel ADDR [--token T]           her panel's gRPC (host:port or unix:/path; or NINA_GRPC)
-//   nina-car --fake DIR [--talk] [--card]       her panel faked from DIR's *.protojson.json (the tests' fixtures); --talk:
+//   nina-car --fake DIR [--talk] [--card]       her panel faked from DIR's *.protojson.json (the tests' fixtures), and a
+//                                               host that takes her asks (said on stderr); --talk:
 //                                               a short conversation in it, her reply as she says it; --card: her
 //                                               tools' card open over her face
 //   [--size 370x400] [--assets DIR] [--shot FILE.png [--after MS]]: the view drawn into FILE after MS (1500), then done
@@ -93,6 +94,10 @@ int main(int argc, char **argv) {
   auto *p = new Presenter(port, QUrl::fromLocalFile(QDir(cl.value("assets")).absolutePath() + "/"), &app);
   Presenter::setInstance(p);
   p->start();
+  if (fake) { // a look as a car shows her: a host that takes her two asks, here only told on stderr
+    p->setHostAsks(true);
+    QObject::connect(p, &Presenter::hostAsk, &app, [](const QString &what) { qInfo("nina-car: asked of her host: %s", qPrintable(what)); });
+  }
   if (fake && cl.isSet("talk")) { // a person's turn, her reply as she says it, and the next turn of theirs
     QTimer::singleShot(300, fake, [fake] {
       fake->push({{"turn", QJsonObject{{"text", "How long to the office?"}}}});
