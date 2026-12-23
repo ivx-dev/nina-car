@@ -1,0 +1,399 @@
+package port
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	"github.com/nina-ai-dev/nina-core/core"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+
+	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
+)
+
+func protoName(s string) protoreflect.Name { return protoreflect.Name(s) }
+func valueOf(v protoreflect.EnumValueDescriptor) protoreflect.Value {
+	return protoreflect.ValueOfEnum(v.Number())
+}
+
+// fakeNode answers in the radio's place, in this process: the wire has its own test (carcore, live).
+type fakeNode struct {
+	mu    sync.Mutex
+	phase string
+	prob  string
+	calls []string
+	play  func(ctx context.Context) error // what happens to a play before its answer
+	after string                          // the phase right after a play
+	deaf  bool                            // its state cannot be read
+}
+
+func (n *fakeNode) set(phase, prob string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.phase, n.prob = phase, prob
+}
+
+func (n *fakeNode) ask(ctx context.Context, req, rep proto.Message) error {
+	name := string(req.ProtoReflect().Descriptor().Name())
+	n.mu.Lock()
+	n.calls = append(n.calls, name)
+	play, deaf := n.play, n.deaf
+	n.mu.Unlock()
+	m := rep.(*dynamicpb.Message)
+	put := func(m protoreflect.Message, f, v string) {
+		if d := m.Descriptor().Fields().ByName(protoName(f)); v != "" {
+			m.Set(d, valueOf(enumValue(d.Enum(), v)))
+		}
+	}
+	switch name {
+	case "RadioNow":
+		if deaf {
+			return errors.New("no answer")
+		}
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		put(m, "phase", n.phase)
+		put(m, "problem", n.prob)
+		return nil
+	case "RadioPlay":
+		n.mu.Lock()
+		n.phase, n.prob = n.after, ""
+		n.mu.Unlock()
+		if play != nil {
+			if err := play(ctx); err != nil {
+				return err
+			}
+		}
+	case "RadioStop":
+		n.set("RADIO_STOPPED", "")
+	}
+	put(m, "reason", "PLUGIN_OK")
+	return nil
+}
+
+func (n *fakeNode) made(what string) (c int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, x := range n.calls {
+		if x == what {
+			c++
+		}
+	}
+	return c
+}
+
+type herSide struct {
+	mu    sync.Mutex
+	said  []string
+	knows string
+	k     *core.Core
+	log   *nlog.Log
+}
+
+// radioLife is the test plugin loaded into a core with the car's real director, its node a fake.
+func radioLife(t *testing.T, n *fakeNode) (*life, *herSide) {
+	t.Helper()
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
+	}
+	images, _ := filepath.Glob(filepath.Join(car, "domains/build/car.image.v-*"))
+	if len(images) != 1 {
+		t.Fatalf("the car's image: %v", images)
+	}
+	L, err := nlog.Open(filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { L.Close() })
+	k, err := core.Open(context.Background(), core.Config{Log: L, NoHome: true, Root: t.TempDir(), Temperament: "-"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.OpenDirector(core.DirectorConfig{Image: images[0], Ontology: filepath.Join(car, "domains/ontology")}); err != nil {
+		t.Fatal(err)
+	}
+	h := &herSide{k: k, log: L}
+	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, cfg: Config{Core: k,
+		Log:  func(string, map[string]any) {},
+		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
+		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
+	found, why := ReadRecord([]string{"testdata"})
+	if len(found) != 1 {
+		t.Fatal(why)
+	}
+	p, err := a.know(found[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	p.up, p.cur = true, "1"
+	a.load(p)
+	a.mu.Unlock()
+	(<-a.work)() // as her node's worker does it
+	if p.live == nil {
+		t.Fatal("not loaded")
+	}
+	t.Cleanup(p.live.end)
+	return p.live, h
+}
+
+func (h *herSide) settled(t *testing.T, within time.Duration) string {
+	t.Helper()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		out := ""
+		h.log.Read(context.Background(), 0, func(e nlog.Event) error {
+			if e.Kind == "package-carry-later" {
+				out = string(e.Data)
+			}
+			return nil
+		}, "ontology")
+		if out != "" {
+			return out
+		}
+	}
+	return ""
+}
+
+func (h *herSide) aloud() string { h.mu.Lock(); defer h.mu.Unlock(); return strings.Join(h.said, "\n") }
+
+func playIt(l *life) (string, string) {
+	return l.a.Call(context.Background(), "radio_play", map[string]any{"station": "Radio Paradise"})
+}
+
+// How a deed that was only sent ends: by what the plugin's state is, read when the plugin says it changed, and once
+// more when its time is over.
+func TestASentDeedIsSettledByTheState(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		phase, prob string // the state that comes, "" none
+		deaf        bool
+		event       bool
+		within      time.Duration
+		want        string
+		aloud       bool
+	}{
+		{"heard, and told", "RADIO_PLAYING", "", false, true, time.Second, `"status":"confirmed"`, false},
+		{"heard, the event lost", "RADIO_PLAYING", "", false, false, 5 * time.Second, `"status":"confirmed"`, false},
+		{"no sound", "RADIO_STOPPED", "RADIO_STATION_NO_SOUND", false, true, time.Second, `"status":"failed"`, true},
+		{"stopped on the screen", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, false},
+		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, "did not happen in its time", false},
+		{"its state cannot be read", "", "", true, false, 5 * time.Second, `"status":"unknown"`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+			l, h := radioLife(t, n)
+			began := time.Now()
+			if st, text := playIt(l); st != "sent" || !strings.Contains(text, "Do not say that it is done") {
+				t.Fatalf("%s %q", st, text)
+			}
+			time.Sleep(100 * time.Millisecond) // the look right after the answer: nothing is settled by "starting"
+			if s := h.settled(t, 1); s != "" {
+				t.Fatalf("settled by the state of the start: %s", s)
+			}
+			n.set(c.phase, c.prob)
+			n.mu.Lock()
+			n.deaf = c.deaf
+			n.mu.Unlock()
+			if c.event {
+				l.look()
+			}
+			got, took := h.settled(t, c.within), time.Since(began)
+			if !strings.Contains(got, c.want) {
+				t.Errorf("%q after %v, want %s", got, took, c.want)
+			}
+			if !c.event && took < 2900*time.Millisecond {
+				t.Errorf("settled after %v with no event: by what?", took)
+			}
+			if a := h.aloud(); (a != "") != c.aloud || c.aloud && !strings.Contains(a, "RADIO_STATION_NO_SOUND") {
+				t.Errorf("aloud: %q", a)
+			}
+			if n.made("RadioPlay") != 1 {
+				t.Errorf("called %d times", n.made("RadioPlay"))
+			}
+		})
+	}
+}
+
+// The state of the station before must not settle the new play: only a look begun after the answer counts.
+func TestAnOldStateSettlesNothing(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_PLAYING", after: "RADIO_PLAYING"}
+	l, _ := radioLife(t, n)
+	later := l.wait(l.pack.byName["radio_play"])
+	l.mu.Lock()
+	old := l.open.after
+	l.mu.Unlock()
+	playing := dynamicpb.NewMessage(l.pack.State.Reply)
+	f := l.pack.State.Reply.Fields().ByName("phase")
+	playing.Set(f, valueOf(enumValue(f.Enum(), "RADIO_PLAYING")))
+	l.mu.Lock()
+	open := l.open
+	l.open = &pending{tool: open.tool, later: make(chan core.Carried, 1), after: old + 1000, timer: time.NewTimer(time.Hour)}
+	l.mu.Unlock()
+	l.took(old+1000, playing, nil)
+	l.mu.Lock()
+	if l.open == nil {
+		t.Error("settled by a look begun before the answer")
+	}
+	l.mu.Unlock()
+	l.took(old+1001, playing, nil) // CONTROL
+	l.mu.Lock()
+	if l.open != nil {
+		t.Error("CONTROL: not settled by a look begun after it")
+	}
+	l.mu.Unlock()
+	open.timer.Stop()
+	_ = later
+}
+
+// Its rules read the state now, and what they refuse is not called. CONTROL: while it sounds, stop is called once.
+func TestWhatItsRulesRefuseIsNotCalled(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED"}
+	l, _ := radioLife(t, n)
+	stop := func() (string, string) { return l.a.Call(context.Background(), "radio_stop", nil) }
+	if st, text := stop(); st != "refused" || n.made("RadioStop") != 0 || !strings.Contains(text, "own rules") {
+		t.Fatalf("%s %q, %d calls", st, text, n.made("RadioStop"))
+	}
+	n.mu.Lock()
+	n.deaf = true
+	n.mu.Unlock()
+	if st, _ := stop(); st != "refused" || n.made("RadioStop") != 0 { // no readings: nothing is let through
+		t.Fatalf("with no readings: %s, %d calls", st, n.made("RadioStop"))
+	}
+	n.mu.Lock()
+	n.deaf, n.phase = false, "RADIO_PLAYING"
+	n.mu.Unlock()
+	if st, text := stop(); st != "done" || n.made("RadioStop") != 1 {
+		t.Fatalf("CONTROL: %s %q, %d calls", st, text, n.made("RadioStop"))
+	}
+}
+
+// Its process ends while a call is out, and while a deed is only sent: neither is known, the call is not made again,
+// and from then on its tools say that it is not running.
+func TestItEndsWithSomethingOpen(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+	l, h := radioLife(t, n)
+	if st, _ := playIt(l); st != "sent" {
+		t.Fatal(st)
+	}
+	l.a.mu.Lock()
+	l.a.addr(l.a.plugins[1], false)
+	l.a.mu.Unlock()
+	if st, text := playIt(l); st != "refused" || !strings.Contains(text, "not running") {
+		t.Errorf("%s %q", st, text)
+	}
+	if s := h.settled(t, time.Second); !strings.Contains(s, `"status":"unknown"`) {
+		t.Errorf("%q", s)
+	}
+	(<-l.a.work)()
+	if len(h.k.PackageTools(core.FromVoice)) != 1 {
+		t.Error("its card should stay and say that it is off")
+	}
+	if _, on := h.k.PackageOn(h.k.PackageTools(core.FromVoice)[0].Name); on {
+		t.Error("its rules are still loaded")
+	}
+	if n.made("RadioPlay") != 1 || h.aloud() != "" {
+		t.Errorf("%d calls, aloud %q", n.made("RadioPlay"), h.aloud())
+	}
+
+	broken := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING", play: func(context.Context) error { return errors.New("peer disconnected") }}
+	l, _ = radioLife(t, broken)
+	if st, text := playIt(l); st != "unknown" || broken.made("RadioPlay") != 1 {
+		t.Errorf("the connection broke: %s %q, %d calls", st, text, broken.made("RadioPlay"))
+	}
+}
+
+// A newer deed takes the open one's place: the state is about the newer.
+func TestANewerDeedTakesItsPlace(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+	l, h := radioLife(t, n)
+	playIt(l)
+	if st, text := l.a.Call(context.Background(), "radio_stop", nil); st != "done" {
+		t.Fatalf("%s %q", st, text)
+	}
+	if s := h.settled(t, time.Second); !strings.Contains(s, "took its place") || h.aloud() != "" {
+		t.Errorf("%q, aloud %q", s, h.aloud())
+	}
+}
+
+// Ended before the one after it attached, or after: the new process is the one loaded, whichever is heard first.
+func TestARestartInEitherOrder(t *testing.T) {
+	for _, attachFirst := range []bool{true, false} {
+		a := &Agent{work: make(chan func(), 16), cfg: Config{Plugins: []string{"testdata"}, Log: func(string, map[string]any) {}},
+			plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}}
+		found, _ := ReadRecord([]string{"testdata"})
+		p, err := a.know(found[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := attachOf(p, "1")
+		addr := func(up bool) { a.mu.Lock(); a.addr(p, up); a.mu.Unlock() }
+		addr(true)
+		a.attach(m)
+		if p.cur != "1" || len(a.work) != 1 {
+			t.Fatalf("the first: %q, %d", p.cur, len(a.work))
+		}
+		a.attach(m) // the same process again: nothing is loaded anew
+		if len(a.work) != 1 {
+			t.Fatal("loaded twice")
+		}
+		m2 := attachOf(p, "2")
+		if attachFirst {
+			a.attach(m2)
+			addr(false)
+			addr(true)
+		} else {
+			addr(false)
+			addr(true)
+			a.attach(m2)
+		}
+		if p.cur != "2" || p.next != "" || len(a.work) != 3 { // load, unload, load
+			t.Errorf("attach first %v: cur %q next %q, %d pieces of work", attachFirst, p.cur, p.next, len(a.work))
+		}
+	}
+}
+
+// Who may not attach, and is told so.
+func TestAnAttachThatIsRefused(t *testing.T) {
+	a := &Agent{work: make(chan func(), 16), cfg: Config{Plugins: []string{"testdata"}, Log: func(string, map[string]any) {}},
+		plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}}
+	found, _ := ReadRecord([]string{"testdata"})
+	p, _ := a.know(found[0])
+	p.up = true
+	for _, c := range []struct {
+		name string
+		to   func(m *attachMsg)
+		want string
+	}{
+		{"unknown id", func(m *attachMsg) { m.Plugin = 7 }, "NO_SUCH"},
+		{"another's name", func(m *attachMsg) { m.Name = "cabin" }, "NO_SUCH"},
+		{"no start", func(m *attachMsg) { m.Start = "" }, "NO_SUCH"},
+		{"other messages", func(m *attachMsg) { m.Model = "0000000000000000" }, "OTHER_MODEL"},
+		{"CONTROL", func(*attachMsg) {}, "PLUGIN_OK"},
+	} {
+		m := attachOf(p, "1")
+		c.to(m)
+		if r, _ := a.attach(m); !strings.HasSuffix(r.Reason.String(), c.want) {
+			t.Errorf("%s: %v", c.name, r.Reason)
+		}
+		if loaded := len(a.work) > 0; loaded != (c.name == "CONTROL") {
+			t.Errorf("%s: loaded %v", c.name, loaded)
+		}
+	}
+}
+
+type attachMsg = ivx.PluginAttach
+
+func attachOf(p *plugin, start string) *attachMsg {
+	return &attachMsg{Plugin: p.inst.ID, Name: p.inst.Name, Start: start, Version: p.inst.Version, Model: p.pack.Model}
+}

@@ -1,0 +1,6 @@
+display: the radio
+line: "radio: the car's internet radio"
+voice: line
+program: web_radio.llp
+clock: {beats: 1}
+world: {in: [], out: [cmd, sounding, quiet]}

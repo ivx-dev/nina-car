@@ -1,0 +1,21 @@
+catalog web_radio 1.
+provenance text "design: the car's radio on Nina's ontology (s-9421bfa0); a test" "2026-12-23".
+layers (dyn).
+stages (serve).
+namespace web_radio produce (dyn).
+type verb {play next stop}.
+pred cmd(verb) : web_radio.
+pred sounding : web_radio.               % readings, one of the two, before a stop
+pred quiet : web_radio.
+pred done(verb) : web_radio.
+pred refused(verb) : web_radio.
+stage serve {
+  %% The radio plays what was asked.
+  play [dyn] : cmd(play) -o done(play).
+  %% Another station.
+  next [dyn] : cmd(next) -o done(next).
+  %% The radio stops.
+  stop [dyn] : cmd(stop) * $sounding -o done(stop).
+  %% The radio is not playing.
+  stop_none [dyn] : cmd(stop) * $quiet -o refused(stop).
+}

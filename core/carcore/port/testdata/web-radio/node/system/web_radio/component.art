@@ -1,0 +1,12 @@
+package system.web_radio
+
+composition WebRadioPlugin { prototype WebRadioPlugin web_radio_plugin }
+
+composition WebRadioWiring {
+    prototype WebRadioPlugin process
+    prototype NinaAgent nina
+    connect process.nina to nina.core
+    connect process.changes to nina.changes
+}
+
+cluster Applications { composition WebRadioPlugin web_radio }

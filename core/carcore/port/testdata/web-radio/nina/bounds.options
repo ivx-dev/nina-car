@@ -1,0 +1,13 @@
+system_ivx_plugin.PluginAttach.model   max_size:17
+system_ivx_plugin.PluginAttach.name   max_size:32
+system_ivx_plugin.PluginAttach.start   max_size:16
+system_ivx_plugin.PluginAttach.version   max_size:24
+system_ivx_plugin.PluginStamp.start   max_size:16
+system_web_radio.RadioPlay.station   max_size:96
+system_web_radio.RadioState.name   max_size:96
+system_web_radio.RadioState.problem_station   max_size:96
+system_web_radio.RadioState.station   max_size:48
+system_web_radio.RadioStation.genre   max_size:48
+system_web_radio.RadioStation.name   max_size:96
+system_web_radio.RadioStations.stations   max_count:64
+system_web_radio.RadioStation.station   max_size:48

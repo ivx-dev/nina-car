@@ -1,0 +1,40 @@
+state: {request: RadioNow, reply: RadioState}   # what she asks after Attach and after PluginChanged
+tools:
+  - name: radio_play
+    request: RadioPlay
+    reply: RadioAnswer
+    description: Play a station by its id or its name. The answer says that it starts; whether it is heard comes later by itself.
+    fields: {station: {required: true, description: "its id or its name, from radio_stations"}}
+    deadline_ms: 1000
+    sent:                                       # the answer is not the end of it
+      while: {phase: [RADIO_WAITING, RADIO_STARTING]}
+      ok: {phase: [RADIO_PLAYING]}
+      within_ms: 3000                           # a test's; the radio's own is 12000 (it gives a station 8 s)
+      say: problem
+  - name: radio_next
+    request: RadioNext
+    reply: RadioAnswer
+    description: Another station.
+    deadline_ms: 1000
+    sent:
+      while: {phase: [RADIO_WAITING, RADIO_STARTING]}
+      ok: {phase: [RADIO_PLAYING]}
+      within_ms: 3000
+      say: problem
+  - name: radio_stop
+    request: RadioStop
+    reply: RadioAnswer
+    description: Stop the radio.
+    deadline_ms: 1000
+  - name: radio_now
+    request: RadioNow
+    reply: RadioState
+    description: What the radio does now, and what went wrong last.
+    read: true
+    deadline_ms: 500
+  - name: radio_stations
+    request: RadioList
+    reply: RadioStations
+    description: The stations it has.
+    read: true
+    deadline_ms: 500

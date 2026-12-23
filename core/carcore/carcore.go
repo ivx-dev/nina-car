@@ -28,6 +28,7 @@ import (
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
+	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 )
 
 //go:embed car.yaml
@@ -52,6 +53,9 @@ type Options struct {
 	// (carcore/director, s-3e1e6e3d); every other is refused by name, and with none accepted she does not start. None
 	// given: no rules at all, as in 5b.
 	Rules []string
+	// Plugins: the folders of the car's installed plugins (the image's first): each is a process of its own, which
+	// attaches to her port and which she calls with its own typed messages (port). None: no port at all
+	Plugins []string
 }
 
 // Car is her composed core.
@@ -61,6 +65,7 @@ type Car struct {
 	Log  *nlog.Log
 	opts Options
 	who  *personaHost
+	port *port.Agent // nil: no plugins given
 	out  *os.File
 }
 
@@ -138,7 +143,20 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
-	d, err := dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k))
+	var d *dialogue.Dialogue
+	var agent *port.Agent
+	if len(o.Plugins) > 0 {
+		agent = port.New(port.Config{Plugins: o.Plugins, Core: k,
+			Say: func(key, text string) {
+				if err := d.NoteKey(key, "important", text); err != nil {
+					L.Append(now(), "sys", "plugin_say", "", "", map[string]any{"error": err.Error()}, 1)
+				}
+			},
+			Know:  func(key, line string) { d.Context(key, line) },
+			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(ts)) },
+			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
+	}
+	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k, agent))
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
@@ -151,7 +169,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who := newPersonaHost(d, k.AsksAs, string(charter), PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
-	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who}, nil
+	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent}, nil
 }
 
 // carState: the car's state as her rules read it. Nothing tells it yet (the Vehicle Observer will, s-e069938d), so it
@@ -174,8 +192,19 @@ func (c *Car) Run(ctx context.Context) error {
 	go c.K.Run(ctx, time.Second)
 	done := make(chan error, 1)
 	go func() { done <- c.D.Run(ctx) }()
+	var plugins chan error // nil: never
+	if c.port != nil {
+		plugins = make(chan error, 1)
+		go func() { plugins <- c.port.Run(ctx) }()
+		defer func() { cancel(); <-plugins }() // it takes its last calls back before her core goes
+	}
 	select {
 	case err := <-done:
+		return err
+	case err := <-plugins:
+		plugins <- nil // for the wait above
+		cancel()
+		<-done
 		return err
 	case e := <-ended:
 		cancel()
@@ -207,12 +236,29 @@ func panelOnGRPC(cfg *dialogue.Config, addr string) error {
 	return nil
 }
 
-// voiceTools: her core's tools, declared to her voice (none yet without a world: 5b).
-func voiceTools(k *core.Core) dialogue.Tools {
+// notInTheCar: domains of hers that the car does not have. Music is a plugin's there: "play some jazz" is the radio's,
+// and her own music rules have no player (ivx-controller's working ruling, s-9421bfa0 step 4; the owner may change it:
+// this is its one place).
+var notInTheCar = map[string]bool{"music": true}
+
+// voiceTools: her core's tools and the installed plugins', declared to her voice (her core has none without a world: 5b).
+func voiceTools(k *core.Core, plugins *port.Agent) dialogue.Tools {
+	var all []port.VoiceTool
+	for _, t := range k.HomeTools() {
+		if !notInTheCar[t.Domain] {
+			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: t.Call})
+		}
+	}
+	if plugins != nil {
+		all = append(all, plugins.Tools()...)
+	}
+	return pluginTools(all)
+}
+
+func pluginTools(all []port.VoiceTool) dialogue.Tools {
 	var decls []*genai.FunctionDeclaration
 	funcs := map[string]dialogue.ToolFunc{}
-	for _, t := range k.HomeTools() {
-		t := t
+	for _, t := range all {
 		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: t.Parameters})
 		funcs[t.Name] = func(ctx context.Context, args map[string]any) map[string]any {
 			status, text := t.Call(ctx, args)

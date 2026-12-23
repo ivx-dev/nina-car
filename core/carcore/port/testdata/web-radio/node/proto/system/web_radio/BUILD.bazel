@@ -1,0 +1,26 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "sources",
+    srcs = ["web_radio.options", "web_radio.proto"],
+)
+
+# Run from the tree's root, so that an imported package and its sizes are found by their paths.
+genrule(
+    name = "web_radio_pb",
+    srcs = [":sources", "//proto/system/ivx_plugin:sources"],
+    outs = ["web_radio.pb.c", "web_radio.pb.h"],
+    cmd = "nanopb_generator -I proto -D $$(dirname $(location web_radio.pb.c))/../.. system/web_radio/web_radio.proto",
+    local = True,
+)
+
+cc_library(
+    name = "web_radio_proto",
+    srcs = ["web_radio.pb.c"],
+    hdrs = ["web_radio.pb.h"],
+    copts = ["-fPIC"],
+    includes = ["../.."],
+    deps = ["@pero_theia//platform/runtime:node_library_headers", "//proto/system/ivx_plugin:ivx_plugin_proto"],
+)

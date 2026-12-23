@@ -1,0 +1,79 @@
+// The car's web radio: a stand-in for the test of Nina's port (s-9421bfa0 step 4), not a radio: no sound, no mpd.
+// Its operations and its state are those of ivx-plugin's plan (s-39be8681 steps/step1).
+package system.web_radio
+
+import system.ivx_plugin.*
+
+enum RadioPhase {
+    RADIO_PHASE_UNKNOWN = 0
+    RADIO_STOPPED = 1
+    RADIO_WAITING = 2
+    RADIO_STARTING = 3
+    RADIO_PLAYING = 4
+    RADIO_PAUSED = 5
+}
+enum RadioProblem {
+    RADIO_PROBLEM_NONE = 0
+    RADIO_STATION_DID_NOT_PLAY = 1
+    RADIO_STATION_STOPPED_AT_ONCE = 2
+    RADIO_STATION_NO_SOUND = 3
+    RADIO_NO_SUCH_STATION = 14
+    RADIO_NOTHING_PLAYS = 15
+}
+message RadioState {
+    PluginStamp stamp
+    RadioPhase phase
+    string station [max_size:48]
+    string name [max_size:96]
+    bool wanted
+    RadioProblem problem
+    string problem_station [max_size:96]
+}
+message RadioStation {
+    string station [max_size:48]
+    string name [max_size:96]
+    string genre [max_size:48]
+    bool aside
+}
+message RadioStations {
+    PluginStamp stamp
+    repeated RadioStation stations [max_count:64]
+}
+message RadioAnswer {
+    PluginReason reason
+    RadioProblem problem
+    RadioState state
+}
+message RadioNow { }
+message RadioList { }
+message RadioPlay { string station [max_size:96] }
+message RadioNext { }
+message RadioStop { }
+
+interface clientServer RadioControl {
+    operation Now(in request: RadioNow) returns RadioState
+    operation List(in request: RadioList) returns RadioStations
+    operation Play(in request: RadioPlay) returns RadioAnswer
+    operation Next(in request: RadioNext) returns RadioAnswer
+    operation Stop(in request: RadioStop) returns RadioAnswer
+}
+
+node atomic WebRadioPlugin {
+    tipc type=0xd0495301 instance=1
+    requires_timers
+    reporting = true
+    ports {
+        server control provides RadioControl
+        client nina    requires PluginCore
+        sender changes provides PluginChanges
+    }
+}
+
+// Whom it calls: Nina's port as nina-car declares it.
+node atomic NinaAgent {
+    tipc type=0xd0495305 instance=0
+    ports {
+        server   core    provides PluginCore
+        receiver changes requires PluginChanges
+    }
+}

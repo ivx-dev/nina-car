@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore"
+	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 )
 
 func main() {
@@ -20,6 +21,8 @@ func main() {
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
 	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
 	rulesDirs := flag.String("rules", "", "the plugins of her rules installed for the car: folders, colon separated (each a plugin or a folder of them); she starts only on one built on the car's director")
+	pluginDirs := flag.String("plugins", "", "the folders of the car's installed plugins, colon separated, the image's first: each attaches to her port (Theia)")
+	flag.String("tipc", "", "her port's address, as Theia's supervisor passes it (read by Theia's runtime)")
 	flag.Parse()
 	if *home == "" {
 		*home = os.Getenv("HOME")
@@ -41,11 +44,16 @@ func main() {
 	if *rulesDirs != "" {
 		rules = strings.Split(*rulesDirs, ":")
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules})
+	var plugins []string
+	if *pluginDirs != "" {
+		plugins = strings.Split(*pluginDirs, ":")
+	}
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins})
 	if err != nil {
 		log.Fatal(err)
 	}
 	if err := car.Run(ctx); err != nil && ctx.Err() == nil {
-		log.Fatal(err)
+		log.Print(err)
+		os.Exit(port.ExitCode(err))
 	}
 }

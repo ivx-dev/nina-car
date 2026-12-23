@@ -1,0 +1,310 @@
+package port
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	theia "github.com/perotheia/theia/go"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
+	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/tasks"
+
+	"github.com/perotheia/theia/go/limits"
+)
+
+// stateWait bounds a look at a plugin's state: its handler only reads.
+const stateWait = 500 * time.Millisecond
+
+// life is one process of a plugin, from its attach until its address goes.
+type life struct {
+	a     *Agent
+	inst  Installed
+	pack  *Pack
+	start string
+	ask   func(ctx context.Context, req, rep proto.Message) error // the call to its node (a test puts its own)
+	shut  func()
+
+	wake  chan struct{}
+	ctx   context.Context
+	close context.CancelFunc
+
+	mu    sync.Mutex
+	over  bool
+	looks uint64   // looks begun
+	open  *pending // the deed of its that is only sent: a plugin has one state, so the newest deed is what it shows
+}
+
+// pending is a deed that was sent and is not settled.
+type pending struct {
+	tool  *Tool
+	later chan core.Carried
+	after uint64 // only a look begun after the plugin's answer says anything about it
+	due   bool   // its time is over: the next look decides
+	timer *time.Timer
+}
+
+func newLife(a *Agent, i Installed, p *Pack, start string) *life {
+	var at uint32
+	if a.node != nil {
+		at = a.node.Addr().Instance
+	}
+	ref := theia.NewRef(i.Name, theia.Addr{Type: pluginType, Instance: at + i.ID})
+	limits.Set(p.limits) // Theia checks each message by them before it is sent
+	l := &life{a: a, inst: i, pack: p, start: start, wake: make(chan struct{}, 1), shut: ref.Close,
+		ask: func(ctx context.Context, req, rep proto.Message) error { return theia.CallInto(ctx, ref, req, rep) }}
+	if a.ask != nil {
+		l.ask = a.ask
+	}
+	l.ctx, l.close = context.WithCancel(context.Background())
+	return l
+}
+
+// end: its process is gone. A call that is out ends now, and what was only sent is never known.
+func (l *life) end() {
+	l.mu.Lock()
+	if l.over {
+		l.mu.Unlock()
+		return
+	}
+	l.over = true
+	l.settle(nil)
+	l.mu.Unlock()
+	l.close()
+	l.shut()
+}
+
+func (l *life) key() string { return "plugin " + l.inst.Name }
+
+// call: a tool of her voice. What does not fit its request goes back before anybody is asked.
+func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, text string) {
+	if t == nil {
+		return "refused", "Not done: the plugin was updated and does not have this any more. Say so."
+	}
+	req, err := l.pack.Request(t, args)
+	if err != nil {
+		return "error", fmt.Sprintf("Not done, the call does not fit: %v.", err)
+	}
+	if !t.Read {
+		card, ok := l.card()
+		if !ok {
+			return "refused", fmt.Sprintf("Not done: the rules of %s are not loaded. Say so.", l.inst.Title)
+		}
+		with := map[string]any{"intent": verbOf(l.pack, t)}
+		for k, v := range args {
+			if k != "intent" {
+				with[k] = v
+			}
+		}
+		return card.Call(ctx, with)
+	}
+	rep := dynamicpb.NewMessage(t.Op.Reply)
+	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
+	defer cancel()
+	if err := l.ask(ctx, req, rep); err != nil {
+		l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "error": err.Error()})
+		return "failed", fmt.Sprintf("%s did not answer. Say so.", l.inst.Title)
+	}
+	return "ok", Words(rep)
+}
+
+func (l *life) card() (tasks.Tool, bool) {
+	for _, t := range l.a.cfg.Core.PackageTools(core.FromVoice) {
+		if t.Domain == l.inst.Rules() {
+			return t, true
+		}
+	}
+	return tasks.Tool{}, false
+}
+
+func verbOf(p *Pack, t *Tool) string {
+	for v, x := range p.Verbs {
+		if x == t {
+			return v
+		}
+	}
+	return ""
+}
+
+// carry is the delegate of its rules (core.Delegate): one call of the plugin's node, never made again.
+func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.Carried, error) {
+	t := l.pack.Verbs[verb]
+	if t == nil {
+		return core.Carried{Status: "failed", Text: "it has no such deed"}, nil
+	}
+	args := map[string]any{}
+	for k, v := range f {
+		args[k] = v
+	}
+	req, err := l.pack.Request(t, args)
+	if err != nil {
+		return core.Carried{Status: "failed", Text: err.Error()}, nil // nothing was sent
+	}
+	rep := dynamicpb.NewMessage(t.Op.Reply)
+	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
+	defer cancel()
+	err = l.ask(ctx, req, rep)
+	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": Words(req.ProtoReflect()), "answer": Words(rep), "error": says(err)})
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && t.Sent != nil { // it runs, and may have taken it: its state will tell
+			return core.Carried{Later: l.wait(t)}, err
+		}
+		return core.Carried{}, err
+	}
+	reason := t.Op.Reply.Fields().ByName("reason")
+	switch {
+	case enumName(reason.Enum(), rep.Get(reason).Enum()) != reasonOK:
+		return core.Carried{Status: "failed", Text: Words(rep)}, nil
+	case t.Sent == nil:
+		l.mu.Lock()
+		l.settle(&core.Carried{Status: "failed", Text: "another deed took its place"})
+		l.mu.Unlock()
+		l.look()
+		return core.Carried{Status: "confirmed", Text: Words(rep)}, nil
+	}
+	return core.Carried{Status: "sent", Text: Words(rep), Later: l.wait(t)}, nil
+}
+
+func says(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// wait keeps a deed until the plugin's state settles it. One look follows at once: the state may have changed between
+// the plugin's answer and now, and its event would have come too early.
+func (l *life) wait(t *Tool) <-chan core.Carried {
+	later := make(chan core.Carried, 1)
+	l.mu.Lock()
+	l.settle(&core.Carried{Status: "failed", Text: "another deed took its place"})
+	if l.over {
+		close(later)
+		l.mu.Unlock()
+		return later
+	}
+	d := &pending{tool: t, later: later, after: l.looks}
+	d.timer = time.AfterFunc(t.Sent.Within, func() {
+		l.mu.Lock()
+		d.due = true
+		l.mu.Unlock()
+		l.look()
+	})
+	l.open = d
+	l.mu.Unlock()
+	l.look()
+	return later
+}
+
+// settle ends the open deed, with mu held: c nil, it is never known.
+func (l *life) settle(c *core.Carried) {
+	d := l.open
+	if d == nil {
+		return
+	}
+	l.open = nil
+	d.timer.Stop()
+	if c != nil {
+		d.later <- *c
+	}
+	close(d.later)
+}
+
+// look has its state read soon; many asks become one.
+func (l *life) look() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
+// follow reads its state once, and again each time it may have changed.
+func (l *life) follow() {
+	l.look()
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case <-l.wake:
+		}
+		l.mu.Lock()
+		l.looks++
+		n := l.looks
+		l.mu.Unlock()
+		s, err := l.state(l.ctx)
+		if l.ctx.Err() != nil {
+			return
+		}
+		l.took(n, s, err)
+	}
+}
+
+func (l *life) state(ctx context.Context) (protoreflect.Message, error) {
+	ctx, cancel := context.WithTimeout(ctx, stateWait)
+	defer cancel()
+	s := dynamicpb.NewMessage(l.pack.State.Reply)
+	return s, l.ask(ctx, dynamicpb.NewMessage(l.pack.State.Request), s)
+}
+
+// took: its state as look n read it (err: it could not be read). It becomes her silent line about the plugin, and
+// settles the deed that is open.
+func (l *life) took(n uint64, s protoreflect.Message, err error) {
+	if err != nil {
+		l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": err.Error()})
+	} else if l.a.cfg.Know != nil {
+		l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
+	}
+	l.mu.Lock()
+	d := l.open
+	if d == nil || n <= d.after {
+		l.mu.Unlock()
+		return
+	}
+	aloud := false
+	switch x := d.tool.Sent; {
+	case err != nil && d.due:
+		l.settle(nil)
+	case err != nil:
+	case x.OK.of(s):
+		l.settle(&core.Carried{Status: "confirmed"})
+	case !x.While.of(s):
+		l.settle(&core.Carried{Status: "failed", Text: Words(s)})
+		aloud = x.Say != nil && s.Get(x.Say).Enum() != 0
+	case d.due:
+		l.settle(&core.Carried{Status: "failed", Text: "it did not happen in its time"})
+	}
+	l.mu.Unlock()
+	if aloud {
+		l.sayProblem(s)
+	}
+}
+
+// sayProblem: what a person asked for by voice did not come about, and the plugin says why: she says it aloud, once
+// (ivx-controller's working ruling, s-9421bfa0 step 4; the owner may change it: this is its one place).
+func (l *life) sayProblem(s protoreflect.Message) {
+	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": Words(s)})
+	if l.a.cfg.Say != nil {
+		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about: %s. Tell them so in a few words.", l.inst.Title, Words(s)))
+	}
+}
+
+// read is the readings of its rules (core.PluginPackage.Read), taken from its state now. No state, no readings: then
+// its rules let nothing through that needs them.
+func (l *life) read(ctx context.Context, _ string, args map[string]any) (string, error) {
+	verb, _ := args["verb"].(string)
+	s, err := l.state(ctx)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(map[string]any{"atoms": l.pack.Atoms(verb, s)})
+	return string(b), err
+}

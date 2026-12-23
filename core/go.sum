@@ -86,10 +86,12 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261222122113-9a6628b73a2e h1:8GxFUggpaDe4hLvi+Nc0XjYFoVhOse+wQewC47ciqDk=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261222122113-9a6628b73a2e/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
-github.com/nina-ai-dev/nina-core v0.0.0-20261223151823-afe0d5d9fa8e h1:zl8+soaiQmsKg0dskJZtA9caeLkvRmlPSThNodHBJQI=
-github.com/nina-ai-dev/nina-core v0.0.0-20261223151823-afe0d5d9fa8e/go.mod h1:8BK3nWI6YJVa2K7EcaraSyQnw2Jp7crI3Vg4yByV28A=
+github.com/nina-ai-dev/nina-core v0.0.0-20261223172222-48ced4fa6bb6 h1:uEaJ9TtUjdrQB/pLBLFsjv2jFTPsG5zQeVjHe6gRYrw=
+github.com/nina-ai-dev/nina-core v0.0.0-20261223172222-48ced4fa6bb6/go.mod h1:8BK3nWI6YJVa2K7EcaraSyQnw2Jp7crI3Vg4yByV28A=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5/go.mod h1:lkq4DzIS//kflT/Ccdx8uwUslIwE1RKsbOrssdpVc6Y=
+github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482 h1:JdLCqJmQWDop7cax58mDhq5Rf4cy/S3JWU3mylIFv0w=
+github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482/go.mod h1:a9S/VDe1PMunRs/qrPmz7zdD/nucSW5qBJuS6lnIjfY=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/prometheus/client_model v0.0.0-20190812154241-14fe0d1b01d4/go.mod h1:xMI15A0UPsDsEKsMN9yxemIoYk6Tm2C1GtYGdfGttqA=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=

@@ -1,0 +1,14 @@
+catalog web_radio_port 1.
+include "ontology/port/terms.llp".
+type radio_player < individual open.
+is_a(X, music) :- X : radio_player.
+type radio_verb < offered {radio_play radio_next radio_stop}.
+does(radio_play, begin, X) :- X : radio_player.
+does(radio_next, begin, X) :- X : radio_player.
+does(radio_stop, end, X) :- X : radio_player.
+usual(radio_play).
+persons(radio_next).                  % a person's only: her own idea of music is a play
+type radio_command < command {play next stop}.
+runs(radio_play, play).
+runs(radio_next, next).
+runs(radio_stop, stop).

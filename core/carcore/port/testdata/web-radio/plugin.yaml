@@ -1,0 +1,5 @@
+name: web-radio
+id: 1
+version: 0.1.0
+targets: [ivx]
+view: {title: Web Radio}

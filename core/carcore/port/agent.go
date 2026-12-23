@@ -1,0 +1,401 @@
+package port
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	theia "github.com/perotheia/theia/go"
+
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
+
+	"github.com/nina-ai-dev/nina-core/core"
+
+	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
+)
+
+// The ledger's addresses (ivx manifests/addresses.yaml): a role's type, and a plugin's id as the instance.
+const (
+	pluginType = 0xd0495301
+	ninaType   = 0xd0495305
+	maxID      = 65535
+)
+
+// Config is what her node needs of her.
+type Config struct {
+	Plugins []string   // the folders of installed plugins, the image's first
+	Core    *core.Core // whose director is asked, and which runs a plugin's rules
+	// Say has her say something aloud once, when the moment is free
+	Say func(key, text string)
+	// Know puts one line in her context, silently; a new one of the same key takes its place, "" takes it away
+	Know func(key, line string)
+	// Added gives her voice the tools of a plugin that was installed while she runs
+	Added func([]VoiceTool) error
+	Log   func(kind string, data map[string]any)
+}
+
+// VoiceTool is a plugin's tool as her voice has it.
+type VoiceTool struct {
+	Name, Description string
+	Parameters        map[string]any
+	Call              func(ctx context.Context, args map[string]any) (status, text string)
+}
+
+// Agent is NinaAgent: her node, and the plugins it knows.
+type Agent struct {
+	cfg  Config
+	proc *theia.Process
+	node *theia.Node
+	ask  func(ctx context.Context, req, rep proto.Message) error // a test's node in place of the wire
+
+	mu      sync.Mutex
+	plugins map[uint32]*plugin
+	byTool  map[string]*plugin
+	order   []uint32
+	work    chan func() // loading and taking away, one after the other, outside the node's handlers
+}
+
+// plugin is one of the record. Its tools stay hers while its process is away: a restart changes nothing she was told.
+type plugin struct {
+	a    *Agent
+	inst Installed
+	pack *Pack
+
+	// under Agent.mu
+	up   bool   // its address is bound
+	cur  string // the start that attached here, "" none
+	next string // one that attached while the one before was not yet seen to go
+	live *life  // while its rules are loaded: it can be used
+}
+
+// New reads what is installed and makes her node. Run starts it.
+func New(cfg Config) *Agent {
+	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, work: make(chan func(), 256)}
+	if a.cfg.Log == nil {
+		a.cfg.Log = func(string, map[string]any) {}
+	}
+	found, why := ReadRecord(cfg.Plugins)
+	for _, w := range why {
+		a.log("refused", map[string]any{"why": w})
+	}
+	for _, i := range found {
+		if _, err := a.know(i); err != nil {
+			a.log("refused", map[string]any{"plugin": i.Name, "why": err.Error()})
+		}
+	}
+	a.proc = theia.NewProcess("nina_car_core")
+	a.node = a.proc.Node("nina_agent", theia.Addr{Type: ninaType})
+	theia.OnCall(a.node, a.attach)
+	theia.OnCast(a.node, a.changed)
+	a.node.OnInit(func() error {
+		// in a second stack on one host every instance is moved by the same number: her own is 0 as declared
+		at := a.node.Addr().Instance
+		return a.node.WatchAddrs(pluginType, at+1, at+maxID, a.seen)
+	})
+	return a
+}
+
+func (a *Agent) log(kind string, d map[string]any) { a.cfg.Log("plugin_"+kind, d) }
+
+// know takes a plugin of the record: its pack is read, its tools are hers. One she knows already is read anew.
+func (a *Agent) know(i Installed) (*plugin, error) {
+	pack, err := ReadPack(filepath.Join(i.Dir, "nina"))
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range pack.Tools {
+		if o := a.byTool[t.Name]; o != nil && o.inst.ID != i.ID {
+			return nil, fmt.Errorf("its tool %s is %s's", t.Name, o.inst.Name)
+		}
+	}
+	p := a.plugins[i.ID]
+	if p == nil {
+		p = &plugin{a: a}
+		a.plugins[i.ID], a.order = p, append(a.order, i.ID)
+	}
+	for n, o := range a.byTool { // an update may have fewer
+		if o == p {
+			delete(a.byTool, n)
+		}
+	}
+	p.inst, p.pack = i, pack
+	for _, t := range pack.Tools {
+		a.byTool[t.Name] = p
+	}
+	return p, nil
+}
+
+// Run serves her node until ctx ends. An error carries the exit code the supervisor should see (ExitCode).
+func (a *Agent) Run(ctx context.Context) error {
+	stop := context.AfterFunc(ctx, a.proc.Stop)
+	defer stop()
+	worker := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case f := <-a.work:
+				f()
+			case <-worker:
+				return
+			}
+		}
+	}()
+	code := a.proc.Run()
+	close(worker)
+	<-done
+	a.mu.Lock()
+	var left []*life
+	for _, p := range a.plugins {
+		if p.live != nil {
+			left = append(left, p.live)
+			p.live = nil
+		}
+	}
+	a.mu.Unlock()
+	for _, l := range left {
+		l.end()
+	}
+	if code != 0 && ctx.Err() == nil {
+		return exitError(code)
+	}
+	return nil
+}
+
+type exitError int
+
+func (e exitError) Error() string {
+	if int(e) == theia.ExitAddressTaken {
+		return "her port to the plugins: its address is taken by another process"
+	}
+	return "her port to the plugins ended (the reason is in its log)"
+}
+
+// ExitCode is the code her process should end with for err: Theia's own when her port ended, else 1.
+func ExitCode(err error) int {
+	var e exitError
+	if errors.As(err, &e) {
+		return int(e)
+	}
+	return 1
+}
+
+// attach: a plugin's node says it is there. She answers at once and works after it: she never calls a plugin from
+// here, or both could wait for each other. What it says is a claim; the folder is the record's, never the peer's.
+func (a *Agent) attach(m *ivx.PluginAttach) (*ivx.PluginAttached, error) {
+	reason, why := a.judge(m)
+	a.log("attach", map[string]any{"plugin": m.Name, "id": m.Plugin, "start": m.Start, "version": m.Version,
+		"model": m.Model, "reason": reason.String(), "why": why})
+	return &ivx.PluginAttached{Reason: reason}, nil
+}
+
+func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
+	found, why := ReadRecord(a.cfg.Plugins) // read anew: it may have been installed or updated while she runs
+	var inst *Installed
+	for i := range found {
+		if found[i].ID == m.Plugin {
+			inst = &found[i]
+		}
+	}
+	if inst == nil || m.Start == "" {
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, strings.Join(append([]string{"no plugin of this id is installed for her"}, why...), "; ")
+	}
+	if inst.Name != m.Name {
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, fmt.Sprintf("the id is %s's", inst.Name)
+	}
+	a.mu.Lock()
+	p := a.plugins[inst.ID]
+	a.mu.Unlock()
+	isNew := p == nil
+	p, err := a.know(*inst)
+	if err != nil {
+		return ivx.PluginReason_PluginReason_PLUGIN_REFUSED, err.Error()
+	}
+	if p.pack.Model != m.Model {
+		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Model
+	}
+	if isNew && a.cfg.Added != nil {
+		tools := a.toolsOf(p)
+		a.do(func() {
+			if err := a.cfg.Added(tools); err != nil {
+				a.log("tools", map[string]any{"plugin": inst.Name, "error": err.Error()})
+			}
+		})
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case p.up && p.cur == m.Start: // the same process again: nothing of it was lost
+	case p.up && p.cur == "":
+		p.cur = m.Start
+		a.load(p)
+	default: // its address, or the end of the one before it, is seen in a moment
+		p.next = m.Start
+	}
+	return ivx.PluginReason_PluginReason_PLUGIN_OK, ""
+}
+
+// seen: a plugin's address came or went.
+func (a *Agent) seen(at theia.Addr, up bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	p := a.plugins[at.Instance-a.node.Addr().Instance]
+	if p == nil {
+		if up { // told when it attaches: then the record is read again
+			a.log("unknown", map[string]any{"id": at.Instance, "why": "a node is there that the record does not have"})
+			go a.lateSeen(at)
+		}
+		return
+	}
+	a.addr(p, up)
+}
+
+// lateSeen: the address of a plugin that is installed while she runs is there before it attaches. Its attach waits for
+// the address to be seen (next), so it is seen again once the plugin is known.
+func (a *Agent) lateSeen(at theia.Addr) {
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		a.mu.Lock()
+		if p := a.plugins[at.Instance-a.node.Addr().Instance]; p != nil {
+			a.addr(p, true)
+			a.mu.Unlock()
+			return
+		}
+		a.mu.Unlock()
+	}
+}
+
+// addr, with mu held.
+func (a *Agent) addr(p *plugin, up bool) {
+	if p.up == up {
+		return
+	}
+	p.up = up
+	if !up {
+		p.cur = ""
+		a.unload(p)
+		return
+	}
+	if p.next != "" {
+		p.cur, p.next = p.next, ""
+		a.load(p)
+	}
+}
+
+// do runs f after what was asked before it. It never waits: a full queue means loading hangs, and that is said.
+func (a *Agent) do(f func()) {
+	select {
+	case a.work <- f:
+	default:
+		a.log("busy", map[string]any{"why": "loading does not get on: dropped"})
+	}
+}
+
+// load has a plugin's rules loaded, and makes it usable, with mu held.
+func (a *Agent) load(p *plugin) {
+	inst, pack, start := p.inst, p.pack, p.cur
+	a.do(func() {
+		l := newLife(a, inst, pack, start)
+		sum, err := os.ReadFile(filepath.Join(inst.Dir, "nina", "rules", "build", "sha256"))
+		if err == nil {
+			rules := filepath.Join(inst.Dir, "nina", "rules")
+			err = a.cfg.Core.LoadPackage(core.PluginPackage{Plugin: inst.Name, Carry: l.carry, Read: l.read,
+				Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
+					SHA256: strings.TrimSpace(string(sum))}})
+		}
+		if err != nil {
+			a.log("refused", map[string]any{"plugin": inst.Name, "why": err.Error()})
+			l.end()
+			return
+		}
+		a.mu.Lock()
+		p.live = l
+		a.mu.Unlock()
+		go l.follow()
+		a.log("loaded", map[string]any{"plugin": inst.Name, "version": inst.Version, "start": start})
+	})
+}
+
+// unload takes a plugin's rules away: its open deeds end as not known. With mu held; from now on its tools refuse.
+func (a *Agent) unload(p *plugin) {
+	if l := p.live; l != nil {
+		l.end() // at once: a call that is out ends now
+		p.live = nil
+	}
+	name, title := p.inst.Name, p.inst.Title
+	a.do(func() {
+		a.mu.Lock()
+		l := p.live // one whose loading was under way when its address went
+		p.live = nil
+		a.mu.Unlock()
+		if l != nil {
+			l.end()
+		}
+		if a.cfg.Know != nil {
+			a.cfg.Know("plugin "+name, title+": not running")
+		}
+		if err := a.cfg.Core.UnloadPackage(name); err != nil {
+			a.log("unloaded", map[string]any{"plugin": name, "error": err.Error()})
+			return
+		}
+		a.log("unloaded", map[string]any{"plugin": name})
+	})
+}
+
+// changed: "my state changed". What it is now is asked.
+func (a *Agent) changed(m *ivx.PluginChanged) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if p := a.plugins[m.Plugin]; p != nil && p.live != nil && p.live.start == m.GetStamp().GetStart() {
+		p.live.look()
+	}
+}
+
+// Tools are the tools of every installed plugin, running or not.
+func (a *Agent) Tools() (out []VoiceTool) {
+	a.mu.Lock()
+	order := append([]uint32{}, a.order...)
+	a.mu.Unlock()
+	for _, id := range order {
+		out = append(out, a.toolsOf(a.plugins[id])...)
+	}
+	return out
+}
+
+func (a *Agent) toolsOf(p *plugin) (out []VoiceTool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range p.pack.Tools {
+		name := t.Name
+		out = append(out, VoiceTool{Name: name, Description: t.Description, Parameters: p.pack.Schema(t),
+			Call: func(ctx context.Context, args map[string]any) (string, string) { return a.Call(ctx, name, args) }})
+	}
+	return out
+}
+
+// Call is her voice's call of a plugin's tool.
+func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (status, text string) {
+	a.mu.Lock()
+	p := a.byTool[tool]
+	var l *life
+	if p != nil {
+		l = p.live
+	}
+	a.mu.Unlock()
+	switch {
+	case p == nil:
+		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool)
+	case l == nil:
+		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it is started again by itself. Say so; do not try another way.", p.inst.Title)
+	}
+	return l.call(ctx, l.pack.byName[tool], args)
+}

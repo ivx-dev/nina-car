@@ -1,0 +1,5 @@
+package system.nina_port
+
+composition NinaCarCore { prototype NinaAgent nina_agent }
+
+cluster Applications { composition NinaCarCore nina_car_core }
