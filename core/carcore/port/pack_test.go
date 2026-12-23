@@ -279,8 +279,64 @@ func TestAPackThatLacksAPartIsRefused(t *testing.T) {
 	}
 	d := changed(t, "", "", "")
 	os.WriteFile(filepath.Join(d, "nina/readings.yaml"), nil, 0o644)
+	os.WriteFile(filepath.Join(d, "nina/rules/host.yaml"), nil, 0o644)
 	if _, err := ReadPack(filepath.Join(d, "nina")); err != nil { // rules that read nothing
 		t.Error(err)
+	}
+}
+
+// What readings.yaml gives its rules for a verb is one of the sets rules/host.yaml has for it. Revisor's finding 7:
+// "*": [playing] for [sounding] was taken, and "stop" was then refused every time with words that said nothing of it.
+func TestReadingsAreHeldToTheSetsOfItsRules(t *testing.T) {
+	for _, c := range []struct{ name, file, old, new, want string }{
+		{"an atom its rules do not have", "nina/readings.yaml", `"*": [sounding]`, `"*": [playing]`, "[playing], which is none of the sets"},
+		{"two atoms where a set has one", "nina/readings.yaml", `"*": [sounding]`, `"*": [sounding, quiet]`, "none of the sets"},
+		{"a set its rules read, and nothing given", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]",
+			"RADIO_STOP: [[sounding], [quiet]]\n    RADIO_NEXT: [[sounding]]", "for RADIO_NEXT (rules/host.yaml), and it gives them nothing"},
+		{"one atom of a set of two", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]", "RADIO_STOP: [[sounding, loud], [quiet]]", "none of the sets"},
+		{"a verb its rules read nothing for", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]", "RADIO_NEXT: [[sounding]]", "none of the sets"},
+	} {
+		_, err := ReadPack(filepath.Join(changed(t, c.file, c.old, c.new), "nina"))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	if _, err := ReadPack(filepath.Join(changed(t, "nina/readings.yaml", `"*": [sounding]`, `"*": [ sounding ]`), "nina")); err != nil {
+		t.Errorf("CONTROL, the same set written another way: %v", err)
+	}
+}
+
+// In which state it is heard is said by its own key. Without the key the atom named "sounding" still counts, for
+// the radio as it is on ivx-hmi's main today, and the checker says so (OldSounding).
+func TestWhatIsHeardHasItsOwnKey(t *testing.T) {
+	heard := func(p *Pack, phase string) bool {
+		d := p.State.Reply.Fields()
+		s := dynamicpb.NewMessage(p.State.Reply)
+		x := d.ByName("phase")
+		s.Set(x, valueOf(enumValue(x.Enum(), phase)))
+		return p.Sounds(s)
+	}
+	p := radioPack(t)
+	if p.OldSounding || heard(p, "RADIO_STARTING") || heard(p, "RADIO_STOPPED") || !heard(p, "RADIO_PLAYING") {
+		t.Errorf("with the key: old %v, starting %v, stopped %v, playing %v", p.OldSounding, heard(p, "RADIO_STARTING"), heard(p, "RADIO_STOPPED"), heard(p, "RADIO_PLAYING"))
+	}
+	old, err := ReadPack(filepath.Join(changed(t, "nina/readings.yaml", "sounds: {phase: [RadioPhase_RADIO_PLAYING]}", ""), "nina"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !old.OldSounding || !heard(old, "RADIO_STARTING") || heard(old, "RADIO_STOPPED") {
+		t.Errorf("without the key: old %v, starting %v, stopped %v", old.OldSounding, heard(old, "RADIO_STARTING"), heard(old, "RADIO_STOPPED"))
+	}
+	for _, c := range []struct{ new, want string }{
+		{"sounds: {phase: [RadioPhase_RADIO_LOUD]}", `sounds: phase has no value "RadioPhase_RADIO_LOUD"`},
+		{"sounds: {volume: [RadioPhase_RADIO_PLAYING]}", `sounds: the state has no enum field "volume"`},
+		{"sounds: {phase: []}", "sounds: phase with no value"},
+		{"sounds: {}", "sounds: it names no field"},
+	} {
+		_, err := ReadPack(filepath.Join(changed(t, "nina/readings.yaml", "sounds: {phase: [RadioPhase_RADIO_PLAYING]}", c.new), "nina"))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.new, err)
+		}
 	}
 }
 

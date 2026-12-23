@@ -110,8 +110,11 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	rep := dynamicpb.NewMessage(t.Op.Reply)
 	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
 	defer cancel()
-	if err := l.ask(ctx, req, rep); err != nil {
-		l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "error": err.Error()})
+	// a read is a row in her log too, as a deed's call is (revisor, s-9421bfa0 step 4, finding 1): what was asked
+	// with no rules asked is then on record, whoever marked it a read
+	err = l.ask(ctx, req, rep)
+	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": Words(req.ProtoReflect()), "answer": Words(rep), "error": says(err)})
+	if err != nil {
 		return "failed", fmt.Sprintf("%s did not answer. Say so.", l.inst.Title)
 	}
 	return "ok", Words(rep)

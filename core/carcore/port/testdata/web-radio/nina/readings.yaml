@@ -1,1 +1,3 @@
 RADIO_STOP: {field: phase, atoms: {RadioPhase_RADIO_STOPPED: [quiet], "*": [sounding]}}
+# In which state it is heard, by its own key (her name comes first then): not while it waits, starts or is paused.
+sounds: {phase: [RadioPhase_RADIO_PLAYING]}

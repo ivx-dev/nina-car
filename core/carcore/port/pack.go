@@ -50,8 +50,13 @@ type Pack struct {
 	Named    []string         // every verb of its rules (intent.yaml), a tool's or not
 	Rules    bool             // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
 	readings map[string]reading
-	byName   map[string]*Tool
-	limits   map[string]limits.Field
+	sounds   match // readings.yaml's sounds: the state in which it is heard (nil: it names none)
+	// OldSounding: it has no sounds key and a reading with the atom named "sounding", which still counts as what
+	// makes sound, as before the key was there (revisor, s-9421bfa0 step 4, finding 7). To go when the car's radio
+	// has the key.
+	OldSounding bool
+	byName      map[string]*Tool
+	limits      map[string]limits.Field
 }
 
 // Op is one operation of the plugin's interface: its request and its reply. (Descriptors have messages only, so
@@ -313,11 +318,48 @@ func readVerbs(file string) (out []string, err error) {
 	return out, err
 }
 
-func (p *Pack) readReadings(file string) (why []error) {
-	var y map[string]struct {
+// readingsFile is readings.yaml: for a verb, which atoms of its rules a field of its state is; and, by its own key,
+// in which state the plugin is heard.
+type readingsFile struct {
+	Sounds map[string][]string `yaml:"sounds"` // field: values, all of them, as tools.yaml's sent.ok
+	Verbs  map[string]struct {
 		Field string              `yaml:"field"`
 		Atoms map[string][]string `yaml:"atoms"`
+	} `yaml:",inline"`
+}
+
+// readSets reads which sets of atoms its rules take for each verb (rules/host.yaml, readings: verbs:).
+func readSets(file string) (map[string][][]string, error) {
+	b, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil // rules whose host is told nothing and reads nothing
 	}
+	if err != nil {
+		return nil, err
+	}
+	var y struct {
+		Readings struct {
+			Verbs map[string][][]string `yaml:"verbs"`
+		} `yaml:"readings"`
+	}
+	if err := yaml.Unmarshal(b, &y); err != nil {
+		return nil, fmt.Errorf("rules/host.yaml: %w", err)
+	}
+	return y.Readings.Verbs, nil
+}
+
+// oneOf: atoms are one of the sets, in any order.
+func oneOf(atoms []string, sets [][]string) bool {
+	for _, set := range sets {
+		if len(set) == len(atoms) && !slices.ContainsFunc(atoms, func(a string) bool { return !slices.Contains(set, a) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Pack) readReadings(file string) (why []error) {
+	var y readingsFile
 	err := strict(file, &y)
 	if errors.Is(err, os.ErrNotExist) && !p.Rules { // no rules: nothing of its state is read for them
 		return nil
@@ -325,7 +367,13 @@ func (p *Pack) readReadings(file string) (why []error) {
 	if err != nil && !errors.Is(err, io.EOF) { // an empty file: its rules read nothing
 		return []error{err}
 	}
-	for verb, r := range y {
+	// What its rules take for a verb is rules/host.yaml's: an atom they have no set for is a deed that her link
+	// refuses every time, with words that say nothing of it (revisor, s-9421bfa0 step 4, finding 7).
+	sets, err := readSets(filepath.Join(filepath.Dir(file), "rules", "host.yaml"))
+	if err != nil {
+		why = append(why, err)
+	}
+	for verb, r := range y.Verbs {
 		d := enumField(p.State.Reply, r.Field)
 		if p.Verbs[verb] == nil || d == nil {
 			why = append(why, fmt.Errorf("readings.yaml: %s: no such deed, or the state has no enum field %q", verb, r.Field))
@@ -338,8 +386,43 @@ func (p *Pack) readReadings(file string) (why []error) {
 			} else if v != "*" {
 				why = append(why, fmt.Errorf("readings.yaml: %s: %s has no value %q", verb, r.Field, v))
 			}
+			if !oneOf(atoms, sets[verb]) {
+				why = append(why, fmt.Errorf("readings.yaml: %s: %s %s gives its rules %v, which is none of the sets rules/host.yaml has for %s: %v",
+					verb, r.Field, v, atoms, verb, sets[verb]))
+			}
+			p.OldSounding = p.OldSounding || slices.Contains(atoms, "sounding")
 		}
 		p.readings[verb] = x
+	}
+	for verb := range sets {
+		if _, ok := y.Verbs[verb]; !ok && len(sets[verb]) > 0 {
+			why = append(why, fmt.Errorf("readings.yaml: its rules read %v for %s (rules/host.yaml), and it gives them nothing: the deed would be refused every time",
+				sets[verb], verb))
+		}
+	}
+	if y.Sounds != nil {
+		p.OldSounding = false
+		p.sounds = match{}
+		for f, vs := range y.Sounds {
+			d := enumField(p.State.Reply, f)
+			if d == nil {
+				why = append(why, fmt.Errorf("readings.yaml: sounds: the state has no enum field %q", f))
+				continue
+			}
+			for _, v := range vs {
+				if e := enumValue(d.Enum(), v); e != nil {
+					p.sounds[d] = append(p.sounds[d], e.Number())
+				} else {
+					why = append(why, fmt.Errorf("readings.yaml: sounds: %s has no value %q", f, v))
+				}
+			}
+			if len(vs) == 0 {
+				why = append(why, fmt.Errorf("readings.yaml: sounds: %s with no value", f))
+			}
+		}
+		if len(y.Sounds) == 0 {
+			why = append(why, errors.New("readings.yaml: sounds: it names no field (a plugin that is never heard leaves the key out)"))
+		}
 	}
 	return why
 }
@@ -546,8 +629,12 @@ func (p *Pack) Atoms(verb string, state protoreflect.Message) []string {
 	return r.other
 }
 
-// Sounds: the plugin's state is one in which it makes sound: a reading of its rules gives the atom "sounding".
+// Sounds: the plugin's state is one in which it is heard: readings.yaml's sounds says in which. Without that key a
+// reading that gives the atom named "sounding" still counts (OldSounding).
 func (p *Pack) Sounds(state protoreflect.Message) bool {
+	if p.sounds != nil {
+		return p.sounds.of(state)
+	}
 	for verb := range p.readings {
 		if slices.Contains(p.Atoms(verb, state), "sounding") {
 			return true

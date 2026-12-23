@@ -316,8 +316,11 @@ func TestSheIsToldThatItSounds(t *testing.T) {
 		}
 	}
 	playIt(l)
-	told(true)
+	time.Sleep(100 * time.Millisecond)
+	told() // it starts, and nothing is heard yet: readings.yaml's sounds names the state, no atom's name does
 	n.set("RADIO_PLAYING", "")
+	l.look()
+	told(true)
 	l.look()
 	time.Sleep(100 * time.Millisecond)
 	told(true) // once
@@ -544,6 +547,9 @@ func TestAPluginThatOnlyReadsNeedsNoRules(t *testing.T) {
 	}
 	if status, text := a.Call(context.Background(), "radio_now", nil); status != "ok" || !strings.Contains(text, "RADIO_PLAYING") {
 		t.Errorf("its read: %s %q", status, text)
+	}
+	if s := said(); strings.Count(s, "plugin_read") != 1 { // a read that answered is a row in her log, as a deed's call is
+		t.Errorf("the read is not one row in her log: %s", s)
 	}
 	a.mu.Lock()
 	a.unload(p)
