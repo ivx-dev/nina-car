@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// bin: nina-car-core built once for these tests (as the image builds it: -tags grpc)
+// bin: nina-car-core built once for these tests (as the image builds it: -tags grpc,nosherpa)
 var bin string
 
 func TestMain(m *testing.M) {
@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	bin = filepath.Join(d, "nina-car-core")
-	if out, err := exec.Command("go", "build", "-tags", "grpc", "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-tags", "grpc,nosherpa", "-o", bin, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build: %v\n%s", err, out)
 		os.Exit(1)
 	}

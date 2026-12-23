@@ -23,13 +23,14 @@ dialogue with two voices.
 
 ## Her core
 
-    cd core && go build -tags grpc -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
+    cd core && go build -tags grpc,nosherpa -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
+    # nosherpa: no local wake word or voice detector in the car, so no sherpa-onnx (31 MB)
     nina-car-core -home DIR -grpc unix:/run/nina/core.sock
 
 Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
 start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, no audio device. Build
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
-`PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc ./...` runs her tests.
+`PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc,nosherpa ./...` runs her tests.
 
 ## Her rules in the car
 

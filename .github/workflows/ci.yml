@@ -29,7 +29,7 @@ env:
 
 jobs:
   core:
-    # her core (core/: nina-car-core on nina-core, gRPC alone): vet and its tests, as the image builds it (-tags grpc)
+    # her core (core/: nina-car-core on nina-core, gRPC alone): vet and its tests, as the image builds it (-tags grpc,nosherpa)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -54,7 +54,7 @@ jobs:
           CGO_LDFLAGS: -L${{ github.workspace }}/deps/metis-lang/runtime/build -Wl,-rpath,${{ github.workspace }}/deps/metis-lang/runtime/build
           CAR_PERSONALITY: ${{ github.workspace }}/deps/nina-car-personality-plugin
           LIVE_PERSONALITY: ${{ github.workspace }}/deps/nina-personality-plugin
-        run: go vet -tags grpc ./... && go test -count=1 -tags grpc ./...
+        run: go vet -tags grpc,nosherpa ./... && go test -count=1 -tags grpc,nosherpa ./...
       - name: the shared messages are what ivx's file generates (ivx and artheia on main)
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler
@@ -93,7 +93,7 @@ jobs:
           modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
           aqtversion: ">=3.3"
           cache: true
-      # her core for nina-car-tests' core.spec, as the core job builds it (libmetis_rt, -tags grpc, the runtime by rpath)
+      # her core for nina-car-tests' core.spec, as the core job builds it (libmetis_rt, -tags grpc,nosherpa, the runtime by rpath)
       - uses: actions/setup-go@v5
         with: {go-version-file: core/go.mod, cache-dependency-path: core/go.sum}
       - name: nina-car-core
@@ -103,7 +103,7 @@ jobs:
           CGO_LDFLAGS: -L${{ github.workspace }}/deps/metis-lang/runtime/build -Wl,-rpath,${{ github.workspace }}/deps/metis-lang/runtime/build
         run: |
           cmake -S deps/metis-lang/runtime -B deps/metis-lang/runtime/build >/dev/null && cmake --build deps/metis-lang/runtime/build -j4
-          (cd core && go build -tags grpc -o "$GITHUB_WORKSPACE/nina-car-core" ./cmd/nina-car-core)
+          (cd core && go build -tags grpc,nosherpa -o "$GITHUB_WORKSPACE/nina-car-core" ./cmd/nina-car-core)
       # Go before the builds: tst_reconnect builds fsttm-live's panel-bridge as its core
       - uses: actions/setup-go@v5
         with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
