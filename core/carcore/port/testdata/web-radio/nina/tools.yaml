@@ -7,8 +7,8 @@ tools:
     fields: {station: {required: true, description: "its id or its name, from radio_stations"}}
     deadline_ms: 1000
     sent:                                       # the answer is not the end of it
-      while: {phase: [RADIO_WAITING, RADIO_STARTING]}
-      ok: {phase: [RADIO_PLAYING]}
+      while: {phase: [RadioPhase_RADIO_WAITING, RadioPhase_RADIO_STARTING]}
+      ok: {phase: [RadioPhase_RADIO_PLAYING]}
       within_ms: 3000                           # a test's; the radio's own is 12000 (it gives a station 8 s)
       say: problem
   - name: radio_next
@@ -17,8 +17,8 @@ tools:
     description: Another station.
     deadline_ms: 1000
     sent:
-      while: {phase: [RADIO_WAITING, RADIO_STARTING]}
-      ok: {phase: [RADIO_PLAYING]}
+      while: {phase: [RadioPhase_RADIO_WAITING, RadioPhase_RADIO_STARTING]}
+      ok: {phase: [RadioPhase_RADIO_PLAYING]}
       within_ms: 3000
       say: problem
   - name: radio_stop

@@ -114,6 +114,25 @@ func TestAStateInWordsAndAtoms(t *testing.T) {
 	}
 }
 
+// A value is found by its name in the .proto and as the .art has it, and means the same.
+func TestAValueByEitherName(t *testing.T) {
+	short, err := ReadPack(filepath.Join(changed(t, "nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {phase: [RADIO_PLAYING]}"), "nina"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []*Pack{short, radioPack(t)} {
+		s := dynamicpb.NewMessage(p.State.Reply)
+		f := p.State.Reply.Fields().ByName("phase")
+		ok := p.byName["radio_play"].Sent.OK
+		if s.Set(f, valueOf(enumValue(f.Enum(), "RADIO_STARTING"))); ok.of(s) {
+			t.Error("starting is taken for playing")
+		}
+		if s.Set(f, valueOf(enumValue(f.Enum(), "RADIO_PLAYING"))); !ok.of(s) {
+			t.Error("playing is not seen")
+		}
+	}
+}
+
 // A fault anywhere in nina/, and nothing of it is used.
 func TestAFaultyPackIsRefused(t *testing.T) {
 	if _, err := ReadPack(filepath.Join(changed(t, "", "", ""), "nina")); err != nil {
@@ -123,8 +142,9 @@ func TestAFaultyPackIsRefused(t *testing.T) {
 		{"nina/tools.yaml", "request: RadioPlay", "request: RadioSing", "RadioSing"},
 		{"nina/tools.yaml", "description: Another station.", "description: ''", "no description"},
 		{"nina/tools.yaml", "deadline_ms: 1000", "deadline_ms: 9000", "deadline_ms"},
-		{"nina/tools.yaml", "ok: {phase: [RADIO_PLAYING]}", "ok: {phase: [RADIO_LOUD]}", "RADIO_LOUD"},
-		{"nina/tools.yaml", "ok: {phase: [RADIO_PLAYING]}", "ok: {}", "names no field"},
+		{"nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {phase: [RADIO_LOUD]}", "RADIO_LOUD"},
+		{"nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {}", "names no field"},
+		{"nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {phase: []}", "with no value"},
 		{"nina/tools.yaml", "say: problem", "say: trouble", "trouble"},
 		{"nina/tools.yaml", "name: radio_stop\n", "name: radio_mute\n", "RADIO_MUTE"}, // no verb of its rules
 		{"nina/tools.yaml", "name: radio_stop\n", "name: radio_next\n", "twice"},

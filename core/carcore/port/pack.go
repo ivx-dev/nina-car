@@ -77,11 +77,11 @@ type Sent struct {
 }
 
 // match: enum fields of the state and the values they may have, all of them.
-type match map[protoreflect.FieldDescriptor][]string
+type match map[protoreflect.FieldDescriptor][]protoreflect.EnumNumber
 
 func (m match) of(s protoreflect.Message) bool {
 	for f, vs := range m {
-		if !slices.Contains(vs, enumName(f.Enum(), s.Get(f).Enum())) {
+		if !slices.Contains(vs, s.Get(f).Enum()) {
 			return false
 		}
 	}
@@ -91,7 +91,8 @@ func (m match) of(s protoreflect.Message) bool {
 // reading: which atoms of its rules a field of its state is, for one verb.
 type reading struct {
 	field protoreflect.FieldDescriptor
-	atoms map[string][]string // by the value's name; "*" any other
+	atoms map[protoreflect.EnumNumber][]string
+	other []string // "*"
 }
 
 type toolsFile struct {
@@ -174,11 +175,15 @@ func ReadPack(dir string) (*Pack, error) {
 				continue
 			}
 			for _, v := range vs {
-				if !hasValue(d.Enum(), v) {
+				if e := enumValue(d.Enum(), v); e != nil {
+					m[d] = append(m[d], e.Number())
+				} else {
 					no("%s: %s has no value %q", at, f, v)
 				}
 			}
-			m[d] = vs
+			if len(m[d]) == 0 {
+				no("%s: %s with no value", at, f)
+			}
 		}
 		if len(m) == 0 {
 			no("%s: it names no field", at)
@@ -300,12 +305,15 @@ func (p *Pack) readReadings(file string) (why []error) {
 			why = append(why, fmt.Errorf("readings.yaml: %s: no such deed, or the state has no enum field %q", verb, r.Field))
 			continue
 		}
-		for v := range r.Atoms {
-			if v != "*" && !hasValue(d.Enum(), v) {
+		x := reading{field: d, atoms: map[protoreflect.EnumNumber][]string{}, other: r.Atoms["*"]}
+		for v, atoms := range r.Atoms {
+			if e := enumValue(d.Enum(), v); e != nil {
+				x.atoms[e.Number()] = atoms
+			} else if v != "*" {
 				why = append(why, fmt.Errorf("readings.yaml: %s: %s has no value %q", verb, r.Field, v))
 			}
 		}
-		p.readings[verb] = reading{d, r.Atoms}
+		p.readings[verb] = x
 	}
 	return why
 }
@@ -389,8 +397,8 @@ func enumName(e protoreflect.EnumDescriptor, n protoreflect.EnumNumber) string {
 	return strconv.Itoa(int(n)) // a newer node's
 }
 
-func hasValue(e protoreflect.EnumDescriptor, name string) bool { return enumValue(e, name) != nil }
-
+// enumValue finds a value by its name in the .proto, <Enum>_<VALUE>, which a plugin's files use (ivx-controller,
+// s-9421bfa0 step 4), or as the .art has it, which is what her model is shown.
 func enumValue(e protoreflect.EnumDescriptor, name string) protoreflect.EnumValueDescriptor {
 	for i := range e.Values().Len() {
 		if v := e.Values().Get(i); valueName(e, v) == name || string(v.Name()) == name {
@@ -506,10 +514,10 @@ func (p *Pack) Atoms(verb string, state protoreflect.Message) []string {
 	if !ok {
 		return nil
 	}
-	if a, ok := r.atoms[enumName(r.field.Enum(), state.Get(r.field).Enum())]; ok {
+	if a, ok := r.atoms[state.Get(r.field).Enum()]; ok {
 		return a
 	}
-	return r.atoms["*"]
+	return r.other
 }
 
 // Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp.
