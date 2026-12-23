@@ -94,6 +94,28 @@ func TestWhoIsHereIsChosenOnHerPanel(t *testing.T) {
 		return *panelv1.NewPanelClient(cc)
 	}
 	c := open()
+	// Who can be here reaches a view that has her gRPC panel alone (panel.v1 Facts.personas, fsttm-live 3d0936c): she,
+	// here, and the stand-in that is installed, not here.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+		st, err := c.GetState(sctx)
+		scancel()
+		var she, elio *panelv1.Persona
+		for _, p := range st.GetFacts().GetPersonas() {
+			if p.GetName() == "elio" {
+				elio = p
+			} else if p.GetHere() {
+				she = p
+			}
+		}
+		if err == nil && she != nil && !she.GetStandsIn() && elio != nil && elio.GetStandsIn() && !elio.GetHere() &&
+			elio.GetSaid() == "Elio" && elio.GetVoice() == "Enceladus" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("who can be here, typed in her state: %v (%v)", st.GetFacts().GetPersonas(), err)
+		}
+	}
 	if s := turn(c, "hello"); !strings.Contains(s, "You are Nina") {
 		t.Fatalf("before any choice her system prompt is not her charter:\n%s", s)
 	}

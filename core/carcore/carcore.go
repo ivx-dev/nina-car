@@ -228,6 +228,25 @@ func (c *Car) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events, unsubscribe := c.D.Ev.Subscribe()
+	// Her panel keeps the last "personas" it saw, for a view that comes later, and it starts after Open told who can be
+	// here: told again each time her panel says that it listens.
+	listens, deaf := c.D.Ev.Subscribe()
+	go func() {
+		defer deaf()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case e, ok := <-listens:
+				if !ok {
+					return
+				}
+				if e["ev"] == "web" && e["error"] == nil {
+					c.who.tell()
+				}
+			}
+		}
+	}()
 	ended, err := c.D.StartPluginsWatched(ctx) // a plugin the car does not carry, named in her config: refused here
 	if err != nil {
 		unsubscribe()

@@ -250,6 +250,13 @@ func (h *personaHost) save() error {
 	return os.Rename(tmp, h.path)
 }
 
+// tell: who can be here, said again (her panel has started since: Car.Run).
+func (h *personaHost) tell() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.publish()
+}
+
 // publish: who can be here and who is (her log's sticky kind personas): for each, its names, its voice, and the
 // folder of its face's frames as it wears it in the car ("" Nina: her view's own faces).
 func (h *personaHost) publish() {
