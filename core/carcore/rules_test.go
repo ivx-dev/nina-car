@@ -3,10 +3,13 @@ package carcore
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
@@ -95,24 +98,114 @@ func TestNoRulesGivenSheStartsAsBefore(t *testing.T) {
 	}
 }
 
-// The real images (CAR_PERSONALITY, LIVE_PERSONALITY): the car's is accepted and, with no car world yet, she does
-// not start on it and says why; Live's refused by name.
-func TestTheRealImagesAtHerStart(t *testing.T) {
-	car, live := os.Getenv("CAR_PERSONALITY"), os.Getenv("LIVE_PERSONALITY")
-	if car == "" || live == "" {
-		t.Skip("CAR_PERSONALITY and LIVE_PERSONALITY not set")
+// shipped: the car's personality as its image installs it: the plugin's files, the composition's image, and of her
+// ontology the one file her director's host reads (rows false: without it).
+func shipped(t *testing.T, rows bool) string {
+	t.Helper()
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
 	}
+	d := filepath.Join(t.TempDir(), "nina-car-personality-plugin")
+	for _, p := range []string{"plugin.yaml", "domains/composition.yaml", "domains/image.golden", "domains/build", "domains/ontology/port/her.rows"} {
+		if !rows && strings.HasSuffix(p, "her.rows") {
+			continue
+		}
+		from, to := filepath.Join(car, p), filepath.Join(d, p)
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("cp", "-rL", from, to).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s (is nina-narratives beside the plugin?)", p, err, out)
+		}
+	}
+	return d
+}
+
+// running: her core started on rules, run for some of its beats while f looks, and ended.
+func running(t *testing.T, home string, rules []string, f func(*core.Core)) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + filepath.Join(d, "core.sock"), Rules: rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- car.Run(ctx) }()
+	time.Sleep(2200 * time.Millisecond) // two of her core's beats
+	f(car.K)
+	select {
+	case err := <-done:
+		t.Fatalf("she ended by herself: %v", err)
+	default:
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("her end: %v", err)
+	}
+}
+
+func judged(k *core.Core, deed, class string) (bool, string) {
+	done, why := k.JudgeDeed("web-radio", "radio", deed, class)
+	if done != nil {
+		done(true)
+	}
+	return done != nil, why
+}
+
+// The real car image: she starts on it, and a plugin's deed is asked of its director; Live's, when it is given too
+// (LIVE_PERSONALITY), is refused by name. Her log says what her director answers, and that nothing tells the car's
+// state.
+func TestTheRealImagesAtHerStart(t *testing.T) {
+	home, rules := startHome(t), []string{shipped(t, true)}
+	live := os.Getenv("LIVE_PERSONALITY")
+	if live != "" {
+		rules = append(rules, live)
+	}
+	running(t, home, rules, func(k *core.Core) {
+		if ok, why := judged(k, "begin", "music"); !ok {
+			t.Errorf("music: %q", why)
+		}
+		if ok, why := judged(k, "begin", "meeting"); ok || strings.Contains(why, "not running") {
+			t.Errorf("a meeting is not hers to begin: %v %q", ok, why)
+		}
+	})
+	s := strings.Join(said(t, home), "\n")
+	for _, want := range []string{`rules_accepted {"director":"car"`, `"name":"personality"`, "rules_director", `"car_source":"not connected"`, `"car_state":"state_unknown"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("her log has no %s:\n%s", want, s)
+		}
+	}
+	if live != "" && !strings.Contains(s, "personality at nina-personality-plugin: not for the car") {
+		t.Errorf("Live's is not refused by name:\n%s", s)
+	}
+}
+
+// Shipped without the one file of her ontology her director's host reads, she does not start, and it is named.
+func TestWithoutHerRowsSheDoesNotStart(t *testing.T) {
 	home := startHome(t)
-	err := open(t, home, car, live)
-	if err == nil || !strings.Contains(err.Error(), "the car's world") {
+	err := open(t, home, shipped(t, false))
+	if err == nil || !strings.Contains(err.Error(), "does not start") || !strings.Contains(err.Error(), "her.rows") {
 		t.Fatalf("%v", err)
 	}
-	s := strings.Join(said(t, home), "\n")
-	if !strings.Contains(s, `rules_accepted {"director":"car"`) || !strings.Contains(s, `"name":"personality"`) ||
-		!strings.Contains(s, "personality at nina-personality-plugin: not for the car") {
+	if s := strings.Join(said(t, home), "\n"); !strings.Contains(s, "rules_none") || strings.Contains(s, "rules_director") {
 		t.Fatalf("her log:\n%s", s)
 	}
-	t.Logf("%s", s)
+}
+
+// Started with no rules, no deed is done: nobody would be asked. CONTROL: TestTheRealImagesAtHerStart.
+func TestWithNoRulesNoDeedIsDone(t *testing.T) {
+	running(t, startHome(t), nil, func(k *core.Core) {
+		if ok, why := judged(k, "begin", "music"); ok || !strings.Contains(why, "not running") {
+			t.Errorf("admitted %v with nobody asked: %q", ok, why)
+		}
+	})
 }
 
 // An installed plugin never carries her rules (revisor, s-95a9fc30): a rules root in the installed plugins' directory

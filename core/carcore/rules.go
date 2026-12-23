@@ -10,14 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 )
-
-// errNoWorld: an accepted image's rules run in a world; the car's (the cabin world, s-6cc9d47a: its vocabulary and
-// the host's adapters) is not built yet, so she does not start on them rather than run them on another world's.
-var errNoWorld = fmt.Errorf("her rules need the car's world, which is not built yet (s-6cc9d47a)")
 
 // installedRoot is where a development image installs plugins from the marketplace (IVX-HMI §19.1). Her rules come
 // from the image's own plugins only: an installed plugin of another name carrying a personality's rules would make
@@ -56,11 +53,11 @@ func now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 
 // selectRules judges the plugins in roots and says so in her log: rules_refused for each refused (name and reasons),
 // rules_accepted for the one taken (name, version, image), rules_none when she does not start for want of one.
-func selectRules(L *nlog.Log, roots []string) error {
+func selectRules(L *nlog.Log, roots []string) (director.Found, error) {
 	e, err := director.Embedded()
 	if err != nil {
 		L.Append(now(), "sys", "rules_none", "", "", map[string]any{"err": err.Error()}, 1)
-		return fmt.Errorf("she does not start: %w", err)
+		return director.Found{}, fmt.Errorf("she does not start: %w", err)
 	}
 	roots, outside := imageOnly(roots)
 	f, refused, err := director.Select(e, personaDirs(roots))
@@ -69,10 +66,23 @@ func selectRules(L *nlog.Log, roots []string) error {
 	}
 	if err != nil {
 		L.Append(now(), "sys", "rules_none", "", "", map[string]any{"err": err.Error()}, 1)
-		return err
+		return director.Found{}, err
 	}
 	L.Append(now(), "sys", "rules_accepted", "", "", map[string]any{"name": f.Name, "version": f.Version, "image": f.Hash,
 		"director": "car", "narratives": e.Narratives}, 1)
-	L.Append(now(), "sys", "rules_none", "", "", map[string]any{"name": f.Name, "err": errNoWorld.Error()}, 1)
-	return fmt.Errorf("she does not start on %s v-%s: %w", f.Name, f.Hash, errNoWorld)
+	return f, nil
+}
+
+// openDirector opens the accepted image's director on her core: from then on a plugin's deed is asked of her rules.
+// Its one file beside the image is ontology/port/her.rows, which the car's image ships in the plugin (README, "Her
+// rules in the car"); without it she does not start, and the error names it. The rest of her rules (what she thinks
+// of by herself) needs the car's world, which is not built yet: said in her log, with what this director answers.
+func openDirector(L *nlog.Log, k *core.Core, f director.Found) error {
+	if err := k.OpenDirector(core.DirectorConfig{Image: f.Image, Ontology: filepath.Join(f.Root, "domains", "ontology")}); err != nil {
+		L.Append(now(), "sys", "rules_none", "", "", map[string]any{"name": f.Name, "err": err.Error()}, 1)
+		return fmt.Errorf("she does not start on %s v-%s: %w", f.Name, f.Hash, err)
+	}
+	L.Append(now(), "sys", "rules_director", "", "", map[string]any{"name": f.Name, "image": f.Hash, "answers": "plugins' deeds",
+		"world": "none", "car_state": core.CarUnknown, "car_source": carSource}, 1)
+	return nil
 }

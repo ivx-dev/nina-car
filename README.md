@@ -31,6 +31,22 @@ start; her log and events under `.local/`). Her panel's socket is her only door:
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
 `PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc ./...` runs her tests.
 
+## Her rules in the car
+
+`-rules DIR` names where the image keeps her personality (nina-car-personality-plugin). Her core opens that image's
+director and asks it about every deed of a plugin. It has no world yet, so nothing of her own begins, and nothing tells
+it the car's state: it is taken as unknown, which her rules treat as driving. With no `-rules` she talks, and no deed
+is done.
+
+An image installs these of the plugin, and nothing else of `domains/` is read:
+
+| Path | What |
+|---|---|
+| `plugin.yaml` | the manifest |
+| `domains/composition.yaml`, `domains/image.golden` | which composition, and which image of it |
+| `domains/build/` | the image itself |
+| `domains/ontology/port/her.rows` | from nina-narratives, at the commit the image was built from. In the plugin's repository `domains/ontology` is a link, so the file has to be put there. Without it she does not start |
+
 ## Build and test
 
 Qt 6.8 or later with QtGrpc/QtProtobuf, ShaderTools and Svg (QtImageFormats for her WebP scenes), CMake 3.25, Ninja,

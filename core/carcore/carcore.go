@@ -26,6 +26,8 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 )
 
 //go:embed car.yaml
@@ -114,18 +116,27 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, err
 	}
+	var rules director.Found
 	if len(o.Rules) > 0 {
-		if err := selectRules(L, o.Rules); err != nil {
+		if rules, err = selectRules(L, o.Rules); err != nil {
 			L.Close()
 			out.Close()
 			return nil, err
 		}
 	}
 	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
-	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-"})
+	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
+		Car: carState, CarSource: carSource})
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her core: %w", err)
+	}
+	if rules.Image != "" { // none given: no director, and her core does no deed
+		if err := openDirector(L, k, rules); err != nil {
+			L.Close()
+			out.Close()
+			return nil, err
+		}
 	}
 	d, err := dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(k))
 	if err != nil {
@@ -142,6 +153,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who.start()
 	return &Car{D: d, K: k, Log: L, opts: o, out: out, who: who}, nil
 }
+
+// carState: the car's state as her rules read it. Nothing tells it yet (the Vehicle Observer will, s-e069938d), so it
+// is unknown, which her rules take as driving: a question is said, and no card is put on her screens.
+func carState() string { return core.CarUnknown }
+
+const carSource = "not connected"
 
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
 // while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
