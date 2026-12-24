@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -39,25 +40,78 @@ const (
 )
 
 // settingsActions: her panel's actions a car takes from the page: do not disturb and its times of day (nina-core
-// core/settings.go, core/dnd.go). Not here, and why (ivx-controller's ruling of 24 December 2026 on the page): who is
-// here comes with its card, when the card's other three actions (persona_voice, persona_hold, persona_attire:
-// nina-live's application's) have moved to the common part; her greeting when it was tried in a car; look and
-// temperament choose among her moods' faces, and in a car her face is the view's own; the rest of Live's settings
-// (setup, plugins, backups, models, the sound bubble, narration's switch) is of cards a car's page does not show.
-var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true}
+// core/settings.go, core/dnd.go), and who is here (personas.go: the owner's choice among her and those installed
+// who stand in for her). Not here yet: a persona's own voice, held mood and attire (nina-live's application's, not
+// moved to the common part); her greeting (not tried in a car); look and temperament, which choose among her moods'
+// faces (a car does not run her moods: its faces are the view's own); the task runner's models (a car has none);
+// plugins, setup and backups, which are another machine's.
+var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona": true}
 
 // settingsPrefs: the preferences the page may change: the two rows her settings card shows where the machine has them.
 var settingsPrefs = map[string]bool{"wake_word": true, "noise_filter": true}
 
-// settingsFacts: the kinds of her state's facts the page's cards read (a card appears only when its part comes:
-// "personas" is not sent until its card's actions work in a car), and settingsParts: the parts of "settings" a car
-// has. A part of a home or of another machine (a marketplace, backups, the setup's steps, a messenger's groups, a
-// screen that stays still, an account's line) is not sent, whoever may one day fill it.
+// settingsFacts: the kinds of her state's facts the page's cards read (a card appears only when its part comes), and
+// settingsParts: the parts of "settings" a car has. A part of a home or of another machine (a marketplace, backups,
+// the setup's steps, a messenger's groups, a screen that stays still, an account's line) is not sent, whoever may one
+// day fill it.
 var (
-	settingsFacts = map[string]bool{"settings": true}
+	settingsFacts = map[string]bool{"settings": true, "personas": true}
 	settingsParts = map[string]bool{"ev": true, "name": true, "persona": true, "dnd": true, "greet": true,
 		"personas": true, "weights": true, "min_stay": true, "advantage": true, "task_models": true}
 )
+
+// does: the actions and the preferences she takes from the page in this car, by name: a part of her state of the car's
+// own, by which the page shows of each card only the rows that work (ivx-hmi plugins/settings/web/page.js).
+func does() []string {
+	var names []string
+	for n := range settingsActions {
+		names = append(names, n)
+	}
+	for n := range settingsPrefs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// personasAsLive: who can be here in the form Nina Live's card reads ({list: [{name, said, stands_in, voice}],
+// active}), from the car's ({personas: [{name, said, stands_in, here, voice, face}]}: her view's typed form, which
+// stays as it is). The other parts of the event are kept. A persona's other voices, moods and attires are not sent:
+// their rows come with their actions.
+func personasAsLive(car []byte) ([]byte, error) {
+	var e map[string]json.RawMessage
+	if err := json.Unmarshal(car, &e); err != nil {
+		return nil, err
+	}
+	var who []struct {
+		Name     string `json:"name"`
+		Said     string `json:"said"`
+		StandsIn bool   `json:"stands_in"`
+		Here     bool   `json:"here,omitempty"`
+		Voice    string `json:"voice"`
+	}
+	if len(e["personas"]) > 0 {
+		if err := json.Unmarshal(e["personas"], &who); err != nil {
+			return nil, err
+		}
+	}
+	active := ""
+	for i := range who {
+		if who[i].Here {
+			active = who[i].Name
+		}
+		who[i].Here = false
+	}
+	delete(e, "personas")
+	var err error
+	if e["list"], err = json.Marshal(who); err != nil {
+		return nil, err
+	}
+	if e["active"], err = json.Marshal(active); err != nil {
+		return nil, err
+	}
+	return json.Marshal(e)
+}
 
 // settingsPage: her panel asked for the page, and the page's events numbered.
 type settingsPage struct {
@@ -125,7 +179,8 @@ func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (ui
 	return uint32(status), out
 }
 
-// stateOfACar: her panel's state with the facts the page's cards read, and of "settings" the parts a car has.
+// stateOfACar: her panel's state with the facts the page's cards read (of "settings" the parts a car has, who can be
+// here in Live's form), and what she does from the page in this car ("does").
 func stateOfACar(state []byte) ([]byte, error) {
 	var st map[string]json.RawMessage
 	if err := json.Unmarshal(state, &st); err != nil {
@@ -142,11 +197,15 @@ func stateOfACar(state []byte) ([]byte, error) {
 		if !settingsFacts[k] {
 			continue
 		}
-		if k == "settings" {
-			var err error
-			if v, err = partsOfACar(v); err != nil {
-				return nil, err
-			}
+		var err error
+		switch k {
+		case "settings":
+			v, err = partsOfACar(v)
+		case "personas":
+			v, err = personasAsLive(v)
+		}
+		if err != nil {
+			return nil, err
 		}
 		kept[k] = v
 	}
@@ -155,6 +214,9 @@ func stateOfACar(state []byte) ([]byte, error) {
 		return nil, err
 	}
 	st["facts"] = b
+	if st["does"], err = json.Marshal(does()); err != nil {
+		return nil, err
+	}
 	return json.Marshal(st)
 }
 
@@ -180,8 +242,12 @@ func (p *settingsPage) event(e map[string]any) *np.PageEvent {
 		return nil
 	}
 	b, err := json.Marshal(e)
-	if err == nil && kind == "settings" {
+	switch {
+	case err != nil:
+	case kind == "settings":
 		b, err = partsOfACar(b)
+	case kind == "personas":
+		b, err = personasAsLive(b)
 	}
 	p.mu.Lock()
 	p.n++

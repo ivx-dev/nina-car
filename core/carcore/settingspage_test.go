@@ -57,7 +57,8 @@ func TestTheSettingsPageAsksHerPanelOnlyWhatACarHas(t *testing.T) {
 		{"/api/do", `{"action":"backup_restore","arg":"x"}`, "not in the car yet (backup_restore)"},
 		{"/api/do", `{"action":"look","arg":"calm"}`, "not in the car yet (look)"},
 		{"/api/do", `{"action":"greet","arg":"on"}`, "not in the car yet (greet)"},
-		{"/api/do", `{"action":"persona","arg":"teodor"}`, "not in the car yet (persona)"},
+		{"/api/do", `{"action":"persona_voice","arg":"teodor Puck"}`, "not in the car yet (persona_voice)"},
+		{"/api/do", `{"action":"task_models","arg":"m"}`, "not in the car yet (task_models)"},
 		{"/api/do", `{"action":"type","arg":"open the windows"}`, "not in the car yet (type)"},
 		{"/api/do", `not json`, "not in the car yet ()"},
 		{"/api/prefs", `{"mic":false}`, "not in the car yet (mic)"},
@@ -71,8 +72,8 @@ func TestTheSettingsPageAsksHerPanelOnlyWhatACarHas(t *testing.T) {
 	if len(a.calls) != 0 {
 		t.Fatalf("her panel was asked what a car has not: %v", a.calls)
 	}
-	if len(*logged) != 17 {
-		t.Errorf("her log has %d refusals, want 17: %v", len(*logged), *logged)
+	if len(*logged) != 18 {
+		t.Errorf("her log has %d refusals, want 18: %v", len(*logged), *logged)
 	}
 	for _, d := range *logged { // what was refused, never what it carried
 		if b, _ := json.Marshal(d); strings.Contains(string(b), "a key") || strings.Contains(string(b), "open the windows") {
@@ -117,7 +118,8 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 			"market":{"available":[{"name":"tuya"}]},"plugins":[{"name":"weather"}],"backups":[{"at":1}],
 			"setup":{"steps":["key"]},"whatsapp":{"linked":true},"whatsapp_show":["Office"],"still":true,
 			"account":"somebody@example.org","task_models":{"active":["m"]}},
-		"personas":{"ev":"personas","list":[{"name":"nina","said":"Nina"}],"active":"nina"},
+		"personas":{"ev":"personas","ts":3,"personas":[{"name":"nina","said":"Nina","stands_in":false,"here":false},
+			{"name":"elio","said":"Elio","stands_in":true,"here":true,"voice":"Enceladus","credit":"c","face":"/x/personas/elio/car"}]},
 		"screen":{"page":"home"},"narration":{"on":true},"panel":{"grpc":"unix:/x"}}}`}
 	p, _ := pageOn(a)
 	status, body := p.answer(context.Background(), "/api/state", nil)
@@ -129,6 +131,7 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 		Through                float64
 		Run                    string
 		Facts                  map[string]map[string]any
+		Does                   []string
 	}
 	if err := json.Unmarshal(body, &st); err != nil {
 		t.Fatal(err)
@@ -143,13 +146,28 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 	for k := range st.Facts["settings"] {
 		parts = append(parts, k)
 	}
-	if !sameSet(facts, "settings") { // who is here is not sent until its card's actions work in a car
+	if !sameSet(facts, "settings", "personas") {
 		t.Errorf("the facts a car sends: %v", facts)
+	}
+	// who can be here, in the form Live's card reads: list and active; the car's own form (personas, here, a face's
+	// folder on this machine) is her view's and is not the page's
+	who := st.Facts["personas"]
+	list, _ := who["list"].([]any)
+	if who["active"] != "elio" || who["personas"] != nil || who["ev"] != "personas" || who["ts"] != 3.0 || len(list) != 2 {
+		t.Fatalf("who is here for Live's card: %v", who)
+	}
+	if nina, elio := list[0].(map[string]any), list[1].(map[string]any); nina["name"] != "nina" || nina["said"] != "Nina" || nina["stands_in"] != false ||
+		elio["name"] != "elio" || elio["stands_in"] != true || elio["voice"] != "Enceladus" || elio["here"] != nil || elio["face"] != nil {
+		t.Errorf("who can be here: %v", list)
+	}
+	// what she does from the page in this car, by name: the page shows the rows that work
+	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "noise_filter", "wake_word") {
+		t.Errorf("what she does in a car: %v", st.Does)
 	}
 	if !sameSet(parts, "ev", "name", "persona", "dnd", "greet", "task_models") {
 		t.Errorf("the parts of her settings a car sends: %v", parts)
 	}
-	for _, word := range []string{"tuya", "weather", "example.org", "Office", "backups", "setup", "still", "unix:/x", "Nina\""} {
+	for _, word := range []string{"tuya", "weather", "example.org", "Office", "backups", "setup", "still", "unix:/x", "/x/personas"} {
 		if strings.Contains(string(body), word) {
 			t.Errorf("a car's page is sent %q: %s", word, body)
 		}
@@ -177,7 +195,7 @@ func sameSet(got []string, want ...string) bool {
 // the page sees the gap and reads her state.
 func TestTheSettingsPageIsToldItsEventsNumbered(t *testing.T) {
 	p, logged := pageOn(&asked{})
-	for _, kind := range []string{"turn", "status", "timers", "narration", "screen", "personas", ""} {
+	for _, kind := range []string{"turn", "status", "timers", "narration", "screen", ""} {
 		if m := p.event(map[string]any{"ev": kind, "text": "x"}); m != nil {
 			t.Errorf("an event of kind %q is told to the settings page: %v", kind, m)
 		}
@@ -198,6 +216,11 @@ func TestTheSettingsPageIsToldItsEventsNumbered(t *testing.T) {
 	}
 	if m := p.event(map[string]any{"ev": "settings", "greet": false}); m == nil || m.Number != 4 {
 		t.Errorf("the event after one that was too long: %v, want number 4 (a gap at 3)", m)
+	}
+	// who is here, when it changes: in Live's form too
+	who := p.event(map[string]any{"ev": "personas", "personas": []map[string]any{{"name": "nina", "said": "Nina", "stands_in": false, "here": true}}})
+	if who == nil || who.Number != 5 || !strings.Contains(string(who.Body), `"active":"nina"`) || !strings.Contains(string(who.Body), `"list":[{"name":"nina"`) || strings.Contains(string(who.Body), `"here"`) {
+		t.Errorf("who is here as an event: %v", who)
 	}
 	if len(*logged) != 1 || (*logged)[0]["event"] != "settings" {
 		t.Errorf("her log of the one not sent: %v", *logged)
@@ -242,8 +265,9 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		if dnd, _ := st.Facts.Settings["dnd"].(map[string]any); dnd == nil || dnd["on"] != false {
 			t.Fatalf("do not disturb before anything: %v", st.Facts.Settings)
 		}
-		if st.Facts.Personas != nil {
-			t.Errorf("who is here is sent to the page, whose card a car does not show yet: %v", st.Facts.Personas)
+		// who is here: she alone where no one who stands in is installed, in the form Live's card reads
+		if list, _ := st.Facts.Personas["list"].([]any); len(list) != 1 || st.Facts.Personas["active"] != list[0].(map[string]any)["name"] {
+			t.Errorf("who is here, to the page: %v", st.Facts.Personas)
 		}
 		do := func(action, arg string) (uint32, string) {
 			b, _ := json.Marshal(map[string]string{"action": action, "arg": arg})
@@ -303,6 +327,16 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		}
 		if status, body := do("temperament", `{"weights":[1,0,0]}`); status != 404 || !strings.Contains(body, "not in the car yet") {
 			t.Errorf("her temperament from a car's page: %d %s", status, body)
+		}
+		// who is here, from the page: the action reaches her persona host (not the node's "not in the car yet"). This
+		// test's mind is a text mind, which cannot take another's character: its own refusal comes back in her
+		// panel's words, as the card shows it. (With her voice's mind it is taken: personas_test.go.)
+		name, _ := st.Facts.Personas["active"].(string)
+		if status, body := do("persona", name); status != 400 || !strings.Contains(body, "this mind cannot change its system prompt") {
+			t.Errorf("who is here, chosen on the page (%q): %d %s", name, status, body)
+		}
+		if status, body := do("persona", "nobody-installed"); status != 400 || !strings.Contains(body, "nobody-installed") {
+			t.Errorf("one who is not installed: %d %s", status, body)
 		}
 	})
 	// kept: her log has the settings her core was given (a restart reads them again)
