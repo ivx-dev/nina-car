@@ -118,7 +118,8 @@ func TestTheOwnerChoosesWhoIsHere(t *testing.T) {
 	if _, err := h.Action("persona", "nina"); err != nil {
 		t.Fatal(err)
 	}
-	if d.system != "You are Nina, riding along in the car." || d.voice != "Kore" || strings.Join(d.names, ",") != "Nina" {
+	// (her charter, and what every system prompt of the car has after it: what she can do is her tools')
+	if d.system != "You are Nina, riding along in the car.\n\n"+onlyHerTools+"\n" || d.voice != "Kore" || strings.Join(d.names, ",") != "Nina" {
 		t.Fatalf("Nina back: system %q voice %q names %v", d.system, d.voice, d.names)
 	}
 	b, _ = os.ReadFile(path)
