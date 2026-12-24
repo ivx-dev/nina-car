@@ -3,9 +3,9 @@ module github.com/nina-ai-dev/nina-car/core
 go 1.26.0
 
 require (
-	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261222140324-ac0e413fa2cd
+	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224011333-60f99ce77e17
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261223214600-3d0936cc61e2
-	github.com/nina-ai-dev/nina-core v0.0.0-20261224011450-3d7e17d3a565
+	github.com/nina-ai-dev/nina-core v0.0.0-20261224014402-9c000956ac6c
 	github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482
 	golang.org/x/sys v0.50.0
 	google.golang.org/genai v1.79.1
