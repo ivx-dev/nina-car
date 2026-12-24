@@ -1,6 +1,8 @@
 #include "grpcport.h"
 #include <QCoreApplication>
 #include <algorithm>
+#include <iterator>
+#include <utility>
 #include <QGrpcCallReply>
 #include <QGrpcChannelOptions>
 #include <QGrpcHttp2Channel>
@@ -99,7 +101,7 @@ void GrpcPort::open() {
 
 // heard: an event of her stream: the view's once her state is drawn; before, held (the first asks her state)
 void GrpcPort::heard(const QJsonObject &e) {
-  if (drawn_) { if (!echoed(e)) emit event(e); return; }
+  if (drawn_) { if (fresh(e)) emit event(e); return; }
   held_.append(e);
   if (!asked_) { asked_ = true; quiet_.stop(); askState(); }
 }
@@ -122,8 +124,8 @@ void GrpcPort::askState() {
   }, Qt::SingleShotConnection);
 }
 
-// askConversation: her turns so far, then her state, her conversation and the events held drawn in that order. The
-// held turns and pieces of her reply heard before both were asked are in it: not drawn twice.
+// askConversation: her turns so far, then her state, her conversation and the events held drawn in that order. Of the
+// held events those numbered above their snapshot's "through" are told: what is in a snapshot is not drawn twice.
 void GrpcPort::askConversation(int run, const QJsonObject &st) {
   call_ = client_.GetConversation(google::protobuf::Empty{});
   asking_ = "GetConversation";
@@ -134,25 +136,28 @@ void GrpcPort::askConversation(int run, const QJsonObject &st) {
     QGrpcCallReply *r = answered();
     QJsonArray convo;
     bool have = false;
+    stateThrough_ = convoThrough_ = st.value("through").toVariant().toULongLong();
+    of_ = st.value("run").toString();
     if (cs.isOk()) {
       if (const auto es = r->read<Events>()) {
         have = true;
         for (const Event &e : es->events()) convo.append(normal(json(e)));
+        if (!es->run().isEmpty() && !of_.isEmpty() && es->run() != of_) { // she started again between the two answers
+          lost("her state and her conversation are of two runs of hers");
+          return;
+        }
+        convoThrough_ = es->through();
       }
     } // a panel without it (an older one): her state alone, as before
     if (!up_) { up_ = true; emit link(true); }
     emit state(st);
     if (have) emit conversation(convo);
-    echo_.clear();
-    if (have) {
-      for (qsizetype i = convo.size() - 1; i >= 0 && echo_.size() < 4; --i)
-        if (const QString l = line(convo[i].toObject()); !l.isEmpty()) echo_.prepend(l);
-      echoSince_.start();
-    }
     drawn_ = true;
     const QList<QJsonObject> held = std::exchange(held_, {});
-    for (const QJsonObject &e : held)
-      if (!echoed(e)) emit event(e);
+    for (const QJsonObject &e : held) {
+      if (run != run_) return; // one of them was of another run: her stream is taken again
+      if (fresh(e)) emit event(e);
+    }
   }, Qt::SingleShotConnection);
 }
 
@@ -162,29 +167,26 @@ QGrpcCallReply *GrpcPort::answered() {
   return r;
 }
 
-QString GrpcPort::line(const QJsonObject &e) {
-  if (e.contains("turn")) {
-    const QJsonObject t = e.value("turn").toObject();
-    return (t.value("note").toBool() ? "note:" : "turn:") + t.value("text").toString().trimmed();
+// fresh: an event to tell. Her status has no number (it is whole each time), and a panel that numbers nothing has
+// none either: told. An event numbered up to its snapshot's "through" is in that snapshot, or passed before it:
+//   her conversation's: a turn, a reply, her explanation; a piece of a reply (told after its whole reply was drawn it
+//     would draw it a second time); and the person's words as they are heard with the bubble around them (an interim
+//     of words whose turn is drawn already would open a second bubble for them);
+//   her state's: anything else (her surprises' count, her preferences, a card, her screens).
+// Her state is read first, so its number is the lower one: a kind not named here is told rather than lost.
+bool GrpcPort::fresh(const QJsonObject &e) {
+  const quint64 seq = e.value("seq").toVariant().toULongLong();
+  if (seq == 0) return true;
+  const QString run = e.value("run").toString();
+  if (!of_.isEmpty() && !run.isEmpty() && run != of_) {
+    lost("an event of another run of hers: she started again");
+    return false;
   }
-  if (e.contains("replyDone")) return "reply:" + e.value("replyDone").toObject().value("said").toString().trimmed();
-  if (e.contains("explanation")) return "explanation:" + e.value("explanation").toObject().value("text").toString().trimmed();
-  return {};
-}
-
-// echoed: an event her conversation, just drawn, has already: a turn or reply equal to one at its end (those before it
-// let go), or a piece of a reply whose end is in it. Anything else, or after 2 s: not an echo, and the echo is over.
-bool GrpcPort::echoed(const QJsonObject &e) {
-  if (echo_.isEmpty()) return false;
-  if (!echoSince_.isValid() || echoSince_.elapsed() > 2000) { echo_.clear(); return false; }
-  if (e.contains("said"))
-    return std::any_of(echo_.cbegin(), echo_.cend(), [](const QString &l) { return l.startsWith("reply:"); });
-  const QString l = line(e);
-  if (l.isEmpty()) return false; // not of her conversation: told, the echo goes on
-  const qsizetype i = echo_.indexOf(l);
-  if (i < 0) { echo_.clear(); return false; } // a new turn: the echo is over
-  echo_.remove(0, i + 1);
-  return true;
+  static const char *const kConversation[] = {"turn",  "replyDone",     "explanation", "said",       "interim", "heard",
+                                              "echo",  "asleepIgnored", "vadStart",    "vadEnd",     "bargePause",
+                                              "bargeIn", "phantomName", "asleepLocal", "bareName",   "aside",   "typed"};
+  const bool spoken = std::any_of(std::begin(kConversation), std::end(kConversation), [&e](const char *k) { return e.contains(QLatin1String(k)); });
+  return seq > (spoken ? convoThrough_ : stateThrough_);
 }
 
 // unary: a call's answer (its message as protojson) or its error's words

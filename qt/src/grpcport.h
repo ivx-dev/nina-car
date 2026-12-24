@@ -2,7 +2,9 @@
 // again after a pause), Do, SetPrefs, SetScreen. The stream first: its first event (her status, sent as it is taken)
 // says it is taken, and only then her state is asked; the view draws her state, then the events heard meanwhile. So
 // nothing falls between them: a card asked for as her state is drawn (a plugin answers at once) comes on a stream
-// already taken, and her state has everything said before it. Her token, when she has one,
+// already taken, and her state has everything said before it. Her events are numbered (Event.seq), and her state and
+// her conversation say the last number they have ("through"): of the events heard meanwhile those numbered above it
+// are told, so nothing is drawn twice and nothing after a snapshot is lost. Her token, when she has one,
 // goes as the calls' authorization metadata ("Bearer …", as her panel's HTTP header). Each typed message is given to
 // the view as its protobuf JSON (QProtobufJsonSerializer: json_name keys), its int64 numbers (Port::normal).
 #pragma once
@@ -10,7 +12,6 @@
 #include "panel.qpb.h"
 #include "panel_client.grpc.qpb.h"
 #include <QGrpcChannelOptions>
-#include <QElapsedTimer>
 #include <QGrpcServerStream>
 #include <QTimer>
 #include <memory>
@@ -51,12 +52,14 @@ private:
   bool asked_ = false;          // her state asked (the stream's first event came)
   bool drawn_ = false;          // her state told: events go straight to the view
   QList<QJsonObject> held_;     // the events heard before her state came
-  // echo_: the last turns of her conversation as drawn; a turn or reply equal to one of them, heard in the 2 s after
-  // (held, or on her stream as it caught up), is in it already: not told twice
-  QList<QString> echo_;
-  QElapsedTimer echoSince_; // since her conversation was drawn: a monotonic clock (the car's wall clock jumps at NTP)
-  bool echoed(const QJsonObject &e);
-  static QString line(const QJsonObject &e); // a turn, reply or explanation as one comparable line ("" if none)
+  // her snapshots' last numbers (State.through, Events.through) and the run they are of. An event numbered up to its
+  // snapshot's is in it already: a turn, a reply, a piece of one or her explanation in her conversation, anything
+  // else in her state
+  quint64 stateThrough_ = 0, convoThrough_ = 0;
+  QString of_;
+  // fresh: an event to tell: not in a snapshot already. An event of another run than the snapshots' (her core started
+  // again and the stream did not break): false, and her stream is taken again
+  bool fresh(const QJsonObject &e);
   void open();
   void askState();
   void askConversation(int run, const QJsonObject &state);

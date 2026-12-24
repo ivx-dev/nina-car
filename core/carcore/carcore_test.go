@@ -17,7 +17,6 @@ import (
 	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const reply = "Hello from the car."
@@ -143,17 +142,46 @@ func TestATypedLineIsAnsweredOnHerStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Her status first: it says the stream is taken. A line typed before that could be answered before her panel
+	// tells this stream anything, and the reply would never come here (seen once on GitHub, nina-car e32a33c: "her
+	// stream ended before her reply", 20 s).
+	if first, err := stream.Recv(); err != nil || first.GetStatus() == nil || first.GetSeq() != 0 {
+		t.Fatalf("her stream's first event: %v %v, want her status, which has no number", first, err)
+	}
 	if _, err := c.Do(ctx, &panelv1.Action{Action: "type", Arg: "how far to the next fuel stop?"}); err != nil {
 		t.Fatal(err)
 	}
-	for {
+	var said *panelv1.Event
+	for last := uint64(0); said == nil; {
 		ev, err := stream.Recv()
 		if err != nil {
 			t.Fatalf("her stream ended before her reply (mind asked %d times, heard %q): %v", asked.Load(), heard.Load(), err)
 		}
-		if b, _ := protojson.Marshal(ev); strings.Contains(string(b), reply) {
-			break
+		// her events are numbered, each above the one before, of one run (panel.v1 Event.seq, Event.run)
+		if n := ev.GetSeq(); n != 0 {
+			if n <= last || ev.GetRun() == "" {
+				t.Fatalf("her event %v has number %d after %d, run %q", ev, n, last, ev.GetRun())
+			}
+			last = n
 		}
+		if ev.GetReplyDone() != nil && strings.Contains(ev.GetReplyDone().GetSaid(), reply) {
+			said = ev
+		}
+	}
+	// and her snapshots say how far they go: a view that reads them now has her reply in them, and knows it
+	if said.GetSeq() == 0 {
+		t.Fatalf("her reply has no number: %v", said)
+	}
+	conv, err := c.GetConversation(ctx)
+	if err != nil || conv.GetRun() != said.GetRun() || conv.GetThrough() < said.GetSeq() {
+		t.Fatalf("her conversation after her reply %d of run %s: through %d of run %s (%v)", said.GetSeq(), said.GetRun(), conv.GetThrough(), conv.GetRun(), err)
+	}
+	in := false
+	for _, e := range conv.GetEvents() {
+		in = in || strings.Contains(e.GetReplyDone().GetSaid(), reply)
+	}
+	if st, err := c.GetState(ctx); err != nil || !in || st.GetRun() != said.GetRun() || st.GetThrough() < said.GetSeq() {
+		t.Fatalf("her reply in her conversation: %v; her state through %d of run %s (%v)", in, st.GetThrough(), st.GetRun(), err)
 	}
 	if h, _ := heard.Load().(string); !strings.Contains(h, "fuel stop") {
 		t.Fatalf("her mind heard %q", h)
