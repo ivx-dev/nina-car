@@ -25,7 +25,8 @@ env:
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
 
   # those of port's tests that know nothing of the stand-in's stations and times
-  RADIO_TESTS: 'ASent.*/^(heard,_and_told|no_sound|refused,_no_problem_named)$|WhatItsRules|EndsWith|Newer'
+  # by their whole names: a test added later whose name holds one of these words is not run here by chance
+  RADIO_TESTS: '^TestASentDeedIsSettledByTheState$/^(heard,_and_told|no_sound|refused,_no_problem_named)$|^TestWhatItsRulesRefuseIsNotCalled$|^TestItEndsWithSomethingOpen$|^TestANewerDeedTakesItsPlace$'
 
 jobs:
   core:
