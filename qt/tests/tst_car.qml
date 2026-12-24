@@ -534,4 +534,155 @@ TestCase {
         tryVerify(() => notes().slice(-1)[0] === "The eggs are ready.");
         fake.push({ prefs: { voice: true } });
     }
+
+    // ---- her question as a card (s-6cc9d47a steps/question-card.md; Live's nina-choice.js): her event "card", the six
+    // numbered events of a confirm, a press as choice_answer
+    function q(state, more) { // a confirm card's view as core.CardView has it
+        return Object.assign({ card: "confirm-r-7", generation: "g1", kind: "confirm", question: "Play SomaFM Groove Salad?",
+            options: [{ id: "yes", label: "Yes, this once" }, { id: "no", label: "No" }, { id: "always", label: "Always for this" }],
+            to: ["owner"], opened: 1000, until: 1120, state: state }, more || {});
+    }
+    function cards() { return Presenter.conversation.filter(l => l.who === "card"); }
+    function drawn(id) { // the card as drawn in her chat, or null
+        const chat = findChild(car, "chat");
+        for (let k = 0; k < chat.count; k++) { const it = chat.itemAtIndex(k); const c = it && findChild(it, "card:" + id); if (c && c.visible) return c; }
+        return null;
+    }
+    function labels(c) {
+        const out = [];
+        for (const id of ["yes", "no", "always", "a", "b", "c", "d", "e", "f"]) { const o = findChild(c, "opt:" + id); if (o && o.visible) out.push(findChild(o, "label").text); }
+        return out;
+    }
+    function test_27_herQuestionAsACardThroughItsSixEvents() {
+        fresh();
+        fake.push({ turn: { text: "I am bored" } });
+        fake.push({ card: q("open") });                                          // 1: she asks
+        tryVerify(() => drawn("confirm-r-7"), 3000, "event 1: the card drawn");
+        let c = drawn("confirm-r-7");
+        compare(findChild(c, "question").text, "Play SomaFM Groove Salad?");
+        compare(labels(c), ["Yes, this once", "No", "Always for this"], "the options in the card's order, in its words");
+        verify(findChild(c, "opt:yes").height >= 48, "a 48 px target");
+        verify(!findChild(c, "state").visible, "open: no state line");
+        fake.clearCalls();
+        mouseClick(findChild(c, "opt:yes"));
+        tryVerify(() => fake.calls().some(x => x.call === "Do" && x.action === "choice_answer"), 3000, "a press is choice_answer");
+        const d = fake.calls().find(x => x.action === "choice_answer");
+        compare(JSON.parse(d.arg), { card: "confirm-r-7", generation: "g1", option: "yes" });
+        fake.push({ turn: { text: "and something after it" } });
+        fake.push({ card: q("withdrawn") });                                     // 4: the car drives off
+        tryVerify(() => !drawn("confirm-r-7"), 3000, "event 4: off her screen");
+        compare(cards().length, 0, "not drawn as closed either");
+        fake.push({ card: q("open") });                                          // 5: the car stands again
+        tryVerify(() => drawn("confirm-r-7"), 3000, "event 5: back");
+        const conv = Presenter.conversation, at = conv.findIndex(l => l.who === "card");
+        compare(conv[at + 1].text, "and something after it", "back where it was asked, not as a new question at the end");
+        compare(cards().length, 1, "the same card, once");
+        fake.push({ card: q("answered", { chosen: "yes", by: "tapped" }) });     // 2: answered
+        tryVerify(() => drawn("confirm-r-7") && findChild(drawn("confirm-r-7"), "state").visible, 3000);
+        c = drawn("confirm-r-7");
+        compare(findChild(c, "state").text, "Chosen: Yes, this once (tapped)");
+        verify(!findChild(c, "opt:no").enabled, "closed: no more presses");
+        compare(findChild(findChild(c, "opt:yes"), "mark").text, "\u2713 Chosen");
+        fake.push({ card: q("lapsed", { card: "confirm-r-8" }) });                // 3: nobody answered
+        tryVerify(() => drawn("confirm-r-8"));
+        compare(findChild(drawn("confirm-r-8"), "state").text, "No longer asked: nobody answered");
+        fake.push({ card: q("replaced", { card: "confirm-r-9" }) });              // 6: a newer asking
+        tryVerify(() => drawn("confirm-r-9"));
+        compare(findChild(drawn("confirm-r-9"), "state").text, "Replaced by a newer question");
+        fake.push({ card: q("withdrawn", { card: "confirm-r-10" }) });            // withdrawn before it was ever drawn
+        wait(150);
+        verify(!drawn("confirm-r-10") && cards().length === 3, "nothing drawn for it");
+    }
+    // a press she does not take: refused with its words, the card as it was; her conversation again (a reconnect) has
+    // the cards with their states; past four options "Show N more"; a card of several ticks, then its Done
+    SignalSpy { id: refusals; target: Presenter; signalName: "refused" }
+    function test_28_aRefusedPressTheConversationAgainMoreAndSeveral() {
+        fresh();
+        fake.push({ card: q("open") });
+        tryVerify(() => drawn("confirm-r-7"));
+        refusals.clear();
+        fake.refuse = "another generation of this card";
+        mouseClick(findChild(drawn("confirm-r-7"), "opt:no"));
+        tryVerify(() => refusals.count === 1, 3000, "refused");
+        verify(String(refusals.signalArguments[0][0]).indexOf("another generation of this card") >= 0);
+        tryVerify(() => cards()[0].busy === "", 3000, "the press no longer pending");
+        compare(cards()[0].card.state, "open", "the card as it was");
+        fake.refuse = "";
+        fake.drop();
+        fake.setConversation([{ turn: { text: "I am bored" } }, { card: q("open") }, { card: q("answered", { chosen: "no", by: "said" }) },
+                              { replyDone: { said: "All right, no music." } }]);
+        fake.up();
+        tryVerify(() => cards().length === 1 && cards()[0].card.state === "answered", 3000, "kept with her conversation, its last state");
+        tryVerify(() => drawn("confirm-r-7"));
+        compare(findChild(drawn("confirm-r-7"), "state").text, "Chosen: No (said)");
+        const many = { card: "which-3", generation: "1", kind: "which", question: "Which station?", state: "open", none: "None of these",
+            options: ["a", "b", "c", "d", "e", "f"].map(x => ({ id: x, label: "Station " + x.toUpperCase(), detail: x === "a" ? "ambient, from San Francisco" : "" })) };
+        fake.push({ card: many });
+        tryVerify(() => drawn("which-3"));
+        let w = drawn("which-3");
+        compare(labels(w), ["Station A", "Station B", "Station C", "Station D"], "four, then more");
+        compare(findChild(w, "more").visible, true); compare(findChild(findChild(w, "more"), "label").text, "Show 2 more");
+        compare(findChild(findChild(w, "opt:a"), "detail").text, "ambient, from San Francisco");
+        verify(findChild(w, "opt:none").visible, "the option that closes it with none");
+        fake.clearCalls();
+        const chat = findChild(car, "chat"), more = findChild(w, "more"); // a tall card scrolls in her chat's part, as any line
+        chat.follow = false;
+        chat.contentY += more.mapToItem(chat, 0, 0).y - 4;
+        waitForRendering(chat);
+        verify(more.mapToItem(car, 0, 0).y >= 0 && more.mapToItem(car, 0, more.height).y <= car.height, "scrolled to it");
+        mouseClick(more);
+        tryVerify(() => labels(drawn("which-3")).length === 6, 3000, "all six");
+        compare(fake.calls().length, 0, "more asks her nothing");
+        chat.follow = true; chat.positionViewAtEnd(); // back to the newest, as a new line does
+        const several = { card: "ways-4", generation: "2", kind: "ways", question: "Which rooms?", state: "open", multiple: true, done: "Go",
+            options: [{ id: "a", label: "Kitchen" }, { id: "b", label: "Hall", ticked: true }] };
+        fake.push({ card: several });
+        tryVerify(() => drawn("ways-4"));
+        w = drawn("ways-4");
+        verify(findChild(w, "opt:done").enabled, "something ticked: its Go");
+        compare(findChild(findChild(w, "opt:done"), "label").text, "Go");
+        mouseClick(findChild(w, "opt:a"));
+        tryVerify(() => fake.calls().some(x => x.action === "choice_tick"), 3000);
+        compare(JSON.parse(fake.calls().find(x => x.action === "choice_tick").arg), { card: "ways-4", generation: "2", option: "a", on: true });
+        fake.push({ card: Object.assign({}, several, { state: "answered", chosen: "done", chosenSet: ["a", "b"], by: "tapped" }) });
+        tryVerify(() => drawn("ways-4") && findChild(drawn("ways-4"), "state").visible, 3000, "answered: " + JSON.stringify(cards().map(l => l.card.card + " " + l.card.state)));
+        compare(findChild(drawn("ways-4"), "state").text, "Chosen: Kitchen, Hall (tapped)");
+    }
+    // an open card is kept past her conversation's last 20; a closed one goes with the rest
+    function test_29_anOpenCardIsKeptHoweverOld() {
+        fresh();
+        fake.push({ card: q("open") });
+        fake.push({ card: q("answered", { card: "confirm-r-1", chosen: "no", by: "said" }) });
+        for (let k = 0; k < 25; k++) fake.push({ replyDone: { said: "line " + k } });
+        tryVerify(() => Presenter.conversation.some(l => l.text === "line 24"));
+        verify(cards().some(l => l.card.card === "confirm-r-7"), "the open one still asked");
+        verify(!cards().some(l => l.card.card === "confirm-r-1"), "CONTROL: the closed one let go");
+        compare(Presenter.conversation.length, 20);
+    }
+    // in the car her chat's part is lower than a confirm card with its three options: the card's top is shown, so the
+    // question is read first; an open card is not faded; answered, the newest line is at the bottom again
+    function test_30_anOpenCardShowsItsQuestionFirst() {
+        fresh();
+        fake.push({ turn: { text: "I am bored on this drive." } });
+        fake.push({ replyDone: { said: "I can play some music. Shall I put on SomaFM Groove Salad?" } });
+        fake.push({ card: q("open") });
+        tryVerify(() => drawn("confirm-r-7"));
+        const chat = findChild(car, "chat");
+        verify(drawn("confirm-r-7").height > chat.height, "taller than her chat's part: " + drawn("confirm-r-7").height + " > " + chat.height);
+        const qn = () => findChild(drawn("confirm-r-7"), "question");
+        wait(500); // settled: every placing of her chat done
+        const qy = qn().mapToItem(chat, 0, 0).y;
+        verify(qy >= 0 && qy + qn().height <= chat.height, "the question inside her chat's part: " + qy);
+        verify(findChild(drawn("confirm-r-7"), "opt:yes").mapToItem(chat, 0, 0).y < chat.height, "its first option begun under it");
+        // her lines after it push it up into the fade: open, it is not faded
+        fake.push({ said: { text: "Or something else." } });
+        fake.push({ replyDone: { said: "Or something else." } });
+        wait(500);
+        let it = drawn("confirm-r-7"); while (it && it.parent !== chat.contentItem) it = it.parent;
+        verify(it && it.y - chat.contentY < chat.fade, "it is in the fade: " + (it ? it.y - chat.contentY : "not drawn"));
+        compare(it.opacity, 1, "an open card is not faded");
+        fake.push({ card: q("answered", { chosen: "yes", by: "tapped" }) });
+        fake.push({ replyDone: { said: "Groove Salad is starting." } });
+        tryVerify(() => chat.atYEnd, 3000, "answered: the newest at the bottom again");
+    }
 }

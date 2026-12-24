@@ -93,6 +93,12 @@ public:
 
   // the person's acts; done(error): "" when done
   Q_INVOKABLE void act(const QString &action, const QString &arg, const QJSValue &done = {});
+  // pressCard: a press on one of her cards (Live's tapOf): act answer | tick | done | more, and the option touched;
+  // more only shows the options past the first four. Nothing is read here: the card, its generation and the option go
+  // to her panel as choice_answer (or choice_tick), and what came of it is her next view of the card.
+  Q_INVOKABLE void pressCard(const QString &card, const QString &generation, const QString &act, const QString &option);
+  // closedWords: a closed card's state in words (Live's closedWords)
+  Q_INVOKABLE static QString closedWords(const QVariantMap &view);
   Q_INVOKABLE void setPrefs(const QVariantMap &patch, const QJSValue &done = {});
   // pluginCall: a plugin's path called (Do plugin_call {plugin, path, body}); body: the card's values as strings
   Q_INVOKABLE void pluginCall(const QString &plugin, const QString &path, const QVariantMap &body, const QJSValue &done = {});
@@ -144,12 +150,18 @@ private:
   QString said_, heard_;
   // the conversation's lines, as Live's presenter has them (msgs, cur, its parts); each line known by its id
   struct Part { int seq = 0; QString text; bool final = false; };
-  struct Line { quint64 id = 0; QString who, text; QList<Part> parts; bool parted = false, live = false, aside = false, bare = false; qint64 at = 0; };
+  // a card of hers that asks (her event "card", nina-core core.CardView; s-6cc9d47a steps/question-card.md) is a line
+  // too: who "card", its last view; withdrawn while the car drives (a confirm), it is hidden in its place, not dropped,
+  // and its event 5 (open again, the same card and generation) shows it there again; busy: the option pressed, until
+  // the card is told again or the press is refused
+  struct Line { quint64 id = 0; QString who, text; QList<Part> parts; bool parted = false, live = false, aside = false, bare = false; qint64 at = 0;
+                QVariantMap card; bool hidden = false, more = false; QString busy; };
   QList<Line> lines_;
   quint64 nextLine_ = 1;
   Line *line(quint64 id);
   quint64 add(const QString &who, const QString &text); // a whole line (Live's add); 0: none (no words)
-  void cap();                                         // the oldest let go past 20
+  void cap();                                         // the oldest let go past 20 (an open card kept: it is still asked)
+  void takeCard(const QJsonObject &view, qint64 at = 0); // Live's upsert (nina-choice.js): its line updated, else a new one
   int partOf(int seq);                                // the open bubble's part of this hearing (Live's part())
   void drop(int seq);                                 // a hearing that was not the person's words
   static void join(Line &l);

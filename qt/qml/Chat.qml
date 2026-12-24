@@ -1,7 +1,7 @@
 // Chat: her conversation in the lower part of her face (the user, 2026-12-21: "we use only lower part to show the
 // dialog progress", not the phone's chat climbing over her face): the newest at the bottom, the person's on the right
 // and hers on the left, semi-transparent, the older fading out upwards; it scrolls within its part, back to the newest
-// with each new line. (Her choice cards join it once her panel types them.)
+// with each new line. Her cards that ask are in it too, where they were asked (ChoiceCard, Live's nina-choice.js).
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -21,10 +21,19 @@ ListView {
     readonly property real fade: height * (live ? 0.35 : 0.5) // older lines fade out over the top of it
     // follow: kept at the newest as lines come and take their size, unless the person scrolled up to read
     property bool follow: true
-    onMovementEnded: follow = atYEnd
-    onCountChanged: { follow = true; Qt.callLater(positionViewAtEnd); }
-    onContentHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
-    onHeightChanged: if (follow) Qt.callLater(positionViewAtEnd)
+    // asking: the newest line is an open card of hers taller than this part (the car's 164 px hold no question with
+    // three 48 px options): its top is shown, the question first, its options scrolled to from there
+    readonly property bool asking: count > 0 && model[count - 1] && model[count - 1].who === "card" && model[count - 1].card.state === "open"
+    function newest() {
+        if (!follow) return; // the person scrolled meanwhile: a call queued before it does not take them back
+        const it = asking ? itemAtIndex(count - 1) : null;
+        if (it && it.height > height) positionViewAtIndex(count - 1, ListView.Beginning);
+        else positionViewAtEnd();
+    }
+    onMovementEnded: follow = atYEnd || (asking && itemAtIndex(count - 1) && contentY >= itemAtIndex(count - 1).y - 1)
+    onCountChanged: { follow = true; Qt.callLater(newest); }
+    onContentHeightChanged: if (follow) Qt.callLater(newest)
+    onHeightChanged: if (follow) Qt.callLater(newest)
 
     // styled: the person's words as Live draws them (nina-card.js bubble()): the utterances as the endpointer split
     // them, a thin cut between two; words still forming fainter and slanted (.seg.live: opacity .62, italic)
@@ -71,17 +80,34 @@ ListView {
         required property int index
         readonly property bool mine: modelData.who === "you"
         readonly property bool note: modelData.who === "note" // her note, shown when her voice is off: centred, no bubble
-        objectName: (mine ? "you:" : note ? "note:" : "nina:") + index
+        readonly property bool isCard: modelData.who === "card" // a card of hers that asks: the whole width
+        objectName: (mine ? "you:" : note ? "note:" : isCard ? "choice:" : "nina:") + index
         readonly property string text: modelData.text // the probe's
         width: chat.width
-        height: bubble.height
+        height: isCard ? (choice.item ? choice.item.height : 0) : bubble.height
+        Loader {
+            id: choice
+            active: line.isCard
+            width: line.width
+            sourceComponent: ChoiceCard {
+                width: line.width
+                view: line.modelData.card
+                more: !!line.modelData.more
+                busy: line.modelData.busy || ""
+                closedText: line.modelData.closed || ""
+                s: chat.live ? chat.s : 1
+                fontSize: chat.live ? 16 * chat.s : Theme.font
+            }
+        }
         // under the fade (the top half of its part): fainter the higher
         // Live: an open bubble .92, an aside's .55 (.b.live, .user.aside)
         readonly property real own: modelData.aside ? 0.55 : modelData.live ? 0.92 : 1
-        opacity: own * (chat.live ? Math.max(0, Math.min(1, (y - chat.contentY + height * 0.5) / chat.fade))
+        // an open card is not faded: it is still asked
+        opacity: isCard && modelData.card.state === "open" ? 1 : own * (chat.live ? Math.max(0, Math.min(1, (y - chat.contentY + height * 0.5) / chat.fade))
                                   : Math.max(0.12, Math.min(1, (y - chat.contentY + height * 0.6) / chat.fade)))
         Rectangle {
             id: bubble
+            visible: !line.isCard
             x: line.mine ? line.width - width : line.note ? (line.width - width) / 2 : 0
             readonly property real padX: chat.live ? 12 * chat.s : 13
             readonly property real padY: chat.live ? 8 * chat.s : 7

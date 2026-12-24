@@ -106,6 +106,7 @@ void Presenter::takeConversation(const QJsonArray &events) {
       if (!t.value("note").toBool() && !x.startsWith(QLatin1String("SAY: "))) id = add("you", QString(x).remove(youWere));
     } else if (e.contains("replyDone")) id = add("nina", e.value("replyDone").toObject().value("said").toString());
     else if (e.contains("explanation")) id = add("nina", e.value("explanation").toObject().value("text").toString());
+    else if (e.contains("card")) takeCard(e.value("card").toObject(), at); // kept with her conversation: its last state
     if (Line *l = line(id); l && at > 0) l->at = at;
   }
   emit saidChanged();
@@ -177,6 +178,7 @@ void Presenter::takeEvent(const QJsonObject &e) {
     if (!a.isEmpty() && a != account_) { account_ = a; emit stateChanged(); }
     takePlugins(p.value("plugins").toArray());
   }
+  else if (e.contains("card")) takeCard(e.value("card").toObject()); // her question as a card (her event "card")
   else if (e.contains("surprises")) { surprises_ = e.value("surprises").toObject().toVariantMap(); emit stateChanged(); } // her flag
   else if (takeHearing(e)) {}
   else if (e.contains("turn")) { // Live's case "turn"
@@ -341,7 +343,97 @@ quint64 Presenter::add(const QString &who, const QString &text) {
   return l.id;
 }
 
-void Presenter::cap() { while (lines_.size() > 20) lines_.removeFirst(); }
+// cap: the last 20, an open card kept however old (Live's trim)
+void Presenter::cap() {
+  while (lines_.size() > 20) {
+    qsizetype i = 0;
+    while (i < lines_.size() && lines_[i].who == QLatin1String("card") && lines_[i].card.value("state").toString() == QLatin1String("open")) ++i;
+    if (i >= lines_.size()) break;
+    lines_.removeAt(i);
+  }
+}
+
+// takeCard: a card's view as her panel tells it, once at every change: the line drawn for its card and generation
+// updated in place, else a new one (Live's upsert). The keys are core.CardView's as panel.proto names them; a repeated
+// field may come in proto JSON's own form (chosenSet).
+void Presenter::takeCard(const QJsonObject &view, qint64 at) {
+  QVariantMap v = view.toVariantMap();
+  if (v.contains("chosenSet") && !v.contains("chosen_set")) v.insert("chosen_set", v.take("chosenSet"));
+  const QString card = v.value("card").toString(), gen = v.value("generation").toString();
+  if (card.isEmpty()) return;
+  // a confirm card withdrawn (the car drives, or its state is not known): off her screens, the question still open
+  const bool away = v.value("state").toString() == QLatin1String("withdrawn") && v.value("kind").toString() == QLatin1String("confirm");
+  for (Line &l : lines_) {
+    if (l.who == QLatin1String("card") && l.card.value("card").toString() == card && l.card.value("generation").toString() == gen) {
+      l.card = v;
+      l.hidden = away;
+      l.busy.clear();
+      emit saidChanged();
+      return;
+    }
+  }
+  if (away) return; // withdrawn before it was ever drawn here: nothing to take off
+  Line l;
+  l.id = nextLine_++;
+  l.who = QStringLiteral("card");
+  l.card = v;
+  const double opened = v.value("opened").toDouble();
+  l.at = at > 0 ? at : opened > 0 ? qint64(opened * 1000) : QDateTime::currentMSecsSinceEpoch();
+  lines_.append(l);
+  cap();
+  emit saidChanged();
+}
+
+QString Presenter::closedWords(const QVariantMap &v) {
+  static const QHash<QString, QString> how{{"tapped", "tapped"}, {"said", "said"}, {"message", "by message"}};
+  const QString by = how.value(v.value("by").toString()), state = v.value("state").toString();
+  if (state == QLatin1String("answered")) {
+    const QStringList ids = v.value("multiple").toBool() && v.value("chosen").toString() == QLatin1String("done")
+                                ? v.value("chosen_set").toStringList() : QStringList{v.value("chosen").toString()};
+    QStringList names;
+    for (const QString &id : ids) {
+      if (id == QLatin1String("none")) { names << (v.value("none").toString().isEmpty() ? QStringLiteral("None of these") : v.value("none").toString()); continue; }
+      for (const QVariant &o : v.value("options").toList())
+        if (o.toMap().value("id").toString() == id && !o.toMap().value("label").toString().isEmpty()) names << o.toMap().value("label").toString();
+    }
+    return (names.isEmpty() ? QStringLiteral("Answered") : QStringLiteral("Chosen: ") + names.join(QStringLiteral(", "))) +
+           (by.isEmpty() ? QString() : QStringLiteral(" (") + by + QLatin1Char(')'));
+  }
+  if (state == QLatin1String("lapsed")) return QStringLiteral("No longer asked: nobody answered");
+  if (state == QLatin1String("replaced")) return QStringLiteral("Replaced by a newer question");
+  if (state == QLatin1String("withdrawn")) return QStringLiteral("No longer asked");
+  return {};
+}
+
+void Presenter::pressCard(const QString &card, const QString &generation, const QString &act, const QString &option) {
+  Line *l = nullptr;
+  for (Line &x : lines_)
+    if (x.who == QLatin1String("card") && x.card.value("card").toString() == card && x.card.value("generation").toString() == generation) l = &x;
+  if (!l || l->hidden) return;
+  if (act == QLatin1String("more")) { l->more = true; emit saidChanged(); return; }
+  if (l->card.value("state").toString() != QLatin1String("open")) return;
+  QJsonObject arg{{"card", card}, {"generation", generation}};
+  QString action = QStringLiteral("choice_answer");
+  if (act == QLatin1String("answer")) arg["option"] = option;
+  else if (act == QLatin1String("done")) arg["option"] = QStringLiteral("done");
+  else if (act == QLatin1String("tick")) {
+    bool found = false, ticked = false;
+    for (const QVariant &o : l->card.value("options").toList())
+      if (o.toMap().value("id").toString() == option) { found = true; ticked = o.toMap().value("ticked").toBool(); }
+    if (!found) return;
+    action = QStringLiteral("choice_tick");
+    arg["option"] = option;
+    arg["on"] = !ticked;
+  } else return;
+  l->busy = option.isEmpty() ? act : option; // until her panel's view says what came of it
+  emit saidChanged();
+  const quint64 id = l->id;
+  port_->doAction(action, QString::fromUtf8(QJsonDocument(arg).toJson(QJsonDocument::Compact)), [this, id, action](const QJsonObject &, const QString &err) {
+    if (err.isEmpty()) return;
+    if (Line *x = line(id)) { x->busy.clear(); emit saidChanged(); } // not taken: the card stays as it is
+    emit refused(action + ": " + err);
+  });
+}
 
 void Presenter::join(Line &l) {
   QStringList w;
@@ -414,6 +506,12 @@ QVariantList Presenter::conversation() const {
     QVariantList parts;
     for (const Part &p : l.parts) if (!p.text.isEmpty()) parts << QVariantMap{{"text", p.text}, {"final", p.final}};
     if (l.parted && parts.isEmpty()) continue;
+    if (l.who == QLatin1String("card")) { // her card: its view, what is pressed, and its state in words when closed
+      if (l.hidden) continue;
+      out << QVariantMap{{"who", l.who}, {"text", l.card.value("question")}, {"card", l.card}, {"more", l.more}, {"busy", l.busy},
+                         {"closed", closedWords(l.card)}};
+      continue;
+    }
     QVariantMap m{{"who", l.who}, {"text", l.text}};
     if (l.parted) { m["parts"] = parts; m["live"] = l.live; }
     if (l.aside) m["aside"] = true;
