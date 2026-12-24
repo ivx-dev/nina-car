@@ -1,6 +1,6 @@
 #!/bin/sh
 # gen.sh [DIR]: msgs/ (or DIR), the Go of the messages Nina shares with every plugin and of her own cards' models
-# (model/system/nina_timers), and the check that her own model parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
+# (model/system/nina_timers, model/system/nina_narration), and the check that her own model parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
 # Needs artheia (main), protoc, Go and curl.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +18,8 @@ from artheia.generators.go_app import generate_messages
 from artheia.generators.proto_package import generate_package_proto
 generate_package_proto("system/ivx_plugin/package.art", "proto")
 generate_package_proto("system/nina_timers/package.art", "proto")
-generate_messages(Path("proto"), ["system/ivx_plugin/ivx_plugin.proto", "system/nina_timers/nina_timers.proto"], Path(sys.argv[1]),
+generate_package_proto("system/nina_narration/package.art", "proto")
+generate_messages(Path("proto"), ["system/ivx_plugin/ivx_plugin.proto", "system/nina_timers/nina_timers.proto",
+                                  "system/nina_narration/nina_narration.proto"], Path(sys.argv[1]),
                   "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs")
 P

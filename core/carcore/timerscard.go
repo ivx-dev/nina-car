@@ -117,11 +117,11 @@ func cut(s string, n int) string {
 	return s[:n]
 }
 
-// timersModel: her word of the card's messages at Attach: of the two files as her build has them. It is not the word a
-// plugin's own build makes (of nina/messages.binpb and nina/bounds.options: a card she serves has no part for Nina).
-func timersModel() string {
+// servedModel: her word of a served card's messages at Attach: of its files as her build has them. It is not the word
+// a plugin's own build makes (of nina/messages.binpb and nina/bounds.options: a card she serves has no part for Nina).
+func servedModel(files ...protoreflect.FileDescriptor) string {
 	h := sha256.New()
-	for _, f := range []protoreflect.FileDescriptor{ivx.File_system_ivx_plugin_ivx_plugin_proto, tm.File_system_nina_timers_nina_timers_proto} {
+	for _, f := range files {
 		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(protodesc.ToFileDescriptorProto(f))
 		if err != nil {
 			panic(err) // her own generated files
@@ -129,6 +129,11 @@ func timersModel() string {
 		h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// timersModel: her word of the Timers card's messages.
+func timersModel() string {
+	return servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, tm.File_system_nina_timers_nina_timers_proto)
 }
 
 // serveTimers adds the card's node to her process: it answers Now, and tells the whole state after each event of her

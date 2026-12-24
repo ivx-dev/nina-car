@@ -77,6 +77,26 @@ func ReadRecord(roots []string) (found []Installed, why []string) {
 	return found, why
 }
 
+// Serves: one of the roots has a plugin of this name and id that says its node is hers (`served_by: nina` in its
+// plugin.yaml: a card of her own, installed as a plugin of IVI Core with no process and nothing for her port). A name
+// of an earlier root is that root's, as in ReadRecord. Without it she does not serve the card: nobody would show it.
+func Serves(roots []string, name string, id uint32) bool {
+	for _, root := range roots {
+		dir := filepath.Join(root, name)
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "plugin.yaml"))
+		var y struct {
+			ID       uint32 `yaml:"id"`
+			Name     string `yaml:"name"`
+			ServedBy string `yaml:"served_by"`
+		}
+		return err == nil && yaml.Unmarshal(b, &y) == nil && y.Name == name && y.ID == id && y.ServedBy == "nina"
+	}
+	return false
+}
+
 // ReadPlugin is the plugin of one folder.
 func ReadPlugin(dir string) (Installed, error) {
 	return readInstalled(filepath.Join(dir, "plugin.yaml"))

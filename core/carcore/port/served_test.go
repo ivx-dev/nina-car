@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -254,5 +255,46 @@ func TestWithoutTheSupervisorACardIsReadAndNotTold(t *testing.T) {
 	defer ref.Close()
 	if rep, err := theia.Call[*ivx.PluginChanged](ctx, ref, &ivx.PluginChanged{Plugin: 1}); err != nil || rep.Plugin != 2 {
 		t.Errorf("its read meanwhile: %v %v", rep, err)
+	}
+}
+
+// A card of her own is served where the car has it installed: a folder of its name whose plugin.yaml has its id and
+// says served_by: nina. Not with another id, another name in the file, or without that line; and a name of an earlier
+// root is that root's, as for every plugin.
+func TestACardIsServedWhereItIsInstalled(t *testing.T) {
+	put := func(root, name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name, "plugin.yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	good := "id: 15\nname: narration\nversion: 0.1.0\nserved_by: nina\n"
+	for _, c := range []struct {
+		name, first, second string
+		want                bool
+	}{
+		{"installed", good, "", true},
+		{"in the second root only", "", good, true},
+		{"nowhere", "", "", false},
+		{"another id", "id: 14\nname: narration\nserved_by: nina\n", "", false},
+		{"another name in its file", "id: 15\nname: timers\nserved_by: nina\n", "", false},
+		{"no word of who serves it", "id: 15\nname: narration\n", "", false},
+		{"served by another", "id: 15\nname: narration\nserved_by: itself\n", "", false},
+		{"not YAML", "id: [15\n", "", false},
+		{"the earlier root's is not hers, the later one's is", "id: 15\nname: narration\n", good, false},
+	} {
+		a, b := t.TempDir(), t.TempDir()
+		if c.first != "" {
+			put(a, "narration", c.first)
+		}
+		if c.second != "" {
+			put(b, "narration", c.second)
+		}
+		if got := Serves([]string{a, b}, "narration", 15); got != c.want {
+			t.Errorf("%s: served %v, want %v", c.name, got, c.want)
+		}
 	}
 }

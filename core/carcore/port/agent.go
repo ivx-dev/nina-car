@@ -118,6 +118,18 @@ func New(cfg Config) *Agent {
 
 func (a *Agent) log(kind string, d map[string]any) { a.cfg.Log("plugin_"+kind, d) }
 
+// Title: the title of the installed plugin whose rules have this name, as a person reads it ("" none such).
+func (a *Agent) Title(rules string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, p := range a.plugins {
+		if p.inst.Rules() == rules {
+			return p.inst.Title
+		}
+	}
+	return ""
+}
+
 // know takes a plugin of the record: its pack is read, its tools are hers. One she knows already is read anew.
 func (a *Agent) know(i Installed) (*plugin, error) {
 	pack, err := ReadPack(filepath.Join(i.Dir, "nina"))

@@ -192,6 +192,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		serveTimers(agent, k.Timers.Items, L.Subscribe(64),
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
+	// "What I am doing and why" (narrationcard.go): her trace as a card, served where the car has it installed (a
+	// plugin of IVI Core that says served_by: nina). It needs no world: it reads her log.
+	if agent != nil && port.Serves(o.Plugins, narrationCardName, narrationCardID) {
+		serveNarration(agent, L, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
 	if err != nil {
 		out.Close()
