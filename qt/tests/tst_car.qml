@@ -644,7 +644,7 @@ TestCase {
         mouseClick(findChild(w, "opt:a"));
         tryVerify(() => fake.calls().some(x => x.action === "choice_tick"), 3000);
         compare(JSON.parse(fake.calls().find(x => x.action === "choice_tick").arg), { card: "ways-4", generation: "2", option: "a", on: true });
-        fake.push({ card: Object.assign({}, several, { state: "answered", chosen: "done", chosenSet: ["a", "b"], by: "tapped" }) });
+        fake.push({ card: Object.assign({}, several, { state: "answered", chosen: "done", chosen_set: ["a", "b"], by: "tapped" }) });
         tryVerify(() => drawn("ways-4") && findChild(drawn("ways-4"), "state").visible, 3000, "answered: " + JSON.stringify(cards().map(l => l.card.card + " " + l.card.state)));
         compare(findChild(drawn("ways-4"), "state").text, "Chosen: Kitchen, Hall (tapped)");
     }
@@ -658,6 +658,14 @@ TestCase {
         verify(cards().some(l => l.card.card === "confirm-r-7"), "the open one still asked");
         verify(!cards().some(l => l.card.card === "confirm-r-1"), "CONTROL: the closed one let go");
         compare(Presenter.conversation.length, 20);
+        // withdrawn, then answered in words: no event of it comes again, and it leaves nothing behind
+        fake.push({ card: q("open", { card: "confirm-r-2" }) });
+        fake.push({ card: q("withdrawn", { card: "confirm-r-2" }) });
+        for (let k = 0; k < 25; k++) fake.push({ replyDone: { said: "later " + k } });
+        tryVerify(() => Presenter.conversation.some(l => l.text === "later 24"));
+        compare(Presenter.conversation.length, 20, "twenty shown: the withdrawn card not kept among them unseen");
+        fake.push({ card: q("open", { card: "confirm-r-2" }) }); // were it told again after all: a new line, the newest
+        tryVerify(() => Presenter.conversation.slice(-1)[0].who === "card");
     }
     // in the car her chat's part is lower than a confirm card with its three options: the card's top is shown, so the
     // question is read first; an open card is not faded; answered, the newest line is at the bottom again
@@ -684,5 +692,33 @@ TestCase {
         fake.push({ card: q("answered", { chosen: "yes", by: "tapped" }) });
         fake.push({ replyDone: { said: "Groove Salad is starting." } });
         tryVerify(() => chat.atYEnd, 3000, "answered: the newest at the bottom again");
+    }
+    // her real core's recording of a confirm's events (nina-controller, s-6cc9d47a steps/question-card-events.jsonl):
+    // each line as her panel tells it, the view after it
+    function test_31_herRealCoresRecordingOfACard() {
+        fresh();
+        const ev = fixtures.jsonl("question-card-events.jsonl");
+        compare(ev.length, 7, "the recording");
+        const ids = () => cards().map(l => l.card.card + ":" + l.card.state);
+        const step = (k, want, what) => { fake.push({ card: ev[k] }); tryVerify(() => JSON.stringify(ids()) === JSON.stringify(want), 3000, what + ": " + JSON.stringify(ids())); };
+        step(0, ["confirm-q-1:open"], "1 she asks");
+        tryVerify(() => drawn("confirm-q-1"));
+        compare(findChild(drawn("confirm-q-1"), "question").text, "May I play the radio?");
+        compare(labels(drawn("confirm-q-1")), ["Yes, this once", "No", "Always for this"]);
+        step(1, ["confirm-q-1:answered"], "2 answered");
+        tryVerify(() => drawn("confirm-q-1") && findChild(drawn("confirm-q-1"), "state").visible);
+        compare(findChild(drawn("confirm-q-1"), "state").text, "Chosen: Yes, this once (tapped)");
+        step(2, ["confirm-q-1:answered", "confirm-q-2:open"], "a second question");
+        step(3, ["confirm-q-1:answered"], "4 the car drives: off her screen");
+        step(4, ["confirm-q-1:answered", "confirm-q-2:open"], "5 it stands: back, the same card in its place");
+        step(5, ["confirm-q-1:answered"], "4 again");
+        step(6, ["confirm-q-1:answered", "confirm-q-3:open"], "a third question while the second is away");
+        fake.push({ card: ev[4] }); // the second back again: in its place, before the third
+        tryVerify(() => JSON.stringify(ids()) === JSON.stringify(["confirm-q-1:answered", "confirm-q-2:open", "confirm-q-3:open"]), 3000, JSON.stringify(ids()));
+        tryVerify(() => drawn("confirm-q-3"));
+        fake.clearCalls();
+        mouseClick(findChild(drawn("confirm-q-3"), "opt:no"));
+        tryVerify(() => fake.calls().some(x => x.action === "choice_answer"));
+        compare(JSON.parse(fake.calls().find(x => x.action === "choice_answer").arg), { card: "confirm-q-3", generation: "q-3", option: "no" });
     }
 }

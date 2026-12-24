@@ -343,7 +343,8 @@ quint64 Presenter::add(const QString &who, const QString &text) {
   return l.id;
 }
 
-// cap: the last 20, an open card kept however old (Live's trim)
+// cap: the last 20, an open card kept however old (Live's trim); a withdrawn one is not (its state is withdrawn while
+// it is away): answered in words then, no event of it comes again (nina-controller, s-6cc9d47a), and it leaves nothing
 void Presenter::cap() {
   while (lines_.size() > 20) {
     qsizetype i = 0;
@@ -354,11 +355,10 @@ void Presenter::cap() {
 }
 
 // takeCard: a card's view as her panel tells it, once at every change: the line drawn for its card and generation
-// updated in place, else a new one (Live's upsert). The keys are core.CardView's as panel.proto names them; a repeated
-// field may come in proto JSON's own form (chosenSet).
+// updated in place, else a new one (Live's upsert). The keys are core.CardView's as panel.proto names them (chosen_set
+// too, fsttm-live 8491ecf); the card's id is a word, never parsed.
 void Presenter::takeCard(const QJsonObject &view, qint64 at) {
-  QVariantMap v = view.toVariantMap();
-  if (v.contains("chosenSet") && !v.contains("chosen_set")) v.insert("chosen_set", v.take("chosenSet"));
+  const QVariantMap v = view.toVariantMap();
   const QString card = v.value("card").toString(), gen = v.value("generation").toString();
   if (card.isEmpty()) return;
   // a confirm card withdrawn (the car drives, or its state is not known): off her screens, the question still open

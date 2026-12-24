@@ -1,5 +1,6 @@
 // tst_qml: her catalog, a plugin's card, her settings and Home in QML, on a fake panel (QtQuickTest: tst_*.qml here).
 // The context: fake (FakePort), fixtures.json(name) (the protojson fixtures, fsttm-live's).
+#include <QJsonArray>
 #include "fakeport.h"
 #include "icons.h"
 #include "presenter.h"
@@ -24,6 +25,15 @@ class Fixtures : public QObject {
   Q_OBJECT
 public:
   using QObject::QObject;
+  // jsonl: a recording, one JSON object a line (nina-controller's question-card-events.jsonl, from her real core)
+  Q_INVOKABLE QJsonArray jsonl(const QString &name) const {
+    QFile f(QStringLiteral(FIXTURES) + "/" + name);
+    QJsonArray out;
+    if (!f.open(QIODevice::ReadOnly)) return out;
+    for (const QByteArray &l : f.readAll().split('\n'))
+      if (!l.trimmed().isEmpty()) out.append(QJsonDocument::fromJson(l).object());
+    return out;
+  }
   Q_INVOKABLE QJsonObject json(const QString &name) const {
     QFile f(QString(FIXTURES) + "/" + name);
     return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject{};
