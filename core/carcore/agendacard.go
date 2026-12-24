@@ -323,7 +323,7 @@ func agendaPage(st *ag.AgendaState) []byte {
 // cal: the calendar the car carries (nil: none): read for the list when she starts and every calendarEvery (sooner
 // after Google was not reached: lookAfter), and for the page's Calendar panel when it asks.
 func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func() []timers.Item, events <-chan nlog.Event, now func() time.Time,
-	log func(kind string, data map[string]any), cal *googleCalendar) {
+	log func(kind string, data map[string]any), cal *googleCalendar) port.VoiceTool {
 	if items == nil {
 		items = func() []timers.Item { return nil }
 	}
@@ -426,8 +426,93 @@ func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func(
 	if a != nil {
 		a.Go(agendaCardName+"_changes", loop)
 		a.Go(agendaCardName+"_calendar", looks)
-		return
+		return c.tool(items)
 	}
 	go loop(ctx)
 	go looks(ctx)
+	return c.tool(items)
+}
+
+// Her tool for what is coming (ivx-image, 25 December 2026: asked "What is on my agenda?" she said "Nothing in the
+// car gives me access to your agenda. I can display it", while Home showed the calendar: her model had no tool and
+// no line for it). It reads THE LIST THE CARD SHOWS, as the card has it now, and nothing more: her timers with a
+// time still to come and the account's events that have not ended, the next first, at most twelve and how many
+// more; and what the calendar's account is, in words. So what she says and what the card shows are one list. It
+// reads only: no event is added or changed from a car. Times are the car's clock's, written out, so that her model
+// reckons none. Her log's row says how many were read and what the account is, never an event's words.
+const agendaToolName = "agenda_coming"
+
+// agendaOnlyShown: what she is told where the Agenda is served and she has no tool for it (Options.AgendaByVoice off: a
+// car as it ships). Without it her model said what its other words teach it for a thing no tool does ("Nothing in
+// the car gives me access to your agenda. I can display it", ivx-image, 25 December 2026), which reads as a
+// refusal while Home shows the calendar. It goes with the installed plugins' parts, after them, and only where
+// there are any (her tools for the screen are a plugin's). NOT COUNTED YET with her real model.
+const agendaOnlyShown = "# What is coming\n\nThe car's Agenda (the calendar, what is coming) is on its screen, and you cannot read it yet. " +
+	"Asked what is on the agenda or the calendar, or what is coming: bring the agenda onto the screen with your tool for the screen, " +
+	"and say in a few words that you cannot read it out in the car yet and that it is on the screen now. Do not say that nothing gives " +
+	"you access to it, and name nothing that is in it. The timers set with you are yours to list as before."
+
+// agendaOnScreen: the installed plugins' parts, with that line where the Agenda is served here and she has no tool
+// for it.
+func agendaOnScreen(parts func() string, served, byVoice bool) func() string {
+	if !served || byVoice {
+		return parts
+	}
+	return func() string {
+		if p := parts(); p != "" {
+			return strings.TrimRight(p, "\n") + "\n\n" + agendaOnlyShown
+		}
+		return ""
+	}
+}
+
+// What her model is told of the calendar's account with the list.
+const (
+	calendarSignedIn    = "signed in"
+	calendarNotSignedIn = "No calendar is signed in in this car: only her timers are in the list."
+	calendarUnreachable = "The calendar does not answer just now: its events in the list may be old."
+)
+
+func (c *agendaCard) tool(items func() []timers.Item) port.VoiceTool {
+	return port.VoiceTool{Name: agendaToolName, Read: true,
+		Description: "What is coming for the person: the timers and alarms set with you that have a time still to come and, where " +
+			"a calendar is signed in in this car, its events of the next seven days, the next first, as the Agenda card shows " +
+			"them. Each has its kind (event, timer), what it is, and when it begins and ends by the car's clock; `calendar` " +
+			"says whether a calendar is signed in or does not answer; `more` is how many more are coming than are listed. " +
+			"Use it whenever you are asked what is on the agenda or the calendar, what is coming, or whether something is " +
+			"planned. Say only what it lists. It only reads: no event can be added or changed from this car.",
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+		Call: func(context.Context, map[string]any) (string, string) {
+			st, now := c.state(items()), c.now()
+			words := map[ag.AgendaAccount]string{ag.AgendaAccount_AgendaAccount_AGENDA_SIGNED_IN: calendarSignedIn,
+				ag.AgendaAccount_AgendaAccount_AGENDA_UNREACHABLE: calendarUnreachable}[st.GetAccount()]
+			if words == "" {
+				words = calendarNotSignedIn
+			}
+			kind := map[ag.AgendaKind]string{ag.AgendaKind_AgendaKind_AGENDA_EVENT: "event", ag.AgendaKind_AgendaKind_AGENDA_TIMER: "timer"}
+			at := func(unix uint64) string {
+				return time.Unix(int64(unix), 0).In(now.Location()).Format("Monday 2 January 2006, 15:04")
+			}
+			coming := []map[string]any{}
+			for _, e := range st.GetComing() {
+				one := map[string]any{"kind": kind[e.GetKind()], "what": e.GetWhat()}
+				switch {
+				case e.GetAllDay(): // from its first day's midnight to the midnight after its last
+					first, last := time.Unix(int64(e.GetAt()), 0).In(now.Location()), time.Unix(int64(e.GetEnd()), 0).In(now.Location()).AddDate(0, 0, -1)
+					one["all_day"] = first.Format("Monday 2 January 2006")
+					if last.After(first) {
+						one["to"] = last.Format("Monday 2 January 2006")
+					}
+				case e.GetEnd() > e.GetAt():
+					one["begins"], one["ends"] = at(e.GetAt()), at(e.GetEnd())
+				default:
+					one["at"] = at(e.GetAt())
+				}
+				coming = append(coming, one)
+			}
+			c.log("agenda_read", map[string]any{"coming": len(coming), "more": st.GetMore(), "calendar": strings.SplitN(words, ":", 2)[0]})
+			b, _ := json.Marshal(map[string]any{"now": now.Format("Monday 2 January 2006, 15:04"), "calendar": words,
+				"coming": coming, "more": st.GetMore()})
+			return "ok", string(b)
+		}}
 }

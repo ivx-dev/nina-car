@@ -87,6 +87,11 @@ type Options struct {
 	// Temperament: her temperament's file (nina-core persona, the form of Nina Live's catalog/persona.yaml). Given,
 	// her moods run in the car as in Nina Live (moods.go). "" (a car as it ships today): they do not.
 	Temperament string
+	// AgendaByVoice: her model is given her tool for what is coming (agendacard.go: agenda_coming), so that she
+	// says what the Agenda card shows. It sends the titles of the account's events to her model in the cloud when
+	// she is asked: the owner's to switch on (ivx-controller, 25 December 2026). False (a car as it ships): she
+	// has no such tool, shows the Agenda when asked and says that she cannot read it out yet.
+	AgendaByVoice bool
 }
 
 // Car is her composed core.
@@ -96,8 +101,9 @@ type Car struct {
 	Log   *nlog.Log
 	opts  Options
 	who   *personaHost
-	port  *port.Agent // nil: no plugins given
-	gate  *port.Gate  // her dialogue gate around every tool
+	port  *port.Agent      // nil: no plugins given
+	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
+	gate  *port.Gate       // her dialogue gate around every tool
 	ears  *sound.Sound
 	out   *os.File
 	car   *carstate.Watch // the car's state, from the platform's State Management
@@ -300,6 +306,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
+	var own []port.VoiceTool // her tools that are her process's own: of a card served here
 	agendaServes := agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID)
 	if agendaServes || door != nil {
 		var items func() []timers.Item
@@ -311,9 +318,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			a = agent
 		}
 		// The calendar of the account the car carries, where its sign-in is in her home (calendar.go): read only.
-		serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
+		// Her tool for the same list goes to her voice with her others where the option says so (AgendaByVoice).
+		coming := serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) },
 			newGoogleCalendar(filepath.Join(o.Home, ".config", "nina", "google-token.json")))
+		if o.AgendaByVoice {
+			own = append(own, coming)
+		}
+		L.Append(now(), "sys", "agenda_by_voice", "", "", map[string]any{"on": o.AgendaByVoice}, 1)
 	}
 	// "What I am doing and why" (narrationcard.go): her trace as a card, served where the car has it installed (a
 	// plugin of IVI Core that says served_by: nina). It needs no world: it reads her log.
@@ -327,14 +339,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	var parts func() string
 	if agent != nil { // her voice opens with the installed plugins' parts in: they are read from the disk, now
-		parts = agent.Prompt
+		parts = agendaOnScreen(agent.Prompt, agendaServes, o.AgendaByVoice)
 		cfg.Charter = SystemPath(o.Home)
 		if err := os.WriteFile(cfg.Charter, []byte(withPlugins(string(charter), parts)), 0o600); err != nil {
 			out.Close()
 			return nil, err
 		}
 	}
-	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent))
+	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent, own...))
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
@@ -400,7 +412,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
@@ -610,8 +622,9 @@ func refusing(k *core.Core, t tasks.Tool) func(context.Context, map[string]any) 
 // worldBeat: how often her world settles on its own clock (a timer falls due within it).
 const worldBeat = time.Second
 
-// voiceTools: her core's tools and the installed plugins', declared to her voice (her core has none without a world).
-func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent) dialogue.Tools {
+// voiceTools: her core's tools, the installed plugins', and her process's own (a card served in it: what is coming),
+// declared to her voice (her core has none without a world).
+func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent, own ...port.VoiceTool) dialogue.Tools {
 	var all []port.VoiceTool
 	for _, t := range k.HomeTools() {
 		if !notInTheCar[t.Domain] && !notOfACabin[t.Name] {
@@ -621,6 +634,7 @@ func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent) dialogue.Too
 	if plugins != nil {
 		all = append(all, plugins.Tools()...)
 	}
+	all = append(all, own...)
 	return pluginTools(gate, all)
 }
 
