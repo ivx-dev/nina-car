@@ -417,4 +417,121 @@ TestCase {
         compare(v.lookOn(new Date(2026, 11, 24, 0, 5)), "snapshot", "the 24th, day 358, from local midnight");
         compare(v.lookOn(new Date(2026, 0, 1, 0, 1)), v.personas[(1 * 7 + 2026) % 8], "the first day of a year is day 1");
     }
+
+    // ---- the person's words as Live draws them (nina-kiosk nina-presenter.js, nina-card.js bubble()): her port's
+    // hearing events (panel.proto 13-26), each by the hearing's number (seq)
+    function yours() { return Presenter.conversation.filter(l => l.who === "you"); }
+    function lastYours() { return yours().slice(-1)[0] || {}; }
+    function fresh() { // a conversation of its own: what an earlier test left open is not this one's
+        fake.drop(); fake.setConversation([]); fake.up();
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up && Presenter.conversation.length === 0 && Presenter.listeningTo === -1, 5000, "a fresh conversation");
+    }
+    function lastLabel() { // the newest bubble of the person's, as drawn
+        const chat = findChild(car, "chat");
+        for (let k = chat.count - 1; k >= 0; k--) { const it = chat.itemAtIndex(k); if (it && it.mine) return findChild(it, "text"); }
+        return null;
+    }
+    function test_23_thePersonsWordsAsTheyAreHeard() {
+        fresh();
+        fake.push({ status: { awake: true, mind: true, hearing: true } });
+        const dots = findChild(car, "listening");
+        fake.push({ vadStart: { seq: 41 } });
+        tryVerify(() => Presenter.listeningTo === 41 && dots && dots.visible, 3000, "the dots before any word: " + Presenter.listeningTo + " " + (dots ? dots.visible + " " + dots.parent.on + " " + Presenter.status.awake : "no item"));
+        fake.push({ interim: { seq: 41, text: "play some" } });
+        tryVerify(() => lastYours().text === "play some", 3000, "the words forming: " + JSON.stringify(lastYours()));
+        verify(lastYours().live && !lastYours().parts[0].final && Presenter.listeningTo === -1 && !dots.visible);
+        tryVerify(() => lastLabel() && lastLabel().text.indexOf("<i>") >= 0, 3000, "still forming: slanted and fainter");
+        fake.push({ heard: { seq: 41, text: "play some jazz" } });
+        tryVerify(() => lastYours().parts[0].final && lastYours().text === "play some jazz");
+        fake.push({ vadStart: { seq: 42 } });
+        fake.push({ interim: { seq: 42, text: "please" } });
+        tryVerify(() => lastYours().text === "play some jazz please", 3000, "two utterances, one bubble: " + JSON.stringify(lastYours()));
+        compare(lastYours().parts.length, 2);
+        tryVerify(() => lastLabel().text.indexOf("\u2502") >= 0, 3000, "a cut between the two");
+        fake.push({ turn: { text: "play some jazz please" } });
+        tryVerify(() => !lastYours().live, 3000, "the turn closes it");
+        compare(yours().filter(l => l.text === "play some jazz please").length, 1, "once, not again for the turn");
+        // her own voice heard back: its bubble goes
+        fake.push({ vadStart: { seq: 43 } });
+        fake.push({ interim: { seq: 43, text: "It's nine" } });
+        tryVerify(() => lastYours().text === "It's nine");
+        fake.push({ echo: { seq: 43, text: "It's nine" } });
+        tryVerify(() => lastYours().text === "play some jazz please", 3000, "the echo's bubble gone: " + JSON.stringify(lastYours()));
+        // the dots stay 2.5 s after the voice ends, for the words to come
+        fake.push({ vadStart: { seq: 44 } });
+        tryVerify(() => Presenter.listeningTo === 44);
+        fake.push({ vadEnd: { seq: 44 } });
+        wait(1000);
+        compare(Presenter.listeningTo, 44, "still listening a second after its end");
+        tryVerify(() => Presenter.listeningTo === -1, 4000);
+        // asleep: a voice is only a voice, no dots
+        fake.push({ status: { awake: false, mind: true } });
+        fake.push({ vadStart: { seq: 45 } });
+        tryVerify(() => Presenter.listeningTo === 45);
+        verify(!dots.visible, "CONTROL: asleep, no dots");
+        fake.push({ phantomName: { seq: 45 } });
+        tryVerify(() => Presenter.listeningTo === -1);
+    }
+    function test_24_aVoiceOverHersHerNameAloneAndAnAside() {
+        fresh();
+        fake.push({ status: { awake: true, mind: true, speaking: true } });
+        const before = yours().length;
+        // over her voice: held until a barge-in decides
+        fake.push({ vadStart: { seq: 51, tentative: true } });
+        fake.push({ interim: { seq: 51, text: "stop" } });
+        wait(300);
+        compare(yours().length, before, "CONTROL: a tentative hearing is not drawn");
+        fake.push({ bargeIn: { seq: 51, heard: "stop" } });
+        tryVerify(() => lastYours().text === "stop" && lastYours().parts[0].final);
+        fake.push({ turn: { text: "stop" } });
+        tryVerify(() => !lastYours().live);
+        // her name alone: its late transcript corrects the same bubble, not a second one (Live, 2026-12-01)
+        fake.push({ bareName: { seq: 52 } });
+        fake.push({ turn: { text: "Nina" } });
+        tryVerify(() => lastYours().text === "Nina");
+        fake.push({ heard: { seq: 52, text: "Hey Nina" } });
+        tryVerify(() => lastYours().text === "Hey Nina", 3000, "corrected: " + JSON.stringify(yours().slice(-2)));
+        compare(yours().filter(l => l.text === "Nina" || l.text === "Hey Nina").length, 1, "one bubble for her name");
+        // a noise written as her name in quotes: no words
+        const n = yours().length;
+        fake.push({ interim: { seq: 53, text: "'Nina'" } });
+        wait(300);
+        compare(yours().length, n, "'Nina' in quotes is a noise");
+        // words not for her: the open bubble greys and closes
+        fake.push({ interim: { seq: 54, text: "not for you" } });
+        tryVerify(() => lastYours().text === "not for you");
+        fake.push({ aside: { text: "not for you" } });
+        tryVerify(() => lastYours().aside === true && !lastYours().live);
+        const chat = findChild(car, "chat");
+        tryVerify(() => { for (let k = chat.count - 1; k >= 0; k--) { const it = chat.itemAtIndex(k); if (it && it.mine) return it.own === 0.55; } return false; });
+    }
+    function test_25_aTypedLineOnceAndHerFlagFromItsEvent() {
+        fresh();
+        fake.push({ typed: { text: "set a timer for tea" } });
+        fake.push({ turn: { text: "set a timer for tea" } });
+        tryVerify(() => lastYours().text === "set a timer for tea");
+        wait(200);
+        compare(yours().filter(l => l.text === "set a timer for tea").length, 1, "typed, then its turn: once");
+        verify(!shown("car-flag"), "CONTROL: no surprises");
+        fake.push({ surprises: { unseen: 4, open: 4 } });
+        tryVerify(() => shown("car-flag"));
+        compare(findChild(car, "car-flag").contentItem.text, "\u2691 4");
+        fake.push({ surprises: { open: 4 } });
+        tryCompare(findChild(car, "car-flag").contentItem, "text", "\u2691");
+        fake.push({ surprises: {} });
+        tryVerify(() => !shown("car-flag"));
+    }
+    function test_26_herNoteOnlyWhenHerVoiceIsOff() {
+        fresh();
+        const notes = () => Presenter.conversation.filter(l => l.who === "note").map(l => l.text);
+        fake.push({ prefs: { voice: true } });
+        fake.push({ turn: { note: true, text: "NOTE (timer): The tea is ready." } });
+        wait(200);
+        verify(notes().indexOf("The tea is ready.") < 0, "CONTROL: her voice on, she says it herself");
+        fake.push({ prefs: { voice: false } });
+        fake.push({ turn: { note: true, text: "NOTE (timer): The eggs are ready." } });
+        tryVerify(() => notes().slice(-1)[0] === "The eggs are ready.");
+        fake.push({ prefs: { voice: true } });
+    }
 }

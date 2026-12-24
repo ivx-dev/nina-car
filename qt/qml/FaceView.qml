@@ -271,7 +271,7 @@ Item {
             Layout.preferredHeight: face.car ? Math.min(contentHeight, face.height * 0.45 - 14 * face.s - 2)
                                              : Math.min(contentHeight, face.height * (shown.visible ? 0.16 : 0.3))
             live: face.car
-            visible: count > 0
+            visible: count > 0 || (Presenter.listeningTo >= 0 && Presenter.status.awake !== false) // Live's dots come with no line yet
         }
         Button { // a new profile: her setup (a Google account linked names it)
             id: setup

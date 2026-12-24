@@ -4,7 +4,9 @@
 #pragma once
 #include "port.h"
 #include "screen.h"
+#include <QHash>
 #include <QJSValue>
+#include <QSet>
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -27,11 +29,14 @@ class Presenter : public QObject {
   Q_PROPERTY(Screen *screen READ screen CONSTANT)
   Q_PROPERTY(QString said READ said NOTIFY saidChanged)             // her last reply, or the person's last words
   Q_PROPERTY(QString heard READ heard NOTIFY saidChanged)
-  // conversation: what was said here, in order, the last 20 ({who: "you" or "nina", text}): her face's chat
+  // conversation: what was said here, in order, the last 20: her face's chat, as Live's presenter keeps it
+  // (nina-kiosk nina-presenter.js): {who: "you", "nina" or "note", text}; the person's as heard also parts: [{text,
+  // final}] (the utterances as the endpointer split them, a part not final still forming), live (still open), aside
   Q_PROPERTY(QVariantList conversation READ conversation NOTIFY saidChanged)
+  // listeningTo: a hearing open (its number), before its words come: Live's dots; -1 none
+  Q_PROPERTY(int listeningTo READ listeningTo NOTIFY saidChanged)
   Q_PROPERTY(QUrl assets READ assets CONSTANT)                      // her www (scenes/)
-  // surprises: {unseen, open}, what surprised her that she has not told (facts.surprises; panel.proto does not type it
-  // yet, so over gRPC it is empty and her flag stays hidden, as Live's does without them)
+  // surprises: {unseen, open}, what surprised her that she has not told (facts.surprises, and the event surprises)
   Q_PROPERTY(QVariantMap surprises READ surprises NOTIFY stateChanged)
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
@@ -56,7 +61,8 @@ public:
   QVariantMap codes() const { return codes_; }
   Screen *screen() const { return screen_; }
   QString said() const { return said_; }
-  QVariantList conversation() const { return conversation_; }
+  QVariantList conversation() const;
+  int listeningTo() const { return listening_; }
   QString heard() const { return heard_; }
   QUrl assets() const { return assets_; }
   QVariantMap panel() const { return panel_; }
@@ -136,11 +142,26 @@ private:
   quint64 prefsWrites_ = 0, prefsHeard_ = 0; // her prefs: writes sent, prefs events heard (a reply's turn: below) // a new profile: her setup opened once her web is known
   QVariantList plugins_;
   QString said_, heard_;
-  QVariantList conversation_;
-  void say(const QString &who, const QString &text); // a line of the conversation, the oldest let go past 20
-  void grow(const QString &text);                     // her reply's line as she speaks it
+  // the conversation's lines, as Live's presenter has them (msgs, cur, its parts); each line known by its id
+  struct Part { int seq = 0; QString text; bool final = false; };
+  struct Line { quint64 id = 0; QString who, text; QList<Part> parts; bool parted = false, live = false, aside = false, bare = false; qint64 at = 0; };
+  QList<Line> lines_;
+  quint64 nextLine_ = 1;
+  Line *line(quint64 id);
+  quint64 add(const QString &who, const QString &text); // a whole line (Live's add); 0: none (no words)
+  void cap();                                         // the oldest let go past 20
+  int partOf(int seq);                                // the open bubble's part of this hearing (Live's part())
+  void drop(int seq);                                 // a hearing that was not the person's words
+  static void join(Line &l);
+  bool bareRest(const QString &t);
+  bool takeHearing(const QJsonObject &e);             // the person's words as they are heard; true: it was one
+  quint64 cur_ = 0, split_ = 0, nina_ = 0;            // the person's open bubble; one closed above her reply; her reply's
+  QHash<int, quint64> closed_;                        // a closed bubble's hearings: a late transcript corrects it
+  QSet<int> tent_;                                    // hearings over her voice: shown once they are a barge-in
+  int listening_ = -1, bare_ = -1;                    // a hearing open (the dots); her name alone, until its turn
+  QString bareText_;                                  // such a transcript, now in its bubble
+  qint64 bareAt_ = 0;
   QString saying_;                                    // her reply so far (its "said" pieces)
-  int sayingAt_ = -1, conversationDropped_ = 0;       // its line, counted from the first ever
   void takeState(const QJsonObject &s);
   void takeEvent(const QJsonObject &e);
   void takeConversation(const QJsonArray &events);
