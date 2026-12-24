@@ -258,7 +258,7 @@ func TestHerDirectorHearsWhatTheRadiosStateSaysOfMusic(t *testing.T) {
 	l.a.mu.Lock()
 	l.a.addr(l.a.plugins[1], false) // its process is gone while it plays
 	l.a.mu.Unlock()
-	now("its process gone", began, ended, began, "noted(end,music) (it was taken away)")
+	now("its process gone", began, ended, began, "noted(end,music) (its plugin is gone (its package was unloaded))")
 }
 
 // A class readings.yaml's going names is one the plugin's rules begin or end, or the plugin is not taken.
