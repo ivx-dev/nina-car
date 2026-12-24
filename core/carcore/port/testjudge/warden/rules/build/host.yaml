@@ -1,0 +1,16 @@
+# What the warden's host is asked, and what it judges: the deeds of heating, on the zones of the stand-in with things.
+readings:
+  tool: warden_readings
+  verbs:
+    WARDEN_JUDGE: [[own_thing], [others_thing], [no_thing]]
+  values: [item]
+judges:
+  verb: WARDEN_JUDGE
+  go_on: go_on
+  classes: [heating]
+  things:
+    - {plugin: test-air, thing: driver, as: driver_air}
+    - {plugin: test-air, thing: rear, as: rear_air}
+  thing_in: item
+  says:
+    refer: "Not done: the rear is somebody else's to set. Ask whoever sits there."

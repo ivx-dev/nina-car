@@ -1,0 +1,209 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "warden",
+ "key": "356ad2cb863623ec9ee7ab95248ef2b54401f0fb2f9ba24675bd89dc863c4a88",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "serve"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 0,
+   "name": "through",
+   "rule": "through",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The thing is the asker's own: the deed may go on."
+  },
+  {
+   "i": 1,
+   "canon": 1,
+   "name": "referred",
+   "rule": "referred",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The thing is somebody else's."
+  },
+  {
+   "i": 2,
+   "canon": 2,
+   "name": "unknown",
+   "rule": "unknown",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "Nothing is known of it."
+  }
+ ],
+ "cards": [
+  {
+   "name": "warden",
+   "text": "test: a package that judges the deeds of a class",
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "verb"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "warden",
+   "relation": "served",
+   "text": "test: a package that judges the deeds of a class",
+   "clauses": [
+    {
+     "name": "through",
+     "stage": "serve",
+     "doc": "The thing is the asker's own: the deed may go on.",
+     "premises": [
+      {
+       "atom": "cmd(judge)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "own_thing",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "go_on",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "done(judge)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "referred",
+     "stage": "serve",
+     "doc": "The thing is somebody else's.",
+     "premises": [
+      {
+       "atom": "cmd(judge)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "others_thing",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refer",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "done(judge)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "unknown",
+     "stage": "serve",
+     "doc": "Nothing is known of it.",
+     "premises": [
+      {
+       "atom": "cmd(judge)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "no_thing",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refused(judge)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "cmd",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "done",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "refused",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "own_thing",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "others_thing",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "no_thing",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "go_on",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "refer",
+     "doc": "",
+     "args": []
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "cmd",
+     "done",
+     "refused",
+     "own_thing",
+     "others_thing",
+     "no_thing",
+     "go_on",
+     "refer"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

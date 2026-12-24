@@ -1,0 +1,4 @@
+verbs:
+  - {verb: WARDEN_JUDGE, meaning: "whether a deed may go on"}
+map:
+  - {verb: WARDEN_JUDGE, atom: "cmd(judge)", act: judge}

@@ -1,0 +1,38 @@
+{
+  "format": "metis-image/1",
+  "name": "warden",
+  "composition_key": null,
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "one_member": true,
+  "planner": null,
+  "director": null,
+  "members": [
+    {
+      "name": "warden",
+      "role": "package",
+      "bundle": "members/warden",
+      "bundle_key": "a3f66c40e092",
+      "wire_key": "356ad2cb863623ec9ee7ab95248ef2b54401f0fb2f9ba24675bd89dc863c4a88",
+      "source_key": "596ff4ef6fbc96162f019e2525746d9dbce50300447834659b092d45e84686c7",
+      "program": "warden.llp",
+      "extensions": [],
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "display": "the warden",
+      "line": "warden: whose zone it is",
+      "voice": "line"
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}

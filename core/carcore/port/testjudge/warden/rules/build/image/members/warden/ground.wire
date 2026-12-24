@@ -1,0 +1,7 @@
+# metis ground-wire artifact — catalog warden v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 through ; c cmd(judge) 1 ; o done(judge) 1 go_on 1 ; p own_thing 1
+E 0 -1 1 referred ; c cmd(judge) 1 ; o done(judge) 1 refer 1 ; p others_thing 1
+E 0 -1 1 unknown ; c cmd(judge) 1 ; o refused(judge) 1 ; p no_thing 1
+I 
+S 0
