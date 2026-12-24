@@ -253,7 +253,20 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		if status, body := do("dnd", "on"); status != 200 {
 			t.Fatalf("do not disturb on: %d %s", status, body)
 		}
-		if st, raw := read(); st.Facts.Settings["dnd"].(map[string]any)["on"] != true {
+		// her state carries her core's settings event, which her panel hears a moment after the action is answered:
+		// a read is given that moment (the long run of 45b40b4 read before it and failed here once)
+		settled := func(ok func(dnd map[string]any) bool) (string, bool) {
+			raw := ""
+			for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+				var st state
+				st, raw = read()
+				if dnd, _ := st.Facts.Settings["dnd"].(map[string]any); dnd != nil && ok(dnd) {
+					return raw, true
+				}
+			}
+			return raw, false
+		}
+		if raw, ok := settled(func(dnd map[string]any) bool { return dnd["on"] == true }); !ok {
 			t.Errorf("do not disturb after the page's on: %s", raw)
 		}
 		if p, known := c.K.World.Dom.(interface{ Quiet() (float64, bool) }).Quiet(); !known || p != 1 {
@@ -279,9 +292,10 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		if status, body := do("dnd", "off"); status != 200 {
 			t.Errorf("do not disturb off: %d %s", status, body)
 		}
-		st, raw := read()
-		dnd := st.Facts.Settings["dnd"].(map[string]any)
-		if spans, _ := dnd["spans"].([]any); dnd["on"] != false || len(spans) != 1 {
+		if raw, ok := settled(func(dnd map[string]any) bool {
+			spans, _ := dnd["spans"].([]any)
+			return dnd["on"] == false && len(spans) == 1
+		}); !ok {
 			t.Errorf("her settings after the page's changes: %s", raw)
 		}
 		if p, known := c.K.World.Dom.(interface{ Quiet() (float64, bool) }).Quiet(); !known || p != 0 {

@@ -25,7 +25,11 @@ Item {
     // Live's own (nina-card.js status()): asleep is just "asleep" (a voice asleep is only a voice), awake is "here"; asleep
     // with her name heard through Google, a small cloud after it says so, its words its description
     readonly property var st: Presenter.status || ({})
-    readonly property string herState: !st.mind && !st.awake ? "asleep" : st.speaking ? "speaking" : st.replying ? "thinking"
+    // her mind cannot be reached (no key yet: her status's unreachable, her words for it, shown by her face in place of
+    // its invitation): nobody can speak with her, so her line says it and her microphone and voice show off, whatever
+    // the preferences are (the owner, 24 December 2026, in a guest with no key: "what is broken?")
+    readonly property bool unreachable: !st.mind && !!st.unreachable
+    readonly property string herState: unreachable ? "can't answer yet" : !st.mind && !st.awake ? "asleep" : st.speaking ? "speaking" : st.replying ? "thinking"
         : st.hearing && (st.awake || st.heeding) ? "listening" : st.awake ? "here" : "asleep"
     readonly property bool cloud: herState === "asleep" && st.ears === "cloud"
 
@@ -188,9 +192,9 @@ Item {
         spacing: 8 * bar.s
         x: bar.width - bar.pad - width
         y: bar.wraps ? head.y + head.height + 6 * bar.s : head.y + (head.height - height) / 2
-        LiveButton { objectName: "car-mic"; text: "mic"; on: !!Presenter.prefs.mic; focus: true; anchors.verticalCenter: parent.verticalCenter
+        LiveButton { objectName: "car-mic"; text: "mic"; on: !!Presenter.prefs.mic && !bar.unreachable; enabled: !bar.unreachable; focus: true; anchors.verticalCenter: parent.verticalCenter
                      Accessible.name: "her microphone"; onClicked: Presenter.setPrefs({ mic: !Presenter.prefs.mic }) }
-        LiveButton { objectName: "car-voice"; text: "voice"; on: !!Presenter.prefs.voice; anchors.verticalCenter: parent.verticalCenter
+        LiveButton { objectName: "car-voice"; text: "voice"; on: !!Presenter.prefs.voice && !bar.unreachable; enabled: !bar.unreachable; anchors.verticalCenter: parent.verticalCenter
                      Accessible.name: "her voice"; onClicked: Presenter.setPrefs({ voice: !Presenter.prefs.voice }) }
         LiveButton { objectName: "car-small"; glyph: "live:small"; visible: Presenter.hostAsks; anchors.verticalCenter: parent.verticalCenter
                      Accessible.name: "make Nina small"; onClicked: Presenter.askHost("small") }

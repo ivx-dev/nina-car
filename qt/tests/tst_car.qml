@@ -265,6 +265,46 @@ TestCase {
         for (let k = 0; k < chat.count; k++) { const it = chat.itemAtIndex(k); if (it && it.mine === (who === "you")) out.push(it.text); }
         return out;
     }
+    // The owner met "Say Nina" in a guest whose image had no key, her microphone and voice shown on, and asked what
+    // was broken (24 December 2026). While her mind cannot be reached (her status's unreachable: her words for it) her
+    // panel says them in place of its invitation, her line says she cannot answer, and her microphone and voice show
+    // off and take no tap, whatever the preferences are. CONTROL before and after: the invitation, the switches as
+    // the preferences say; and her words are not shown once her session is open, even if a status still carried them.
+    function test_12_withNoKeyHerPanelSaysSoAndInvitesNobody() {
+        car = createTemporaryObject(carC, tc);
+        tryVerify(() => Presenter.up);
+        fake.push({ prefs: { mic: true, voice: true } });
+        fake.push({ status: { awake: false, mind: false, unreachable: "" } });
+        const mic = findChild(car, "car-mic"), voice = findChild(car, "car-voice"), hint = findChild(car, "nothing-open"),
+              line = findChild(car, "car-state");
+        const was = clearRecord(); // a card left open by a test before would be in the invitation's place
+        tryVerify(() => hint.visible, 5000, "CONTROL: her invitation is not shown with nothing open");
+        tryCompare(mic, "on", true); tryCompare(voice, "on", true);
+        compare(line.text, "asleep");
+        const invitation = hint.text;
+        verify(/^Say “.+”, or tap the mic\.$/.test(invitation), "CONTROL, her invitation: " + invitation);
+        const words = "I have no key yet, so I can't hear or answer you. It is placed when the car is set up.";
+        fake.push({ status: { unreachable: words } });
+        tryCompare(hint, "text", words);
+        verify(hint.visible, "her words are not shown");
+        tryVerify(() => hint.width <= car.width && hint.lineCount > 1, 3000, "her words do not fit her panel: " + hint.width + " of " + car.width + ", lines " + hint.lineCount);
+        verify(hint.mapToItem(car, 0, 0).y >= 0 && hint.mapToItem(car, 0, hint.height).y <= car.height, "her words leave her panel: " + hint.mapToItem(car, 0, 0).y + " + " + hint.height + " of " + car.height);
+        compare(line.text, "can't answer yet");
+        compare(mic.on, false); compare(voice.on, false);
+        fake.clearCalls();
+        mouseClick(mic); mouseClick(voice);
+        wait(200);
+        verify(!fake.calls().some(c => c.call === "SetPrefs"), "a tap changed a preference nobody can see: " + JSON.stringify(fake.calls()));
+        verify(Presenter.prefs.mic && Presenter.prefs.voice, "her preferences changed");
+        fake.push({ status: { mind: true } }); // her session open, the words still in this status: not shown
+        tryCompare(hint, "text", invitation);
+        tryCompare(mic, "on", true); tryCompare(voice, "on", true);
+        verify(line.text !== "can't answer yet", "her line still says she cannot answer: " + line.text);
+        fake.push({ status: { mind: false, unreachable: "" } }); // asleep, her session closed, nothing failed
+        tryCompare(line, "text", "asleep");
+        compare(hint.text, invitation);
+        putBack(was);
+    }
     // tests/topbar.spec.mjs: "mic and voice switch her preferences"
     function test_13_live_micAndVoiceSwitchHerPreferences() {
         car = createTemporaryObject(carC, tc);

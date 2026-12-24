@@ -301,6 +301,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
+	// With no key nothing can hear the person or answer them (her ears, her wake and her voice are the cloud's): her
+	// status says so, and her panel shows it in place of its invitation to speak (the owner met "Say Nina" in a guest
+	// with no key and asked what was broken, 24 December 2026). A car's words: nobody types a key into a car's page;
+	// it is placed when the car is provisioned. With a key there, her own sentence (the network's).
+	keyFile := cfg.Expand(cfg.Key)
+	d.Unreachable = func(error) string {
+		if hasKey(keyFile) {
+			return ""
+		}
+		return noKeyWords
+	}
 	// Her core's voice is her dialogue, as in Nina Live (its app: k.SetVoice(d)): what her core has to say by itself
 	// reaches her (a timer's ring is an urgent note: said at the next free floor whether she is talking or asleep),
 	// what it knows is her silent context (the timers set, the time), and its settings are told to her panel's
@@ -349,6 +360,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 // coreActions: her panel's actions that her core takes in a car, from any of her screens: do not disturb and its
 // times of day. (Her greeting is off in a car until it was tried there; her look and her temperament choose among
 // her moods' faces, which a car does not run: its faces are the view's own.)
+// noKeyWords: her words while the car has no key of hers (her status's unreachable; said to who writes to her)
+const noKeyWords = "I have no key yet, so I can't hear or answer you. It is placed when the car is set up."
+
+// hasKey: the file is there and holds something. Its content goes nowhere.
+func hasKey(path string) bool {
+	b, err := os.ReadFile(path)
+	return err == nil && len(strings.TrimSpace(string(b))) > 0
+}
+
 var coreActions = map[string]bool{"dnd": true, "dnd_spans": true}
 
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no

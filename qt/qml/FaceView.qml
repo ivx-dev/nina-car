@@ -61,6 +61,8 @@ Item {
     // would take. No depth map, or no shader (Qt's software renderer): the frames crossfade and sway as the CSS face.
     readonly property var st: Presenter.status
     readonly property bool asleep: !st.mind && !st.awake
+    // her mind cannot be reached (no key yet): her words for it (her status's unreachable), in place of the invitation
+    readonly property string unreachable: !st.mind && st.unreachable ? String(st.unreachable) : ""
     readonly property bool lean: !!st.hearing && !st.speaking        // she listens: her head leans in
     property double talkUntil: 0
     property string lastSaid: ""
@@ -295,7 +297,7 @@ Item {
             font.pixelSize: Theme.small
         }
         Label { // the car: Live's .hint on her face: white, shadowed, centred, 18 above the bottom
-            Layout.fillWidth: face.car
+            Layout.fillWidth: face.car || face.unreachable !== ""
             Layout.bottomMargin: face.car ? 4 * face.s : 0
             horizontalAlignment: face.car ? Text.AlignHCenter : Text.AlignLeft
             lineHeight: face.car ? 1.6 : 1
@@ -303,7 +305,8 @@ Item {
             style: face.car ? Text.Raised : Text.Normal; styleColor: Qt.rgba(0, 0, 0, 0.7)
             objectName: "nothing-open"
             visible: !face.openGuest && !face.stageOpen && Presenter.said === "" && Presenter.heard === ""
-            text: face.car ? "Say “" + face.herName + "”, or tap the mic." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
+            wrapMode: Text.WordWrap
+            text: face.unreachable !== "" ? face.unreachable : face.car ? "Say “" + face.herName + "”, or tap the mic." : "Say “" + face.herName + "”, or write to " + (Presenter.standIn.said ? "them" : "her") + "."
             color: face.car ? "white" : Theme.empty
         }
         RowLayout {
