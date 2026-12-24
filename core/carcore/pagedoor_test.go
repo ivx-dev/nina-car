@@ -3,7 +3,9 @@ package carcore
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,5 +89,69 @@ func TestWithNoIVICoreHerSettingsPageIsAnsweredAtHerOwnDoor(t *testing.T) {
 	var body map[string]any
 	if got.Plugin != settingsPageID || got.Number != 1 || got.Name != "ev" || json.Unmarshal(got.Body, &body) != nil || body["ev"] != "settings" {
 		t.Fatalf("told %+v %s", got, got.Body)
+	}
+}
+
+// IN A CAR THE DOOR IS NOT OPENED (ivx-controller's wire rule: no second door beside Theia in the car): without Pages,
+// as the image's unit starts her, her core has no pages' door and nothing of hers listens but her panel's socket; with
+// Pages (a desktop's Nina Qt) the door is there, the owner's alone (0600), and answers her settings page.
+func TestInACarHerPagesHaveNoDoorButTheia(t *testing.T) {
+	home, rules := startHome(t), []string{shipped(t, true)}
+	var run string
+	runningWith(t, Options{Home: home, Rules: rules}, func(c *Car) {
+		if c.pages != nil {
+			t.Fatalf("a pages' door in a car: %+v", c.pages)
+		}
+		run = filepath.Dir(strings.TrimPrefix(c.opts.Grpc, "unix:"))
+		if es, _ := os.ReadDir(run); len(es) != 1 || es[0].Name() != "core.sock" {
+			t.Fatalf("her sockets in a car: %v", es)
+		}
+	})
+	d, err := os.MkdirTemp("/tmp", "ncp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	sock := filepath.Join(d, "pages.sock")
+	runningWith(t, Options{Home: home, Rules: rules, Pages: "unix:" + sock}, func(c *Car) {
+		if c.pages == nil {
+			t.Fatal("no pages' door with Pages given")
+		}
+		if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("her pages' door: %v %v", fi, err)
+		}
+		conn, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		ctx, cancel := context.WithTimeout(metadata.AppendToOutgoingContext(context.Background(), "plugin", "16"), 10*time.Second)
+		defer cancel()
+		var out np.PageAnswer
+		if err := conn.Invoke(ctx, "/nina.car.pages.v1.Pages/Call", &np.PageCall{Path: "/api/state"}, &out); err != nil || out.Status != 200 {
+			t.Fatalf("her settings page at the door: %v %d %s", err, out.Status, out.Body)
+		}
+	})
+}
+
+// The door is a socket of this machine and nothing else: a port (as her panel may have in a test) is refused, and
+// nothing listens there. CONTROL: a socket's path is taken.
+func TestHerPagesDoorIsNeverAPort(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for _, addr := range []string{"127.0.0.1:0", "localhost:47711", ":47711", "tcp:127.0.0.1:47711", "unix:", ""} {
+		if l, err := newPageDoor().serve(ctx, addr); err == nil {
+			l.Close()
+			t.Errorf("her pages' door opened at %q", addr)
+		} else if !strings.Contains(err.Error(), "a socket of this machine only") {
+			t.Errorf("%q refused without saying why: %v", addr, err)
+		}
+	}
+	sock := filepath.Join(t.TempDir(), "p.sock")
+	if _, err := newPageDoor().serve(ctx, "unix:"+sock); err != nil {
+		t.Fatalf("CONTROL: a socket: %v", err)
+	}
+	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("CONTROL: the socket: %v %v", fi, err)
 	}
 }

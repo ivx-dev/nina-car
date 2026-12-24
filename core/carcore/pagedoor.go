@@ -133,22 +133,21 @@ func (d *pageDoor) desc() *grpc.ServiceDesc {
 	}
 }
 
-// serve: the door at addr ("unix:/path", or host:port in a test) until ctx ends. A socket is its owner's alone.
+// serve: the door at addr until ctx ends. A socket of this machine only ("unix:/path"), its owner's alone: a port
+// would be open to whoever reaches it, and nothing here asks who calls.
 func (d *pageDoor) serve(ctx context.Context, addr string) (net.Listener, error) {
-	network, where := "tcp", addr
-	if path, ok := strings.CutPrefix(addr, "unix:"); ok {
-		network, where = "unix", path
-		_ = os.Remove(path)
+	where, ok := strings.CutPrefix(addr, "unix:")
+	if !ok || where == "" {
+		return nil, fmt.Errorf("carcore: her pages' door at %q: a socket of this machine only (unix:/path)", addr)
 	}
-	l, err := net.Listen(network, where)
+	_ = os.Remove(where)
+	l, err := net.Listen("unix", where)
 	if err != nil {
 		return nil, fmt.Errorf("carcore: her pages' door at %s: %w", addr, err)
 	}
-	if network == "unix" {
-		if err := os.Chmod(where, 0o600); err != nil {
-			l.Close()
-			return nil, err
-		}
+	if err := os.Chmod(where, 0o600); err != nil {
+		l.Close()
+		return nil, err
 	}
 	d.srv = grpc.NewServer()
 	d.srv.RegisterService(d.desc(), d)

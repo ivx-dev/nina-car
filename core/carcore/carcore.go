@@ -100,6 +100,7 @@ type Car struct {
 	car   *carstate.Watch // the car's state, from the platform's State Management
 	seats *cabin.Watch    // who sits where, from the Vehicle Observer
 	world *carworld.World // the car's world as a judging package's readings are answered from it
+	pages *pageDoor       // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
 }
 
 // Paths of what she keeps, under her home.
@@ -375,7 +376,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
