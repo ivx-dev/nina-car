@@ -152,3 +152,18 @@ func (v *served) attach(ctx context.Context, a *Agent, at theia.Addr) {
 
 // newStart: the name of this start, as a plugin's process makes its own (base 36 of the time in ms).
 func newStart(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 36) }
+
+// Own adds a node of hers that is no plugin and has no card: at a type of its own in the ledger, her process's
+// instance. It says no Attach to anybody. core is told each time IVI Core's address comes or goes (nil: not asked):
+// whoever calls such a node lives in IVI Core's process. Before Run; what it answers is set on the node that is
+// returned (theia.OnCall), and what it tells with Tells.
+func (a *Agent) Own(name string, typ uint32, core func(up bool)) *theia.Node {
+	at := a.node.Addr().Instance // every instance of a second stack on one host is moved by the same number
+	n := a.proc.Node(name, theia.Addr{Type: typ, Instance: at})
+	if core != nil {
+		n.OnInit(func() error {
+			return n.WatchAddrs(coreType, at, at, func(_ theia.Addr, up bool) { core(up) })
+		})
+	}
+	return n
+}

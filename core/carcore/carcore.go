@@ -368,6 +368,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who.start()
 	// Her settings as Nina Live's page (settingspage.go), served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina): the page's calls answered by her panel inside this process.
+	// The voice key of the car's keyboard (keyboardnode.go): the System UI's road to her dictation. No plugin and no
+	// card: served whenever her port runs.
+	if agent != nil {
+		serveKeyboard(agent, d.PanelCall, d.Subscribe,
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
 	if serves || door != nil {
 		var a *port.Agent
