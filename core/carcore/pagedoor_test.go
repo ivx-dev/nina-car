@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/timers"
 
 	ag "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/nina_agenda"
 	np "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/nina_page"
@@ -255,5 +257,64 @@ func TestTheAgendasStateIsThePagesAsIVICoreMapsIt(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\n got %s\nwant %s", c.Name, agendaPage(st), c.Page)
 		}
+	}
+}
+
+// WHAT IS COMING CHANGES WHILE ITS PAGE IS SHOWN AT THE DOOR: the page is told the whole list again, as the state it
+// had first: what the list is made of in a car (her timers that have a time to come) with its kind's word and its
+// time, the next first. CONTROL: an event of hers that is not of that list tells the page nothing.
+func TestWithNoIVICoreWhatIsComingIsToldAgainWhenItChanges(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sock := filepath.Join(t.TempDir(), "pages.sock")
+	door := newPageDoor()
+	if _, err := door.serve(ctx, "unix:"+sock); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	kept := []timers.Item{{Number: 1, Text: "the eggs", At: at(1900)}}
+	items := func() []timers.Item { mu.Lock(); defer mu.Unlock(); return append([]timers.Item(nil), kept...) }
+	evs := make(chan nlog.Event, 4)
+	serveAgenda(ctx, nil, door, items, evs, func() time.Time { return at(1000) }, func(string, map[string]any) {})
+
+	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	c, done := context.WithTimeout(metadata.AppendToOutgoingContext(ctx, "plugin", "13"), 5*time.Second)
+	defer done()
+	st, err := cc.NewStream(c, &grpc.StreamDesc{ServerStreams: true}, "/"+doorService+"/Events", grpc.WaitForReady(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SendMsg(&np.PageNow{}); err != nil {
+		t.Fatal(err)
+	}
+	st.CloseSend()
+	state := func(what string) []any {
+		t.Helper()
+		e := &np.PageEvent{}
+		if err := st.RecvMsg(e); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		var page struct{ Coming []any }
+		if e.Name != "state" || e.Plugin != agendaCardID || json.Unmarshal(e.Body, &page) != nil {
+			t.Fatalf("%s: %s %d %s", what, e.Name, e.Plugin, e.Body)
+		}
+		return page.Coming
+	}
+	first := state("its state first")
+	if one, _ := first[0].(map[string]any); len(first) != 1 || one["kind"] != "timer" || one["what"] != "the eggs" || one["at"] != 1900.0 {
+		t.Fatalf("its state first: %v", first)
+	}
+	evs <- nlog.Event{Stream: "sys"} // CONTROL: not of the list: nothing is told, the next state is the change's
+	mu.Lock()
+	kept = append(kept, timers.Item{Number: 2, Text: "call", At: at(1200)})
+	mu.Unlock()
+	evs <- nlog.Event{Stream: "timers"}
+	then := state("after the change")
+	if one, _ := then[0].(map[string]any); len(then) != 2 || one["what"] != "call" {
+		t.Fatalf("after the change: %v", then)
 	}
 }
