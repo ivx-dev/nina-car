@@ -25,7 +25,8 @@ class VoiceKey : public QObject {
   Q_PROPERTY(QString lastOff READ lastOff NOTIFY changed) // why it last went off (field, card, call, moving, silence, ...)
   Q_PROPERTY(int silence READ silence WRITE setSilence NOTIFY changed) // ms with nothing final heard: off (K5)
 public:
-  // tellCore: "on", "off" or "secret", to her core (Do dictate)
+  // tellCore: whose the hearing is, to her core (Do dictate): "on" the field's, "none" nobody's (a secret field has
+  // the focus; said again every few seconds while it has), "off" hers
   explicit VoiceKey(std::function<void(const QString &)> tellCore, QObject *parent = nullptr);
   bool on() const { return on_; }
   QString field() const { return field_; }
@@ -35,6 +36,7 @@ public:
   QString lastOff() const { return lastOff_; }
   int silence() const { return silence_; }
   void setSilence(int ms) { if (ms != silence_) { silence_ = ms; emit changed(); } }
+  void setAgain(int ms) { again_.setInterval(ms); } // how often "none" is said again (a test's)
 
   // kindOf: a field's report ({type, autocomplete}; a page's input, or a QML field's) as "text" or "secret"; no report
   // (empty: a frame of another origin, a page without our script) is "unknown", which counts as secret (K9)
@@ -60,10 +62,15 @@ private:
   void off(const QString &why);
   std::function<void(const QString &)> tell_;
   QString told_ = "off"; // what her core was last told: at first she hears for herself
-  void tell(const QString &w) { if (w != told_) { told_ = w; tell_(w); } }
+  void tell(const QString &w) {
+    if (w == told_) return;
+    told_ = w;
+    tell_(w);
+    if (w == "none") again_.start(); else again_.stop(); // nobody: asked again while it must hold
+  }
   bool on_ = false, secret_ = false, parked_ = true;
   QString field_, partial_, lastOff_;
   int silence_ = 8000;
-  QTimer quiet_;
+  QTimer quiet_, again_;
   QHash<int, Owner> owned_; // hearings begun for the field or for nobody, until their final
 };

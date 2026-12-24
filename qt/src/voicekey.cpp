@@ -4,6 +4,10 @@
 VoiceKey::VoiceKey(std::function<void(const QString &)> tellCore, QObject *parent)
     : QObject(parent), tell_(std::move(tellCore)) {
   quiet_.setSingleShot(true);
+  // nobody hears only for as long as it is asked for (her dialogue's NobodyHold, 15 s: a view that is gone cannot
+  // leave her deaf): said again while the secret field keeps the focus
+  again_.setInterval(5000);
+  connect(&again_, &QTimer::timeout, this, [this] { if (told_ == "none") tell_("none"); });
   connect(&quiet_, &QTimer::timeout, this, [this] {
     for (auto i = owned_.cbegin(); i != owned_.cend(); ++i) // a sentence still coming for the field: its end is awaited
       if (i.value() == Field) { quiet_.start(silence_); return; }
@@ -27,7 +31,7 @@ void VoiceKey::off(const QString &why) {
   for (auto i = owned_.begin(); i != owned_.end(); ++i) i.value() = Nobody; // K15: their rest is nobody's, on again or not
   quiet_.stop();
   lastOff_ = why;
-  tell(secret_ ? "secret" : "off");
+  tell(secret_ ? "none" : "off");
   emit changed();
 }
 
@@ -38,7 +42,7 @@ void VoiceKey::focus(const QString &field, const QString &kind) {
   field_ = field;
   secret_ = secret;
   if (secret_) off("secret");        // K6
-  tell(secret_ ? "secret" : on_ ? "on" : "off"); // 4: a secret field focused, nobody hears
+  tell(secret_ ? "none" : on_ ? "on" : "off"); // 4: a secret field focused, nobody hears
   emit changed();
 }
 

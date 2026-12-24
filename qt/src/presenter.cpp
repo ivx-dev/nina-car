@@ -20,7 +20,7 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
     : QObject(parent), port_(port), assets_(assets) {
   // this view, as its writes name it ("from"): her web pages' ids are 8 letters; a view's own, "qt-" first
   screen_ = new Screen(port, "qt-" + QUuid::createUuid().toString(QUuid::Id128).left(8), this);
-  // her core hears for a field, for nobody or for her (Do dictate on, secret, off); a refusal (a core without it) is
+  // her core hears for a field, for nobody or for her (Do dictate on, none, off); a refusal (a core without it) is
   // only noted: the view still keeps a field's hearing out of her bubbles
   voiceKey_ = new VoiceKey([this](const QString &w) {
     port_->doAction("dictate", w, [w](const QJsonObject &, const QString &error) {

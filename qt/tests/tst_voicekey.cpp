@@ -76,7 +76,7 @@ private slots:
     QCOMPARE(VoiceKey::kindOf({}), QString("unknown"));            // no report: counts as secret
     k->focus("pin", VoiceKey::kindOf({}));
     QVERIFY(k->secret() && !k->shown() && !k->press());
-    QCOMPARE(told(), QStringList{"secret"});
+    QCOMPARE(told(), QStringList{"none"});
     hear(1, "one two three four");
     QVERIFY(written.isEmpty() && yours().isEmpty());
     k->focus("station", "text");               // a text field: the key may come on
@@ -87,9 +87,19 @@ private slots:
     QVERIFY(!k->on() && k->partial().isEmpty() && k->lastOff() == "secret");
     fake->push(ev("heard", 2, "my password is"));
     QVERIFY(written.isEmpty() && yours().isEmpty());
-    QCOMPARE(told(), (QStringList{"secret", "off", "on", "secret"}));
+    QCOMPARE(told(), (QStringList{"none", "off", "on", "none"}));
+    // nobody hears only while it is asked for (her dialogue gives the hearing back by itself, so that a view that is
+    // gone cannot leave her deaf): said again while the secret field has the focus, and no more once it is left
+    k->setAgain(20);
+    k->focus("pin", "secret");
+    const int before = told().size();
+    QTRY_VERIFY_WITH_TIMEOUT(told().size() >= before + 2, 2000);
+    QCOMPARE(told().last(), QString("none"));
     k->leave();
     QCOMPARE(told().last(), QString("off"));
+    const int after = told().size();
+    QTest::qWait(120);
+    QCOMPARE(told().size(), after);            // CONTROL: left, nothing is asked again
   }
 
   void theKeyGoesOffByItself() {               // 3, K4, K10, K13, K14
