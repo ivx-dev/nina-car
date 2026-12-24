@@ -106,6 +106,7 @@ qt_add_qml_module(ninaview
     src/fakeport.h src/fakeport.cpp
     src/screen.h src/screen.cpp
     src/presenter.h src/presenter.cpp
+    src/voicekey.h src/voicekey.cpp
     src/icons.h src/icons.cpp
     ${_nina_desktop_sources}
     ${_nina_google_sources}
@@ -222,9 +223,9 @@ target_compile_definitions(nina-car PRIVATE NINA_ASSETS_REL="${_nina_assets_rel}
 # tests (ctest): the port's reading, the screen record's rules, the catalog and a plugin's card in QML; offscreen
 enable_testing()
 set(TEST_ENV "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-set(_nina_unit_tests port screen senses)
+set(_nina_unit_tests port screen senses voicekey)
 if(NINA_QT_CAR)
-  set(_nina_unit_tests port screen)
+  set(_nina_unit_tests port screen voicekey)
 endif()
 foreach(t IN LISTS _nina_unit_tests)
   qt_add_executable(tst_${t} tests/tst_${t}.cpp)

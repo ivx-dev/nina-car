@@ -4,6 +4,7 @@
 #pragma once
 #include "port.h"
 #include "screen.h"
+#include "voicekey.h"
 #include <QHash>
 #include <QJSValue>
 #include <QSet>
@@ -27,6 +28,7 @@ class Presenter : public QObject {
   Q_PROPERTY(QVariantMap cards READ cards NOTIFY cardsChanged)      // a plugin's name: its Card
   Q_PROPERTY(QVariantMap codes READ codes NOTIFY cardsChanged)      // "plugin/event": {qr, text} (a Code element's)
   Q_PROPERTY(Screen *screen READ screen CONSTANT)
+  Q_PROPERTY(VoiceKey *voiceKey READ voiceKey CONSTANT)          // the keyboard's voice key: dictation into a field
   Q_PROPERTY(QString said READ said NOTIFY saidChanged)             // her last reply, or the person's last words
   Q_PROPERTY(QString heard READ heard NOTIFY saidChanged)
   // conversation: what was said here, in order, the last 20: her face's chat, as Live's presenter keeps it
@@ -66,6 +68,7 @@ public:
   int listeningTo() const { return listening_; }
   QString heard() const { return heard_; }
   QUrl assets() const { return assets_; }
+  VoiceKey *voiceKey() const { return voiceKey_; }
   QVariantMap panel() const { return panel_; }
   QVariantMap surprises() const { return surprises_; }
   QString fault() const { return fault_; }
@@ -138,6 +141,7 @@ private:
   static Presenter *s_instance;
   Port *port_;
   Screen *screen_;
+  VoiceKey *voiceKey_;
   QUrl assets_;
   bool up_ = false;
   QVariantMap status_, prefs_, choices_, cards_, codes_, panel_, standIn_, surprises_;

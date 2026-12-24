@@ -20,6 +20,13 @@ Presenter::Presenter(Port *port, const QUrl &assets, QObject *parent)
     : QObject(parent), port_(port), assets_(assets) {
   // this view, as its writes name it ("from"): her web pages' ids are 8 letters; a view's own, "qt-" first
   screen_ = new Screen(port, "qt-" + QUuid::createUuid().toString(QUuid::Id128).left(8), this);
+  // her core hears for a field, for nobody or for her (Do dictate on, secret, off); a refusal (a core without it) is
+  // only noted: the view still keeps a field's hearing out of her bubbles
+  voiceKey_ = new VoiceKey([this](const QString &w) {
+    port_->doAction("dictate", w, [w](const QJsonObject &, const QString &error) {
+      if (!error.isEmpty()) qInfo("dictate %s: %s", qPrintable(w), qPrintable(error));
+    });
+  }, this);
   connect(port, &Port::state, this, &Presenter::takeState);
   connect(port, &Port::event, this, &Presenter::takeEvent);
   connect(this, &Presenter::statusChanged, this, &Presenter::tellMood);
@@ -251,6 +258,7 @@ bool Presenter::takeHearing(const QJsonObject &e) {
   static const QRegularExpression quotes(QStringLiteral("['\"\u2018\u2019\u201C\u201D()]"));
   // a noise transcribed as her name in quotes ('Nina'): not words
   const auto noise = [](const QString &x) { return onlyName.match(x.trimmed()).hasMatch() && quotes.match(x).hasMatch(); };
+  if (voiceKey_->take(e)) return true; // a field's hearing (dictation), or nobody's: not the person's words to her
   if (e.contains("typed")) add("you", e.value("typed").toObject().value("text").toString());
   else if (e.contains("vadStart")) {
     const QJsonObject v = e.value("vadStart").toObject();
