@@ -1,0 +1,172 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "steward",
+ "key": "bc036c690ac106777127fef606a5aac74a30743442510f99de97c23836de2396",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "serve"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 0,
+   "name": "through",
+   "rule": "through",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The driver's zone is the driver's to set, whoever else sits in the car."
+  },
+  {
+   "i": 1,
+   "canon": 1,
+   "name": "referred",
+   "rule": "referred",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The rear's zone, with somebody in the rear, is theirs."
+  }
+ ],
+ "cards": [
+  {
+   "name": "steward",
+   "text": "test: a package that judges by the car's world",
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "verb",
+    "zone",
+    "position"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "steward",
+   "relation": "served",
+   "text": "test: a package that judges by the car's world",
+   "clauses": [
+    {
+     "name": "through",
+     "stage": "serve",
+     "doc": "The driver's zone is the driver's to set, whoever else sits in the car.",
+     "premises": [
+      {
+       "atom": "cmd(judge)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "about(driver_air)",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "go_on",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "done(judge)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "referred",
+     "stage": "serve",
+     "doc": "The rear's zone, with somebody in the rear, is theirs.",
+     "premises": [
+      {
+       "atom": "cmd(judge)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "about(rear_air)",
+       "n": 1,
+       "kept": true
+      },
+      {
+       "atom": "present(rear_seat)",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refer",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "done(judge)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "cmd",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "done",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "about",
+     "doc": "",
+     "args": [
+      "zone"
+     ]
+    },
+    {
+     "name": "present",
+     "doc": "",
+     "args": [
+      "position"
+     ]
+    },
+    {
+     "name": "go_on",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "refer",
+     "doc": "",
+     "args": []
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "cmd",
+     "done",
+     "about",
+     "present",
+     "go_on",
+     "refer"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

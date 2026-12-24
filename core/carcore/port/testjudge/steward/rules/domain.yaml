@@ -1,0 +1,6 @@
+display: the steward
+line: "steward: who sits where a zone is"
+voice: line
+program: steward.llp
+clock: {beats: 1}
+world: {in: [], out: [cmd, about, present]}

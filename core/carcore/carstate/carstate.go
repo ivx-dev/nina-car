@@ -107,10 +107,26 @@ func (w *Watch) now() time.Time {
 	return time.Now()
 }
 
-// State: the value her rules read now. If the source was not asked within Fresh, it is asked first, with a short
+// Look is one look at the car's state: the value her rules read, where it is from, and how old her last good answer
+// of the source is by her clock (Never: none yet).
+type Look struct {
+	State  string
+	Source string
+	Word   string // the source's own word ("" none in time)
+	Why    string // why it is unknown, when it is
+	Age    time.Duration
+}
+
+// Never is the age of an answer that never came.
+const Never = time.Duration(-1)
+
+// State: the value her rules read now (Look's).
+func (w *Watch) State() string { return w.Look().State }
+
+// Look: the value her rules read now. If the source was not asked within Fresh, it is asked first, with a short
 // wait. Then: its last word while that is valid; a word older than Valid, one stamped after now and none at all are
 // unknown.
-func (w *Watch) State() string {
+func (w *Watch) Look() Look {
 	if !w.fresh() {
 		w.asking.Lock()
 		if !w.fresh() { // nobody asked meanwhile
@@ -122,8 +138,12 @@ func (w *Watch) State() string {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s, _, _ := w.read()
-	return s
+	l := Look{Source: SourceSM, Age: Never}
+	l.State, l.Word, l.Why = w.read()
+	if !w.at.IsZero() {
+		l.Age = w.now().Sub(w.at)
+	}
+	return l
 }
 
 // fresh: the source was asked within Fresh, whatever came of it.

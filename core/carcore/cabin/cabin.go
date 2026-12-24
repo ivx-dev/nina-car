@@ -154,19 +154,51 @@ func (f *Fold) Take(a *vo.CabinSeats) {
 	}
 }
 
-// Read: every seat she was ever told of, by position; the observer's source ("" none named, or no answer yet); and
-// whether an answer of the observer stands now.
-func (f *Fold) Read() (seats []Seat, source string, answers bool) {
+// Look is one look at the cabin: every seat she was ever told of, by position; the observer's source ("" none
+// named, or no answer yet); whether an answer of the observer stands now; and how old her last answer of it is by
+// her clock (Never: none yet).
+type Look struct {
+	Seats   []Seat
+	Source  string
+	Answers bool
+	Age     time.Duration
+}
+
+// Never is the age of an answer that never came.
+const Never = time.Duration(-1)
+
+// Present: somebody sits at that position now, by a stay that stands.
+func (l Look) Present(position string) bool {
+	for _, s := range l.Seats {
+		if s.Position == position {
+			return s.Occupancy == Taken && s.Episode != 0
+		}
+	}
+	return false
+}
+
+// Look: one look at the cabin, now.
+func (f *Fold) Look() Look {
 	now := f.now()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lapse(now)
+	l := Look{Source: Source(f.source), Age: Never}
 	for p, s := range f.seats {
-		seats = append(seats, Seat{Position: p, Occupancy: s.occupancy, Episode: s.episode})
+		l.Seats = append(l.Seats, Seat{Position: p, Occupancy: s.occupancy, Episode: s.episode})
 	}
-	slices.SortFunc(seats, func(a, b Seat) int { return strings.Compare(a.Position, b.Position) })
-	age := now.Sub(f.at)
-	return seats, Source(f.source), age >= 0 && age <= Valid
+	slices.SortFunc(l.Seats, func(a, b Seat) int { return strings.Compare(a.Position, b.Position) })
+	if !f.at.IsZero() {
+		l.Age = now.Sub(f.at)
+	}
+	l.Answers = l.Age >= 0 && l.Age <= Valid
+	return l
+}
+
+// Read: Look's seats, source and whether an answer stands.
+func (f *Fold) Read() (seats []Seat, source string, answers bool) {
+	l := f.Look()
+	return l.Seats, l.Source, l.Answers
 }
 
 // Watch asks the observer at its pace and gives its answers to the fold.

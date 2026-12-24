@@ -1,0 +1,4 @@
+verbs:
+  - {verb: STEWARD_JUDGE, meaning: "whether a deed may go on"}
+map:
+  - {verb: STEWARD_JUDGE, atom: "cmd(judge)", act: judge}

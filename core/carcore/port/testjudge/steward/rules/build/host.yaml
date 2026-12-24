@@ -1,0 +1,21 @@
+# What the steward asks of her host, and what it judges: the deeds of heating, on the zones of the stand-in with
+# things. Its readings are atoms of her host's own vocabulary of the car's world (carcore/carworld): she answers with
+# those of them that hold, and that must be exactly one of these sets. So the sets are the product of what is asked:
+# each zone with and without somebody in the rear.
+readings:
+  tool: car_readings
+  verbs:
+    STEWARD_JUDGE:
+      - ["about(driver_air)"]
+      - ["about(driver_air)", "present(rear_seat)"]
+      - ["about(rear_air)"]
+      - ["about(rear_air)", "present(rear_seat)"]
+judges:
+  verb: STEWARD_JUDGE
+  go_on: go_on
+  classes: [heating]
+  things:
+    - {plugin: test-air, thing: driver, as: driver_air}
+    - {plugin: test-air, thing: rear, as: rear_air}
+  says:
+    refer: "Not done: somebody sits in the rear, and the rear is theirs to set. Ask them."

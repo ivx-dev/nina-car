@@ -130,6 +130,12 @@ func running(t *testing.T, home string, rules []string, f func(*core.Core)) {
 
 func runningCar(t *testing.T, home string, rules []string, f func(*Car)) {
 	t.Helper()
+	runningWith(t, Options{Home: home, Rules: rules}, f)
+}
+
+// runningWith: her car core with these options (its panel's socket is the test's), for two of her beats and f.
+func runningWith(t *testing.T, o Options, f func(*Car)) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short
@@ -137,7 +143,8 @@ func runningCar(t *testing.T, home string, rules []string, f func(*Car)) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(d)
-	car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + filepath.Join(d, "core.sock"), Rules: rules})
+	o.Grpc = "unix:" + filepath.Join(d, "core.sock")
+	car, err := Open(ctx, o)
 	if err != nil {
 		t.Fatal(err)
 	}

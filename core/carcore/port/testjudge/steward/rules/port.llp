@@ -1,0 +1,8 @@
+% steward: what it is in her terms: one verb of its own, which her host asks and nobody else.
+catalog steward_port 1.
+include "ontology/port/terms.llp".
+type steward_own < own {steward_judge}.
+hosted(steward_judge).
+type steward_command < command {judge}.
+runs(steward_judge, judge).
+type steward_report < report {go_on refer}.

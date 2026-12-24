@@ -57,7 +57,7 @@ func main() {
 			log.Print(why)
 		}
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins,
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(),
 		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup})
 	if err != nil {
 		log.Fatal(err)

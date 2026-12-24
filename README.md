@@ -72,7 +72,32 @@ and keeps the stays: one unbroken stretch of somebody in a seat, with a number o
 stay ends when the observer's number for it changes, the seat reads empty or is not known, the observer's source
 becomes another, the observer has not answered for 3 s, and with her own process. Presence only, never who, and
 nothing of a seat is in her log: it has whether the observer answers, its source's name and the number of seats (`sys`
-`cabin_seats`). Nothing of hers reads the stays yet.
+`cabin_seats`). A judging package's readings are answered from the stays.
+
+**What judges a class of deeds in the car** (`core/carcore/carworld`) is a package with no plugin and no code: its
+certified `host.yaml` declares, for its judging verb, the sets of atoms its answer may be, and that declaration is its
+question. Her car core loads it before any plugin attaches and answers its readings from her own process: of the
+atoms it declares, those that hold in one snapshot of the car's world (one look at the car's state, one at the
+seats, and the thing the deed is on). Her core takes the answer only if it is exactly one declared set; anything
+else is no answer, and the deed does not go on. So a declaration is the product of what it asks.
+
+| Atom | Holds when |
+|---|---|
+| `car(parked)` `car(started)` `car(driving)` `car(state_unknown)` | the car's state is that one: exactly one holds |
+| `present(P)` | somebody sits at position P, by a stay that stands |
+| `about(T)` | the deed is on the thing its judge calls T |
+
+No atom says that a seat is empty: empty and not known are one to a rule. A package that declares an atom she cannot
+tell is refused by name when it is loaded, and a judge refused shuts its classes. Her log has of a reading that it
+was answered, and of her own (`sys` `car_readings`) the car's state, each source's name and the age of its answer:
+nothing of a seat. What a judging's own row says (the rear's air, referred) is the deed's outcome and stays; it
+implies that somebody sat there then.
+
+A product loads its judge from the image at the checksum its listing pins (not built yet: it comes with the cabin's
+package). Until then the only way in is a test build's: `go build -tags grpc,nosherpa,bench` has a flag `-judge DIR`
+(built folders, colon separated, each taken at its own checksum, in her log as `sys` `judge` with `bench: true`). A
+binary built without the tag does not know the flag. The stand-in for it is
+`core/carcore/port/testjudge/steward/rules/build`.
 
 An image installs these of the plugin, and nothing else of `domains/` is read:
 

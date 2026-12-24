@@ -1,0 +1,24 @@
+% steward: a stand-in package that judges by the car's world, as her host tells it (s-6cc9d47a, steps/loader-plan.md).
+% Its readings are her host's own atoms: which thing the deed is about, and where somebody sits. Two rules: the
+% driver's zone goes on; the rear's zone, with somebody in the rear, is theirs. With nobody known in the rear no rule
+% speaks, and nothing is done: not known is never empty, and no atom says a seat is empty.
+catalog steward 1.
+provenance text "test: a package that judges by the car's world" "2026-12-24".
+layers (dyn).
+stages (serve).
+namespace steward produce (dyn).
+type verb {judge}.
+type zone {driver_air rear_air}.
+type position {driver_seat front_seat rear_seat}.
+pred cmd(verb) : steward.
+pred done(verb) : steward.
+pred about(zone) : steward.              % readings: the thing the deed is on
+pred present(position) : steward.        % readings: somebody sits there
+pred go_on : steward.                    % reports
+pred refer : steward.
+stage serve {
+  %% The driver's zone is the driver's to set, whoever else sits in the car.
+  through [dyn] : cmd(judge) * $about(driver_air) -o go_on * done(judge).
+  %% The rear's zone, with somebody in the rear, is theirs.
+  referred [dyn] : cmd(judge) * $about(rear_air) * $present(rear_seat) -o refer * done(judge).
+}

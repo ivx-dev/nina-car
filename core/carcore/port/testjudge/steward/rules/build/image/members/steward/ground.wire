@@ -1,0 +1,6 @@
+# metis ground-wire artifact — catalog steward v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 through ; c cmd(judge) 1 ; o done(judge) 1 go_on 1 ; p about(driver_air) 1
+E 0 -1 1 referred ; c cmd(judge) 1 ; o done(judge) 1 refer 1 ; p about(rear_air) 1 present(rear_seat) 1
+I 
+S 0

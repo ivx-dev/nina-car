@@ -1,0 +1,38 @@
+{
+  "format": "metis-image/1",
+  "name": "steward",
+  "composition_key": null,
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "one_member": true,
+  "planner": null,
+  "director": null,
+  "members": [
+    {
+      "name": "steward",
+      "role": "package",
+      "bundle": "members/steward",
+      "bundle_key": "0278c9f63ba7",
+      "wire_key": "bc036c690ac106777127fef606a5aac74a30743442510f99de97c23836de2396",
+      "source_key": "a99de495adf1aeee9d54184f84cd00e7e65ee2add63385cbf867c73239175ef9",
+      "program": "steward.llp",
+      "extensions": [],
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "display": "the steward",
+      "line": "steward: who sits where a zone is",
+      "voice": "line"
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}

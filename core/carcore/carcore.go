@@ -31,6 +31,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
+	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
@@ -61,6 +62,11 @@ type Options struct {
 	// Plugins: the folders of the car's installed plugins (the image's first): each is a process of its own, which
 	// attaches to her port and which she calls with its own typed messages (port). None: no port at all
 	Plugins []string
+	// BenchJudges: built folders of judging packages (host.yaml with judges:, image/), each loaded before any plugin
+	// attaches and taken at its own checksum, which only a test build does: the program's flag for it exists only
+	// with the build tag bench. A product's judge is the image's, at the checksum its listing pins (with the cabin's
+	// package).
+	BenchJudges []string
 	// Sound: she has a microphone and a voice on this device, through PipeWire (sound). Without it she is typed to.
 	Sound bool
 	// AudioPort: ivx-audiod's socket, where she asks for her turn to be heard; "": she asks nobody
@@ -84,6 +90,7 @@ type Car struct {
 	out   *os.File
 	car   *carstate.Watch // the car's state, from the platform's State Management
 	seats *cabin.Watch    // who sits where, from the Vehicle Observer
+	world *carworld.World // the car's world as a judging package's readings are answered from it
 }
 
 // Paths of what she keeps, under her home.
@@ -186,6 +193,19 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
+	// What judges a class of deeds is loaded before any plugin attaches: a deed of a judged class never meets a
+	// moment without its judge. Its readings are answered here, from one look at the car's state and at the seats
+	// (carworld). One that is refused is in her log by name, and its classes are shut.
+	fold := &cabin.Fold{}
+	world := &carworld.World{Car: watch.Look, Cabin: fold.Look}
+	for _, dir := range o.BenchJudges {
+		name, err := carworld.Load(k, world, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, dir, "")
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+		L.Append(now(), "sys", "judge", "", "", map[string]any{"judge": name, "folder": dir, "taken": err == nil, "why": why, "bench": true}, 1)
+	}
 	var d *dialogue.Dialogue
 	var agent *port.Agent
 	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go)
@@ -254,11 +274,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who.start()
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
 	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a
-	// seat's reading is for a log. Nothing of hers reads the stays yet: the judging package's readings will.
-	seats := &cabin.Watch{Ask: askSeats(), Fold: &cabin.Fold{}, Changed: func(answers bool, source string, n int) {
+	// seat's reading is for a log. A judging package's readings are answered from the stays (carworld).
+	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
