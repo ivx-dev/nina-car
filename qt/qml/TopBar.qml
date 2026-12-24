@@ -38,7 +38,7 @@ FocusScope { // her focus starts on ⌂ (a rotary binding moves as Tab does)
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
-            Label { objectName: "name"; text: "Nina"; color: Theme.text; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
+            Label { objectName: "name"; text: Presenter.standIn.said || "Nina"; color: Theme.text; font.bold: true; elide: Text.ElideRight; Layout.fillWidth: true }
             Label { objectName: "state"; text: bar.herState; color: Theme.text2; font.pixelSize: Theme.small; elide: Text.ElideRight; Layout.fillWidth: true }
         }
         BarButton { objectName: "page-home"; glyph: "mdi:home-heart"; on: bar.page === "home"; Accessible.name: "Home"; focus: true

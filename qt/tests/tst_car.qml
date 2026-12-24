@@ -202,6 +202,29 @@ TestCase {
         verify(!Presenter.standIn.said, "nobody stands in");
     }
 
+    // Who stands in, its face her panel's (a desktop's core, Live's: no folder named): its frames asked of her panel's web,
+    // /personas/NAME/face/, as Live's card asks; none there: her own look, and the name it is called by still. CONTROL:
+    // a folder named is still the folder (test_9)
+    function test_9b_whoStandsInWithItsFaceOnHerPanel() {
+        const was = fake.stateNow();
+        const st = JSON.parse(JSON.stringify(was));
+        st.facts = st.facts || {};
+        st.facts.panel = { web: "127.0.0.1:9", grpc: "unix:/x.sock" }; // nothing answers there: no face
+        fake.setState(st); fake.drop(); fake.up();
+        car = createTemporaryObject(carC, tc);
+        const f = findChild(car, "face"), own = String(f.source), seen = [];
+        f.sourceChanged.connect(() => seen.push(String(f.source)));
+        fake.push({ personas: { personas: [{ name: "nina", said: "Nina" },
+            { name: "elio", said: "Elio", standsIn: true, here: true, voice: "Enceladus" }] } });
+        tryCompare(Presenter.standIn, "said", "Elio");
+        tryVerify(() => seen.indexOf("http://127.0.0.1:9/personas/elio/face/neutral.webp") >= 0, 2000, "asked of her panel: " + seen);
+        tryVerify(() => String(f.source) === own, 5000, "none there: her own look");
+        compare(findChild(car, "nothing-open").text, "Say “Elio”, or tap the mic.");
+        fake.push({ personas: { personas: [{ name: "nina", said: "Nina", here: true }, { name: "elio", said: "Elio", standsIn: true }] } });
+        tryVerify(() => !Presenter.standIn.said, 2000, "nobody stands in");
+        fake.setState(was); fake.drop(); fake.up();
+    }
+
     // ---- Nina Live's own scenarios, run against the car (ivx-controller, 24 December: the first stage is a port, and
     // Live's scenarios catch what the port got wrong). Each is nina-testing's, its steps and judgements as there; the
     // name says which. tests/status.spec.mjs:

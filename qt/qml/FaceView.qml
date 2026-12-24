@@ -34,8 +34,18 @@ Item {
     // called by): its frames, the same six; she herself: her own look
     readonly property string standInFace: Presenter.standIn.face || ""
     readonly property string herName: Presenter.standIn.said || "Nina"
+    // a stand-in with no folder named (a desktop's core, Live's: its face is her panel's, /personas/NAME/face/, as Live's
+    // card loads it): its frames from her panel's web; where they do not load (none there), her own look, as Live's
+    readonly property string panelWeb: {
+        const w = String(Presenter.panel.web || "");
+        return w === "" || w.startsWith("unix:") ? "" : w.indexOf("://") >= 0 ? w : "http://" + w;
+    }
+    property string noFace: "" // the stand-in whose face her panel did not give
+    readonly property string standInDir: standInFace !== "" ? "file://" + standInFace.replace(/\/?$/, "/")
+        : Presenter.standIn.name && panelWeb !== "" && noFace !== Presenter.standIn.name
+            ? panelWeb + "/personas/" + encodeURIComponent(Presenter.standIn.name) + "/face/" : ""
     function frame(name) {
-        if (standInFace) return "file://" + standInFace.replace(/\/?$/, "/") + name + ".webp";
+        if (standInDir) return standInDir + name + ".webp";
         return Presenter.assets.toString().replace(/\/?$/, "/") + "personas/" + persona + "/" + name + ".webp";
     }
 
@@ -185,7 +195,9 @@ Item {
             smooth: true
             property bool there: status === Image.Ready
         }
-        Frame { id: base; objectName: "face"; source: face.frame("neutral") }
+        Frame { id: base; objectName: "face"; source: face.frame("neutral")
+                onStatusChanged: if (status === Image.Error && face.standInFace === "" && Presenter.standIn.name)
+                                     face.noFace = Presenter.standIn.name } // her panel has no face of it: her own look
         Frame { id: talkA; source: face.frame("talk-a"); opacity: face.wTalkA }
         Frame { id: talkB; source: face.frame("talk-b"); opacity: face.wTalkB }
         Frame { id: smile; source: face.frame("smile"); opacity: face.wSmile }
@@ -317,7 +329,7 @@ Item {
                 id: say
                 objectName: "say"
                 Layout.fillWidth: true
-                placeholderText: "Write to Nina"
+                placeholderText: "Write to " + face.herName
                 placeholderTextColor: Qt.rgba(1, 1, 1, 0.45)
                 color: Theme.text
                 leftPadding: 14; rightPadding: 14
@@ -338,7 +350,7 @@ Item {
 
     Label { // Live's .credit: who drew her picture, at its bottom left
         objectName: "credit"
-        visible: face.car && base.status === Image.Ready && !face.standInFace
+        visible: face.car && base.status === Image.Ready && !face.standInDir
         anchors { left: parent.left; leftMargin: 10; bottom: parent.bottom; bottomMargin: 6 }
         text: "Claudia by anabology · AI-generated"
         color: Qt.rgba(1, 1, 1, 0.55)
