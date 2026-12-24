@@ -320,8 +320,8 @@ func agendaPage(st *ag.AgendaState) []byte {
 // With door (a desktop's Nina Qt, no IVI Core: a is nil) the same card is answered and told at her pages' own door
 // (pagedoor.go), its list as the page's state; with both, both.
 //
-// cal: the calendar the car carries (nil: none): read for the list when she starts and every calendarEvery, and for
-// the page's Calendar panel when it asks.
+// cal: the calendar the car carries (nil: none): read for the list when she starts and every calendarEvery (sooner
+// after Google was not reached: lookAfter), and for the page's Calendar panel when it asks.
 func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func() []timers.Item, events <-chan nlog.Event, now func() time.Time,
 	log func(kind string, data map[string]any), cal *googleCalendar) {
 	if items == nil {
@@ -375,18 +375,25 @@ func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func(
 		if cal == nil {
 			return nil
 		}
-		every := time.NewTicker(calendarEvery)
-		defer every.Stop()
-		for {
+		for failures := 0; ; {
 			c.look(ctx)
 			select {
 			case looked <- struct{}{}:
 			default:
 			}
+			c.mu.Lock()
+			if c.account == ag.AgendaAccount_AgendaAccount_AGENDA_UNREACHABLE {
+				failures++
+			} else {
+				failures = 0
+			}
+			c.mu.Unlock()
+			again := time.NewTimer(cal.wait(failures))
 			select {
 			case <-ctx.Done():
+				again.Stop()
 				return nil
-			case <-every.C:
+			case <-again.C:
 			}
 		}
 	}

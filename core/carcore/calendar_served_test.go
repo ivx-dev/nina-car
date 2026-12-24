@@ -3,7 +3,9 @@ package carcore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,8 +89,104 @@ func TestTheCalendarReachesThePageAsTheCardIsServed(t *testing.T) {
 		Ev, Error string
 		Events    []struct{ Date, Title string }
 	}
-	if e := next("the calendar's event"); e.Name != "ev" || json.Unmarshal(e.Body, &ev) != nil || ev.Ev != "calendar" || ev.Error != "" ||
+	e := next("the calendar's event")
+	for with := ""; e.Name == "state"; e = next("the calendar's event") {
+		// a page that came while she looked has the list with the calendar as its first state and is told that
+		// change besides: the same state twice, and never a third
+		if with != "" || json.Unmarshal(e.Body, &page) != nil || page.Account != "signedIn" {
+			t.Fatalf("told once more: %s", e.Body)
+		}
+		with = string(e.Body)
+	}
+	if e.Name != "ev" || json.Unmarshal(e.Body, &ev) != nil || ev.Ev != "calendar" || ev.Error != "" ||
 		len(ev.Events) != 2 || ev.Events[0].Title != "Fair" || ev.Events[1].Title != "Dentist" {
 		t.Fatalf("the calendar's event: %s %s", e.Name, e.Body)
+	}
+}
+
+// A CAR THAT STARTS BEFORE ITS NETWORK HAS ITS CALENDAR WHEN THE NETWORK COMES: Google does not answer her first two
+// looks: the page is told the account unreachable, once; her loop looks again after one failure, then after two;
+// the third look reads it, the page is told the events and the account signed in, and the loop is back at the
+// usual wait. (The waits themselves: TestTheCalendarIsReadAgainSoonerAfterGoogleWasNotReached.)
+func TestACarThatStartsBeforeItsNetworkHasItsCalendarWhenItComes(t *testing.T) {
+	g := newGoogle(t)
+	var mu sync.Mutex
+	reads, asked := 0, []int{}
+	g.events = func(string) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if reads++; reads <= 2 {
+			return 503, `{}`
+		}
+		return 200, weekItems
+	}
+	cal, _ := signIn(t, g, calScope, madeProject)
+	cal.wait = func(failures int) time.Duration {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, failures)
+		if failures == 0 {
+			return time.Hour
+		}
+		return 20 * time.Millisecond
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sock := filepath.Join(t.TempDir(), "pages.sock")
+	door := newPageDoor()
+	if _, err := door.serve(ctx, "unix:"+sock); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 22, 14, 0, 0, 0, cet)
+	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal)
+	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	c, done := context.WithTimeout(metadata.AppendToOutgoingContext(ctx, "plugin", "13"), 10*time.Second)
+	defer done()
+	st, err := cc.NewStream(c, &grpc.StreamDesc{ServerStreams: true}, "/"+doorService+"/Events", grpc.WaitForReady(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SendMsg(&np.PageNow{}); err != nil {
+		t.Fatal(err)
+	}
+	st.CloseSend()
+	var accounts []string
+	for {
+		e := &np.PageEvent{}
+		if err := st.RecvMsg(e); err != nil {
+			t.Fatalf("the page was told %v, then: %v", accounts, err)
+		}
+		var page struct {
+			Account string
+			Coming  []any
+		}
+		if e.Name != "state" || json.Unmarshal(e.Body, &page) != nil {
+			t.Fatalf("told %s %s", e.Name, e.Body)
+		}
+		if a := fmt.Sprint(page.Account, "/", len(page.Coming)); len(accounts) == 0 || accounts[len(accounts)-1] != a {
+			accounts = append(accounts, a)
+		}
+		if page.Account == "signedIn" {
+			break
+		}
+	}
+	// the page's first state is from before her first look or after it (and then the same may be told besides)
+	if got := fmt.Sprint(accounts); got != "[unreachable/0 signedIn/3]" && got != "[notSignedIn/0 unreachable/0 signedIn/3]" {
+		t.Errorf("the page was told %s", got)
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		got := fmt.Sprint(asked)
+		mu.Unlock()
+		if got == "[1 2 0]" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("her loop waited after %s failures in a row, want [1 2 0]", got)
+		}
 	}
 }

@@ -404,6 +404,19 @@ func TestWhatIsComingWithACalendar(t *testing.T) {
 	}
 }
 
+// THE CALENDAR IS READ AGAIN SOONER AFTER GOOGLE WAS NOT REACHED: a car that starts before its network does not
+// say 'unreachable' for five minutes: 15 s after the first failure, then twice as long each time, never later than
+// the usual five minutes. CONTROL: after a read that came, the usual.
+func TestTheCalendarIsReadAgainSoonerAfterGoogleWasNotReached(t *testing.T) {
+	var got []string
+	for n := 0; n <= 7; n++ {
+		got = append(got, lookAfter(n).String())
+	}
+	if want := "5m0s 15s 30s 1m0s 2m0s 4m0s 5m0s 5m0s"; strings.Join(got, " ") != want {
+		t.Errorf("after 0 to 7 failures in a row: %v, want %s", got, want)
+	}
+}
+
 // panelCard: the Agenda's card with a calendar at the stand-in, its reads for the panel made before the answer, and
 // what the page was told and her log said kept.
 func panelCard(t *testing.T, cal *googleCalendar, now time.Time) (c *agendaCard, told *[]map[string]any, logged *[]string) {
