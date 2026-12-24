@@ -121,7 +121,7 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 	a := &asked{status: 200, out: `{"prefs":{"mic":true,"noise_filter":false},"choices":{"noise_filter":["on","off"]},
 		"status":{"awake":true},"through":7,"run":"r1","facts":{
 		"settings":{"ev":"settings","name":"","persona":"","dnd":{"on":true,"spans":[]},"greet":false,
-			"market":{"available":[{"name":"tuya"}]},"plugins":[{"name":"weather"}],"backups":[{"at":1}],
+			"market":{"available":[{"name":"personality","shipped":true}]},"plugins":[{"name":"weather"}],"backups":[{"at":1}],
 			"setup":{"steps":["key"]},"whatsapp":{"linked":true},"whatsapp_show":["Office"],"still":true,
 			"account":"somebody@example.org","task_models":{"active":["m"]}},
 		"personas":{"ev":"personas","ts":3,"personas":[{"name":"nina","said":"Nina","stands_in":false,"here":false},
@@ -171,10 +171,10 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 		"bubble", "bubble_here", "bubble_reset", "louder", "quieter", "sample") {
 		t.Errorf("what she does in a car: %v", st.Does)
 	}
-	if !sameSet(parts, "ev", "name", "persona", "dnd", "greet", "task_models") {
+	if !sameSet(parts, "ev", "name", "persona", "dnd", "greet", "task_models", "market") { // market: her core's, the car's own view
 		t.Errorf("the parts of her settings a car sends: %v", parts)
 	}
-	for _, word := range []string{"tuya", "weather", "example.org", "Office", "backups", "setup", "still", "unix:/x", "/x/personas"} {
+	for _, word := range []string{"weather", "example.org", "Office", "backups", "setup", "still", "unix:/x", "/x/personas"} {
 		if strings.Contains(string(body), word) {
 			t.Errorf("a car's page is sent %q: %s", word, body)
 		}
@@ -212,7 +212,7 @@ func TestTheSettingsPageIsToldItsEventsNumbered(t *testing.T) {
 	if m == nil || m.Plugin != settingsPageID || m.Start != "s1" || m.Number != 1 || m.Name != "ev" || json.Unmarshal(m.Body, &e) != nil {
 		t.Fatalf("her settings as an event: %v", m)
 	}
-	if e["ev"] != "settings" || e["greet"] != true || e["market"] != nil || e["account"] != nil || e["dnd"].(map[string]any)["on"] != true {
+	if e["ev"] != "settings" || e["greet"] != true || e["market"] == nil || e["account"] != nil || e["dnd"].(map[string]any)["on"] != true {
 		t.Errorf("her settings' event for a car: %s", m.Body)
 	}
 	if m := p.event(map[string]any{"ev": "settings", "greet": false, "dnd": map[string]any{"on": false}}); m == nil || m.Number != 2 || !strings.Contains(string(m.Body), `"on":false`) {
@@ -271,6 +271,20 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		}
 		if dnd, _ := st.Facts.Settings["dnd"].(map[string]any); dnd == nil || dnd["on"] != false {
 			t.Fatalf("do not disturb before anything: %v", st.Facts.Settings)
+		}
+		// her own packages as the car has them, in the form Live's Plugins card reads: the one her rules run on, shipped
+		// with her at the image's version; no marketplace, nothing installed from one
+		market, _ := st.Facts.Settings["market"].(map[string]any)
+		available, _ := market["available"].([]any)
+		if len(available) != 1 {
+			t.Fatalf("her packages in a car: %v", st.Facts.Settings["market"])
+		}
+		if one := available[0].(map[string]any); one["name"] != "personality" || one["shipped"] != true || one["shipped_version"] == "" || one["shipped_version"] == nil ||
+			one["builtin"] != true || one["installed"] != false || one["description"] == "" || one["kind"] != "knowledge" {
+			t.Errorf("her personality as the card reads it: %v", one)
+		}
+		if mk, ok := market["marketplaces"].([]any); !ok || len(mk) != 0 {
+			t.Errorf("a marketplace in a car: %v", market["marketplaces"])
 		}
 		// who is here: she alone where no one who stands in is installed, in the form Live's card reads
 		if list, _ := st.Facts.Personas["list"].([]any); len(list) != 1 || st.Facts.Personas["active"] != list[0].(map[string]any)["name"] {
@@ -357,6 +371,11 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		name, _ := st.Facts.Personas["active"].(string)
 		if status, body := do("persona", name); status != 400 || !strings.Contains(body, "this mind cannot change its system prompt") {
 			t.Errorf("who is here, chosen on the page (%q): %d %s", name, status, body)
+		}
+		for _, a := range []string{"plugin_install", "plugin_uninstall", "plugin_enable", "plugin_market_add", "plugin_market_update"} {
+			if status, body := do(a, "personality"); status != 404 || !strings.Contains(body, "not in the car yet") {
+				t.Errorf("%s from a car's page: %d %s", a, status, body)
+			}
 		}
 		if status, body := do("persona", "nobody-installed"); status != 400 || !strings.Contains(body, "nobody-installed") {
 			t.Errorf("one who is not installed: %d %s", status, body)

@@ -216,6 +216,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 		return nil, fmt.Errorf("her core: %w", err)
 	}
+	if rules.Name != "" { // her own packages as the car has them: her settings' market part (packagescard.go)
+		k.MarketView = func() map[string]any { return packagesOfACar(rules) }
+	}
 	// every state taken is in her log with its source and the source's own word; when the value her rules read moved,
 	// they are asked again how an open question is put (a card comes back when the car stands, and leaves on the road)
 	watch.Changed = func(state, word, why string, moved bool) {

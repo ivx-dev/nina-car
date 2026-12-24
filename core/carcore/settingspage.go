@@ -57,13 +57,13 @@ var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona":
 var settingsPrefs = map[string]bool{"wake_word": true, "noise_filter": true, "bubble": true}
 
 // settingsFacts: the kinds of her state's facts the page's cards read (a card appears only when its part comes), and
-// settingsParts: the parts of "settings" a car has. A part of a home or of another machine (a marketplace, backups,
-// the setup's steps, a messenger's groups, a screen that stays still, an account's line) is not sent, whoever may one
-// day fill it.
+// settingsParts: the parts of "settings" a car has ("market" is the car's own view of her packages: packagescard.go).
+// A part of a home or of another machine (backups, the setup's steps, a messenger's groups, a screen that stays
+// still, an account's line, a home's plugins) is not sent, whoever may one day fill it.
 var (
 	settingsFacts = map[string]bool{"settings": true, "personas": true}
 	settingsParts = map[string]bool{"ev": true, "name": true, "persona": true, "dnd": true, "greet": true,
-		"personas": true, "weights": true, "min_stay": true, "advantage": true, "task_models": true}
+		"personas": true, "weights": true, "min_stay": true, "advantage": true, "task_models": true, "market": true}
 )
 
 // does: the actions and the preferences she takes from the page in this car, by name: a part of her state of the car's
