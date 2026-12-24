@@ -74,8 +74,13 @@ func socket(t *testing.T) string {
 
 func started(t *testing.T, home, sock string) (*Car, panelv1.PanelClient) {
 	t.Helper()
+	return startedWith(t, home, sock, nil)
+}
+
+func startedWith(t *testing.T, home, sock string, rules []string) (*Car, panelv1.PanelClient) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + sock})
+	car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + sock, Rules: rules})
 	if err != nil {
 		cancel()
 		t.Fatal(err)

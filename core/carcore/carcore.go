@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
@@ -156,8 +157,16 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// take as driving: a question is said, and no card is put on her screens.
 	watch := &carstate.Watch{Ask: askCar()}
 	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
+	// Her cards that ask (a question before a deed) go to every screen of her panel as its event "card", at each
+	// change of one (cards.go). Her dialogue, which has her panel, is opened after her core: told from then on.
+	var cards atomic.Pointer[func(core.CardView)]
 	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
-		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats()})
+		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
+		OnCard: func(v core.CardView) {
+			if tell := cards.Load(); tell != nil {
+				(*tell)(v)
+			}
+		}})
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her core: %w", err)
@@ -233,7 +242,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
-	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
+	// her panel's actions her dialogue does not know: a press on one of her cards, and who is here (the owner's)
+	tellCards, press := askedCards(d, k)
+	cards.Store(&tellCards)
+	d.OnAction = func(action, arg string) (bool, error) {
+		if ok, err := press(action, arg); ok {
+			return true, err
+		}
+		return who.Action(action, arg)
+	}
 	who.start()
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
 	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a

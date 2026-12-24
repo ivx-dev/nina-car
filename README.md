@@ -61,6 +61,12 @@ hers is a card on her screens while the car stands, and is only said on the road
 (a desk without the platform). Her log has every state taken, with its source and the source's own word (`sys`
 `car_state`). She calls no other operation of State Management, and no option selects another source.
 
+**A question of hers is a card** on her panel (`core/carcore/cards.go`), as on Nina Live: her core tells each card
+that asks at every change of it as her panel's event `card` (panel.proto's `AskedCard`: open, answered, lapsed,
+replaced, withdrawn), kept with her conversation, and a press comes back as the action `choice_answer`. A press is
+the same yes a voice gives. When the car drives off the card is withdrawn and the question stays open in words; when
+the car stands it opens again as the same card. Every screen is the owner's today: no seat gives a role yet.
+
 **Who sits where** she asks the Vehicle Observer about once a second (`CabinSeating.SeatsGet`; `core/carcore/cabin`),
 and keeps the stays: one unbroken stretch of somebody in a seat, with a number of her own that is never given twice. A
 stay ends when the observer's number for it changes, the seat reads empty or is not known, the observer's source
