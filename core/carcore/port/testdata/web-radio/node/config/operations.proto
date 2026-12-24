@@ -1,0 +1,13 @@
+// Made by plugins/generate from system/web_radio/package.art. NO_SIDE_EFFECTS: it only reads.
+syntax = "proto3";
+package system_web_radio;
+
+import "system/web_radio/web_radio.proto";
+
+service RadioControl {
+    rpc Now(RadioNow) returns (RadioState) { option idempotency_level = NO_SIDE_EFFECTS; }
+    rpc List(RadioList) returns (RadioStations) { option idempotency_level = NO_SIDE_EFFECTS; }
+    rpc Play(RadioPlay) returns (RadioAnswer);
+    rpc Next(RadioNext) returns (RadioAnswer);
+    rpc Stop(RadioStop) returns (RadioAnswer);
+}

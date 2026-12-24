@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"google.golang.org/protobuf/types/dynamicpb"
 	"os"
 	"path/filepath"
 	"slices"
@@ -233,11 +234,24 @@ func TestHerDirectorHearsWhatTheRadiosStateSaysOfMusic(t *testing.T) {
 		t.Fatalf("her own play: %s", s)
 	}
 	now("CONTROL: her own play is her deed's to note, and the state that confirms it tells nothing", began, ended)
+	l.mu.Lock()
+	before, was := l.looks, l.quiet // the last look begun before her stop
+	l.mu.Unlock()
+	if before <= was {
+		t.Fatalf("no look since her play's answer (%d, %d): the test has no read from before her stop alone", before, was)
+	}
 	if st, text := l.a.Call(context.Background(), "radio_stop", nil); st != "done" {
 		t.Fatal(st, text)
 	}
+	// a read of its state that the follower began before her stop's answer, handed over after it: it says nothing of
+	// what goes on (revisor: the radio is silent, and her director would hear that music began)
+	playing := dynamicpb.NewMessage(l.pack.State.Reply)
+	phase := l.pack.State.Reply.Fields().ByName("phase")
+	playing.Set(phase, valueOf(enumValue(phase.Enum(), "RADIO_PLAYING")))
+	l.took(before, playing, nil)
+	time.Sleep(150 * time.Millisecond) // time for it to be told, before the next read of the state would heal it
 	l.look()
-	now("her own stop", began, ended)
+	now("her own stop, and a read from before it", began, ended)
 
 	screen("RADIO_PLAYING")
 	now("started on its screen again", began, ended, began)

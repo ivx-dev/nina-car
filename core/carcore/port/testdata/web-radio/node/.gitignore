@@ -1,3 +1,4 @@
 # fetched from ivx: gen.sh
 /system/ivx_plugin/
 /system/nina_port/
+/config/operations.py

@@ -51,8 +51,8 @@ message RadioNext { }
 message RadioStop { }
 
 interface clientServer RadioControl {
-    operation Now(in request: RadioNow) returns RadioState
-    operation List(in request: RadioList) returns RadioStations
+    operation Now(in request: RadioNow) returns RadioState   // reads
+    operation List(in request: RadioList) returns RadioStations   // reads
     operation Play(in request: RadioPlay) returns RadioAnswer
     operation Next(in request: RadioNext) returns RadioAnswer
     operation Stop(in request: RadioStop) returns RadioAnswer

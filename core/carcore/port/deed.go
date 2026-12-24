@@ -41,6 +41,7 @@ type life struct {
 	mu    sync.Mutex
 	over  bool
 	looks uint64   // looks begun
+	quiet uint64   // a look up to this one began before her last deed's answer: it says nothing of what goes on
 	open  *pending // the deed of its that is only sent: a plugin has one state, so the newest deed is what it shows
 }
 
@@ -170,6 +171,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	case t.Sent == nil:
 		l.mu.Lock()
 		l.settle(nil) // displaced by a newer deed: what became of it is not known. Never "failed": it may have happened
+		l.quiet = l.looks
 		l.mu.Unlock()
 		l.look()
 		return core.Carried{Status: "confirmed", Text: Words(rep)}, nil
@@ -195,6 +197,7 @@ func (l *life) wait(t *Tool) <-chan core.Carried {
 		l.mu.Unlock()
 		return later
 	}
+	l.quiet = l.looks
 	d := &pending{tool: t, later: later, after: l.looks}
 	d.timer = time.AfterFunc(t.Sent.Within, func() {
 		l.mu.Lock()
@@ -281,7 +284,15 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
 		}
 		l.a.sounds(l.inst.Name, l.pack.Sounds(s))
-		l.goes(l.pack.Going(s))
+		// A read that the follower began before her own deed's answer is older than the deed: handed over after it,
+		// it would tell her director that the music she has just stopped began (revisor, s-9421bfa0 step 5). The
+		// look that follows every deed says what is.
+		l.mu.Lock()
+		old := n <= l.quiet
+		l.mu.Unlock()
+		if !old {
+			l.goes(l.pack.Going(s))
+		}
 	}
 	l.mu.Lock()
 	d := l.open
@@ -289,10 +300,11 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		l.mu.Unlock()
 		return
 	}
-	aloud := false
+	aloud, over := false, ""
 	switch x := d.tool.Sent; {
 	case err != nil && d.due:
 		l.settle(nil)
+		over = "it does not answer"
 	case err != nil:
 	case x.OK.of(s):
 		l.settle(&core.Carried{Status: "confirmed"})
@@ -301,11 +313,33 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		aloud = x.Say != nil && s.Get(x.Say).Enum() != 0
 	case d.due: // not a failure: a radio that waits for a phone call to end plays after it
 		l.settle(&core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
+		over = Words(s)
 	}
 	l.mu.Unlock()
-	if aloud {
+	switch {
+	case aloud:
 		l.sayProblem(s)
+	case over != "":
+		l.sayOver(d.tool, err == nil, over)
 	}
+}
+
+// sayOver: a deed's time is over and it is neither seen to have happened nor to have failed. The person who asked
+// heard "it starts" and then nothing: she says once what is true (revisor, s-9421bfa0 step 4, finding 9;
+// ivx-controller's ruling of 24 December). under: its state is one that may still lead to it (a radio paused by the
+// car plays when the call is over); else its state could not be read. Both are a row in her log, and not the same one.
+func (l *life) sayOver(t *Tool, under bool, what string) {
+	l.a.log("over", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "under_way": under, "state": what})
+	if l.a.cfg.Say == nil {
+		return
+	}
+	if under {
+		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s has not happened yet. It is still under way and may happen by itself: %s. "+
+			"Tell them so in a few words, with what it waits for if the state says it. Do not ask %s for it again.", l.inst.Title, what, l.inst.Title))
+		return
+	}
+	l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s: whether it happened is not known, %s. Tell them so in a few words. Do not ask %s for it again.",
+		l.inst.Title, what, l.inst.Title))
 }
 
 // sayProblem: what a person asked for by voice did not come about, and the plugin says why: she says it aloud, once

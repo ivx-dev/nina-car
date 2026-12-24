@@ -55,10 +55,6 @@ func check(dir string, write bool, prefix, car string) error {
 		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, no rules (it only reads)\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model)
 		return nil
 	}
-	if pack.OldSounding {
-		fmt.Fprintln(os.Stderr, `warning: nina/readings.yaml has no "sounds:" and an atom named "sounding": she takes that atom as "it is heard", `+
-			`which will stop. Say in which state it is heard, by its own key: sounds: {phase: [RadioPhase_RADIO_PLAYING]}`)
-	}
 	build := filepath.Join(dir, "nina/rules/build")
 	sum, err := ontolink.Digest(ontolink.Package{Name: p.Rules(), Dir: build, Image: filepath.Join(build, "image")})
 	if err != nil {

@@ -54,13 +54,9 @@ type Pack struct {
 	sounds   match // readings.yaml's sounds: the state in which it is heard (nil: it names none)
 	// going: readings.yaml's going: for a class its rules begin and end (music), the state in which that goes on.
 	// Her director is told at each change, whoever caused it (deed.go: took; revisor's finding 4).
-	going map[string]match
-	// OldSounding: it has no sounds key and a reading with the atom named "sounding", which still counts as what
-	// makes sound, as before the key was there (revisor, s-9421bfa0 step 4, finding 7). To go when the car's radio
-	// has the key.
-	OldSounding bool
-	byName      map[string]*Tool
-	limits      map[string]limits.Field
+	going  map[string]match
+	byName map[string]*Tool
+	limits map[string]limits.Field
 }
 
 // Op is one operation of the plugin's interface: its request and its reply. (Descriptors have messages only, so
@@ -118,7 +114,7 @@ type toolsFile struct {
 		opFile      `yaml:",inline"`
 		Description string               `yaml:"description"`
 		Fields      map[string]fieldSays `yaml:"fields"`
-		Read        bool                 `yaml:"read"`
+		Read        *bool                `yaml:"read"` // the model says it (reads, below): this may only agree
 		DeadlineMS  int                  `yaml:"deadline_ms"`
 		Sent        *struct {
 			While    map[string][]string `yaml:"while"`
@@ -137,6 +133,39 @@ type opFile struct {
 // hers are the words her core and her dialogue put into a call beside the plugin's fields.
 var hers = []string{"intent", "force", "quote", "manner", "for_minutes", "act", "evidence"}
 
+// readsOf: which requests of the plugin's own operations only read, as its model says it. The plugin's build writes
+// its interfaces as services into messages.binpb, an operation that ends in `// reads` in the model as an rpc with
+// idempotency_level = NO_SIDE_EFFECTS (ivx-hmi plugins/operations.py). It is under the hash the running node says
+// too. No mark is a deed: what forgets it is asked too much, and never done unasked. mixed: a request of two
+// operations that differ. Only the plugin's own package: what it imports has no operations of its own for her.
+func readsOf(set *descriptorpb.FileDescriptorSet, own string) (reads, mixed map[protoreflect.FullName]bool, services int) {
+	reads, mixed = map[protoreflect.FullName]bool{}, map[protoreflect.FullName]bool{}
+	for _, f := range set.File {
+		if f.GetPackage() != own {
+			continue
+		}
+		for _, sv := range f.Service {
+			services++
+			for _, m := range sv.Method {
+				q := protoreflect.FullName(strings.TrimPrefix(m.GetInputType(), "."))
+				only := m.GetOptions().GetIdempotencyLevel() == descriptorpb.MethodOptions_NO_SIDE_EFFECTS
+				if was, there := reads[q]; there && was != only {
+					mixed[q] = true
+				}
+				reads[q] = only
+			}
+		}
+	}
+	return reads, mixed, services
+}
+
+func readsOrActs(only bool) string {
+	if only {
+		return "only reads"
+	}
+	return "is a deed"
+}
+
 // ReadPack reads dir (a plugin's nina/) and checks it: every fault is in the error.
 func ReadPack(dir string) (*Pack, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "messages.binpb"))
@@ -154,6 +183,7 @@ func ReadPack(dir string) (*Pack, error) {
 		return nil, fmt.Errorf("messages.binpb: %d files, %v", len(set.File), err)
 	}
 	own := set.File[len(set.File)-1].GetPackage() // protoc puts what is imported first
+	reads, mixed, services := readsOf(set, own)
 	if p.limits, err = readBounds(filepath.Join(dir, "bounds.options"), files); err != nil {
 		return nil, err
 	}
@@ -188,6 +218,14 @@ func ReadPack(dir string) (*Pack, error) {
 		return Op{find(o.Request), find(o.Reply)}
 	}
 	p.State = op("state", t.State)
+	if services == 0 {
+		no("messages.binpb has no services of %s: which operations only read is the model's to say (an operation that ends in `// reads`), "+
+			"and this plugin was built before its build wrote that. Build it again", own)
+	} else if q := p.State.Request; q != nil {
+		if only, known := reads[q.FullName()]; !known || !only || mixed[q.FullName()] {
+			no("state: %s is not the request of an operation that only reads, by the model", q.Name())
+		}
+	}
 	// A plugin whose tools all only read brings no rules: no nina/rules at all (a deed then finds no verb, below). One
 	// that has the folder has all of it.
 	var verbs []string
@@ -225,7 +263,7 @@ func ReadPack(dir string) (*Pack, error) {
 		return m
 	}
 	for _, y := range t.Tools {
-		x := &Tool{Name: y.Name, Description: strings.TrimSpace(y.Description), Read: y.Read, fields: y.Fields,
+		x := &Tool{Name: y.Name, Description: strings.TrimSpace(y.Description), fields: y.Fields,
 			Deadline: time.Duration(y.DeadlineMS) * time.Millisecond, Op: op(y.Name, y.opFile)}
 		if x.Name == "" || ident.MatchString(x.Name) || p.byName[x.Name] != nil {
 			no("a tool's name %q is empty, no identifier, or there twice", x.Name)
@@ -236,9 +274,25 @@ func ReadPack(dir string) (*Pack, error) {
 		if x.Deadline <= 0 || x.Deadline > maxDeadline {
 			no("%s: deadline_ms from 1 to %d", x.Name, maxDeadline.Milliseconds())
 		}
-		if x.Op.Request == nil || x.Op.Reply == nil || p.State.Reply == nil {
+		if x.Op.Request == nil || x.Op.Reply == nil || p.State.Reply == nil || services == 0 {
 			continue
 		}
+		// Whether it only reads is the model's word alone (revisor, s-9421bfa0 step 4, finding 1; ivx-controller's
+		// ruling): a read is called with nobody asked, so a word in a file an author writes must not make one.
+		only, known := reads[x.Op.Request.FullName()]
+		switch q := x.Op.Request; {
+		case !known:
+			no("%s: %s is the request of no operation in the model's services, so the model does not say whether it only reads", x.Name, q.Name())
+			continue
+		case mixed[q.FullName()]:
+			no("%s: %s is the request of an operation that only reads and of one that does not: one request for each operation", x.Name, q.Name())
+			continue
+		case y.Read != nil && *y.Read != only:
+			no("%s: tools.yaml says `read: %v`, and by the model its operation %s: the model decides "+
+				"(an operation that only reads ends in `// reads` there). Take the word out of tools.yaml", x.Name, *y.Read, readsOrActs(only))
+			continue
+		}
+		x.Read = only
 		for f := range y.Fields {
 			if x.Op.Request.Fields().ByName(protoreflect.Name(f)) == nil {
 				no("%s: its request has no field %q", x.Name, f)
@@ -256,7 +310,7 @@ func ReadPack(dir string) (*Pack, error) {
 		if !x.Read {
 			verb := strings.ToUpper(x.Name)
 			if !slices.Contains(verbs, verb) {
-				no("%s: it is not marked `read`, and its rules have no verb %s: a deed is never done unjudged", x.Name, verb)
+				no("%s: by the model it is a deed, and its rules have no verb %s: a deed is never done unjudged", x.Name, verb)
 			}
 			if d := x.Op.Reply.Fields().ByName("reason"); d == nil || d.Enum() == nil || d.Enum().FullName() != reasonEnum {
 				no("%s: a deed's reply needs a field `reason` of %s", x.Name, reasonEnum)
@@ -395,7 +449,6 @@ func (p *Pack) readReadings(file string) (why []error) {
 				why = append(why, fmt.Errorf("readings.yaml: %s: %s %s gives its rules %v, which is none of the sets rules/host.yaml has for %s: %v",
 					verb, r.Field, v, atoms, verb, sets[verb]))
 			}
-			p.OldSounding = p.OldSounding || slices.Contains(atoms, "sounding")
 		}
 		p.readings[verb] = x
 	}
@@ -430,7 +483,6 @@ func (p *Pack) readReadings(file string) (why []error) {
 		return m
 	}
 	if y.Sounds != nil {
-		p.OldSounding = false
 		p.sounds = states("sounds", y.Sounds)
 	}
 	for class, in := range y.Going {
@@ -660,18 +712,10 @@ func (p *Pack) Atoms(verb string, state protoreflect.Message) []string {
 	return r.other
 }
 
-// Sounds: the plugin's state is one in which it is heard: readings.yaml's sounds says in which. Without that key a
-// reading that gives the atom named "sounding" still counts (OldSounding).
+// Sounds: the plugin's state is one in which it is heard: readings.yaml's sounds says in which. Without that key it is
+// never heard. (An atom of its rules named "sounding" says nothing here: that was a name with a second job.)
 func (p *Pack) Sounds(state protoreflect.Message) bool {
-	if p.sounds != nil {
-		return p.sounds.of(state)
-	}
-	for verb := range p.readings {
-		if slices.Contains(p.Atoms(verb, state), "sounding") {
-			return true
-		}
-	}
-	return false
+	return p.sounds != nil && p.sounds.of(state)
 }
 
 // Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp. A

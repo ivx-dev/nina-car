@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -306,8 +307,8 @@ func TestReadingsAreHeldToTheSetsOfItsRules(t *testing.T) {
 	}
 }
 
-// In which state it is heard is said by its own key. Without the key the atom named "sounding" still counts, for
-// the radio as it is on ivx-hmi's main today, and the checker says so (OldSounding).
+// In which state it is heard is said by its own key. Without the key it is never heard: the atom of its rules named
+// "sounding" says nothing of it.
 func TestWhatIsHeardHasItsOwnKey(t *testing.T) {
 	heard := func(p *Pack, phase string) bool {
 		d := p.State.Reply.Fields()
@@ -317,15 +318,23 @@ func TestWhatIsHeardHasItsOwnKey(t *testing.T) {
 		return p.Sounds(s)
 	}
 	p := radioPack(t)
-	if p.OldSounding || heard(p, "RADIO_STARTING") || heard(p, "RADIO_STOPPED") || !heard(p, "RADIO_PLAYING") {
-		t.Errorf("with the key: old %v, starting %v, stopped %v, playing %v", p.OldSounding, heard(p, "RADIO_STARTING"), heard(p, "RADIO_STOPPED"), heard(p, "RADIO_PLAYING"))
+	if heard(p, "RADIO_STARTING") || heard(p, "RADIO_STOPPED") || !heard(p, "RADIO_PLAYING") {
+		t.Errorf("with the key: starting %v, stopped %v, playing %v", heard(p, "RADIO_STARTING"), heard(p, "RADIO_STOPPED"), heard(p, "RADIO_PLAYING"))
 	}
 	old, err := ReadPack(filepath.Join(changed(t, "nina/readings.yaml", "sounds: {phase: [RadioPhase_RADIO_PLAYING]}", ""), "nina"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !old.OldSounding || !heard(old, "RADIO_STARTING") || heard(old, "RADIO_STOPPED") {
-		t.Errorf("without the key: old %v, starting %v, stopped %v", old.OldSounding, heard(old, "RADIO_STARTING"), heard(old, "RADIO_STOPPED"))
+	if heard(old, "RADIO_STARTING") || heard(old, "RADIO_PLAYING") || heard(old, "RADIO_STOPPED") {
+		t.Errorf("without the key it is heard: starting %v, playing %v", heard(old, "RADIO_STARTING"), heard(old, "RADIO_PLAYING"))
+	}
+	if a := old.Atoms("RADIO_STOP", func() protoreflect.Message {
+		s := dynamicpb.NewMessage(old.State.Reply)
+		x := old.State.Reply.Fields().ByName("phase")
+		s.Set(x, valueOf(enumValue(x.Enum(), "RADIO_PLAYING")))
+		return s
+	}()); len(a) != 1 || a[0] != "sounding" {
+		t.Errorf("CONTROL: its rules still read sounding: %v", a)
 	}
 	for _, c := range []struct{ new, want string }{
 		{"sounds: {phase: [RadioPhase_RADIO_LOUD]}", `sounds: phase has no value "RadioPhase_RADIO_LOUD"`},
@@ -337,6 +346,126 @@ func TestWhatIsHeardHasItsOwnKey(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.new, err)
 		}
+	}
+}
+
+// Whether a tool only reads is the model's word alone: the services in messages.binpb, written by the plugin's build
+// from `// reads` on an operation. A read is called with nobody asked, so a word in tools.yaml makes none
+// (revisor, s-9421bfa0 step 4, finding 1: radio_next written as a read was carried out with her director not asked).
+func TestWhatOnlyReadsIsTheModelsWord(t *testing.T) {
+	reads := func(p *Pack) string {
+		var out []string
+		for _, x := range p.Tools {
+			if x.Read {
+				out = append(out, x.Name)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	const want = "radio_now radio_stations"
+	if got := reads(radioPack(t)); got != want {
+		t.Fatalf("the test plugin's reads: %q, want %q", got, want)
+	}
+	// the word taken out of tools.yaml: the same two are reads, and the deeds are deeds
+	d := changed(t, "nina/tools.yaml", "    read: true\n", "")
+	b, _ := os.ReadFile(filepath.Join(d, "nina/tools.yaml"))
+	without := strings.ReplaceAll(string(b), "    read: true\n", "")
+	if err := os.WriteFile(filepath.Join(d, "nina/tools.yaml"), []byte(without), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(without, "read:") {
+		t.Fatal("the test's own change left a read: in tools.yaml")
+	}
+	p, err := ReadPack(filepath.Join(d, "nina"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reads(p); got != want {
+		t.Errorf("without the word in tools.yaml: %q, want %q", got, want)
+	}
+	// the word against the model: refused, either way
+	for _, c := range []struct{ name, old, new, want string }{
+		{"a deed written as a read", "    description: Stop the radio.\n", "    description: Stop the radio.\n    read: true\n",
+			"radio_stop: tools.yaml says `read: true`, and by the model its operation is a deed"},
+		{"a read written as a deed", "    description: The stations it has.\n    read: true\n", "    description: The stations it has.\n    read: false\n",
+			"radio_stations: tools.yaml says `read: false`, and by the model its operation only reads"},
+	} {
+		_, err := ReadPack(filepath.Join(changed(t, "nina/tools.yaml", c.old, c.new), "nina"))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	// the model changed: what it says is what she goes by
+	model := func(change func(set *descriptorpb.FileDescriptorSet)) (*Pack, error) {
+		d := changed(t, "", "", "")
+		at := filepath.Join(d, "nina/messages.binpb")
+		raw, err := os.ReadFile(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := &descriptorpb.FileDescriptorSet{}
+		if err := proto.Unmarshal(raw, set); err != nil {
+			t.Fatal(err)
+		}
+		change(set)
+		if raw, err = proto.Marshal(set); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return ReadPack(filepath.Join(d, "nina"))
+	}
+	method := func(set *descriptorpb.FileDescriptorSet, name string) *descriptorpb.MethodDescriptorProto {
+		for _, f := range set.File {
+			for _, sv := range f.Service {
+				for _, m := range sv.Method {
+					if m.GetName() == name {
+						return m
+					}
+				}
+			}
+		}
+		t.Fatalf("the test plugin's model has no operation %s", name)
+		return nil
+	}
+	for _, c := range []struct {
+		name   string
+		change func(set *descriptorpb.FileDescriptorSet)
+		want   string
+	}{
+		{"built before its build wrote the services", func(set *descriptorpb.FileDescriptorSet) {
+			for _, f := range set.File {
+				f.Service = nil
+			}
+		}, "messages.binpb has no services of system_web_radio"},
+		{"the mark taken off Now", func(set *descriptorpb.FileDescriptorSet) { method(set, "Now").Options = nil },
+			"state: RadioNow is not the request of an operation that only reads"},
+		{"the mark taken off List", func(set *descriptorpb.FileDescriptorSet) { method(set, "List").Options = nil },
+			"radio_stations: tools.yaml says `read: true`, and by the model its operation is a deed"},
+		{"an operation taken out", func(set *descriptorpb.FileDescriptorSet) {
+			method(set, "Stop").InputType = proto.String(".system_web_radio.RadioNext")
+		},
+			"radio_stop: RadioStop is the request of no operation in the model's services"},
+		{"one request for two operations that differ", func(set *descriptorpb.FileDescriptorSet) {
+			method(set, "Next").InputType = proto.String(".system_web_radio.RadioList")
+		}, "radio_stations: RadioList is the request of an operation that only reads and of one that does not"},
+	} {
+		if _, err := model(c.change); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	// A deed marked as a read in the model: a read for her, so what the other files say of it as a deed (its reading,
+	// what is sent) no longer fits, and the pack is refused. And the model's hash is another: the node says the old one.
+	_, err = model(func(set *descriptorpb.FileDescriptorSet) {
+		method(set, "Stop").Options = &descriptorpb.MethodOptions{IdempotencyLevel: descriptorpb.MethodOptions_NO_SIDE_EFFECTS.Enum()}
+	})
+	if err == nil || !strings.Contains(err.Error(), "RADIO_STOP: no such deed") {
+		t.Errorf("Stop marked in the model: %v", err)
+	}
+	if _, err := model(func(*descriptorpb.FileDescriptorSet) {}); err != nil {
+		t.Errorf("CONTROL, the model written out again unchanged: %v", err)
 	}
 }
 

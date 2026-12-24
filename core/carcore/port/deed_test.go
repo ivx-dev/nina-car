@@ -211,14 +211,15 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 		event       bool
 		within      time.Duration
 		want        string
-		aloud       bool
+		aloud       string // what she is told to say, "" nothing
 	}{
-		{"heard, and told", "RADIO_PLAYING", "", false, true, time.Second, `"status":"confirmed"`, false},
-		{"heard, the event lost", "RADIO_PLAYING", "", false, false, 5 * time.Second, `"status":"confirmed"`, false},
-		{"no sound", "RADIO_STOPPED", "RADIO_STATION_NO_SOUND", false, true, time.Second, `"status":"failed"`, true},
-		{"stopped on the screen", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, false},
-		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, `"status":"unknown"`, false},
-		{"its state cannot be read", "", "", true, false, 5 * time.Second, `"status":"unknown"`, false},
+		{"heard, and told", "RADIO_PLAYING", "", false, true, time.Second, `"status":"confirmed"`, ""},
+		{"heard, the event lost", "RADIO_PLAYING", "", false, false, 5 * time.Second, `"status":"confirmed"`, ""},
+		{"no sound", "RADIO_STOPPED", "RADIO_STATION_NO_SOUND", false, true, time.Second, `"status":"failed"`, "did not come about: {\"phase\":\"RADIO_STOPPED\",\"problem\":\"RADIO_STATION_NO_SOUND\""},
+		{"stopped on the screen", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, ""},
+		// its time over, and nobody was told (revisor's finding 9): she says once what is true, and it is no failure
+		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, `"status":"unknown"`, "has not happened yet. It is still under way and may happen by itself: {\"phase\":\"RADIO_STARTING\""},
+		{"its state cannot be read", "", "", true, false, 5 * time.Second, `"status":"unknown"`, "whether it happened is not known, it does not answer"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -247,8 +248,9 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 			if !c.event && took < 2900*time.Millisecond {
 				t.Errorf("settled after %v with no event: by what?", took)
 			}
-			if a := h.aloud(); (a != "") != c.aloud || c.aloud && !strings.Contains(a, "RADIO_STATION_NO_SOUND") {
-				t.Errorf("aloud: %q", a)
+			time.Sleep(50 * time.Millisecond) // what she is told to say comes after the settling
+			if a := h.aloud(); (a != "") != (c.aloud != "") || !strings.Contains(a, c.aloud) || strings.Count(a, "\n") != 0 {
+				t.Errorf("aloud: %q, want %q, once", a, c.aloud)
 			}
 			if n.made("RadioPlay") != 1 {
 				t.Errorf("called %d times", n.made("RadioPlay"))
@@ -538,7 +540,7 @@ func TestAPluginThatOnlyReadsNeedsNoRules(t *testing.T) {
 	}
 	d := changed(t, "", "", "")
 	os.RemoveAll(filepath.Join(d, "nina/rules"))
-	if _, err := ReadPack(filepath.Join(d, "nina")); err == nil || !strings.Contains(err.Error(), "radio_play: it is not marked `read`") {
+	if _, err := ReadPack(filepath.Join(d, "nina")); err == nil || !strings.Contains(err.Error(), "radio_play: by the model it is a deed, and its rules have no verb") {
 		t.Fatalf("CONTROL: a deed without rules: %v", err)
 	}
 	d = readsOnly(t)
