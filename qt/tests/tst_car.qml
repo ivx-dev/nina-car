@@ -1,5 +1,5 @@
 // Her car panel (CarPanel, 370x400, the owner's: the right column of a 1280x400 display, her own window): her picture
-// over all of it with her bar on it (her name, mic, voice, Home, small), the glyphs of docked cards on its left edge, no
+// over all of it with her bar on it (her name, mic, voice, small), the glyphs of docked cards on its left edge, no
 // pages or typing; her face and
 // conversation inside it, her reply growing as she says it; hidden (small), her stream and state run on; its controls
 // in Tab order
@@ -45,13 +45,16 @@ TestCase {
         asked.clear();
         tryVerify(() => Presenter.up);
         Presenter.hostAsks = false;
-        verify(!shown("car-home") && !shown("car-gear") && !shown("car-small"), "CONTROL: no host, no Home, gear or –");
+        verify(!shown("car-small"), "CONTROL: no host, no –");
         Presenter.hostAsks = true;
-        waitForRendering(car); // her bar laid out anew with the two buttons
-        for (const n of ["car-bar", "car-name", "car-orb", "car-mic", "car-voice", "car-home", "car-gear", "car-small"]) {
+        waitForRendering(car); // her bar laid out anew with the button
+        for (const n of ["car-bar", "car-name", "car-orb", "car-mic", "car-voice", "car-small"]) {
             verify(shown(n), n + " shown"); verify(inside(findChild(car, n)), n + " inside the panel");
         }
-        const xs = ["car-mic", "car-voice", "car-home", "car-gear", "car-small"].map(n => findChild(car, n).mapToItem(car, 0, 0).x);
+        // Home and Settings are the car's top bar's (the owner, 24 December 2026): not on her picture, with a host or without
+        verify(!findChild(car, "car-home") && !findChild(car, "car-gear"), "no home and no gear on her picture");
+        compare(findChild(car, "car-buttons").children.length, 3, "mic, voice and make small only");
+        const xs = ["car-mic", "car-voice", "car-small"].map(n => findChild(car, n).mapToItem(car, 0, 0).x);
         verify(xs.every((x, i) => i === 0 || x > xs[i - 1]), "Live's order, then make small last: " + xs);
         compare(findChild(car, "car-bar").y, 0, "on her picture's top: no strip above it");
         // her eyes are at a quarter of her height: her row, wrapped at 370 as Live's narrow card does, ends above them, and
@@ -65,13 +68,10 @@ TestCase {
         tryCompare(Presenter.prefs, "mic", !mic);
         mouseClick(findChild(car, "car-voice"));
         tryCompare(Presenter.prefs, "voice", !voice);
-        mouseClick(findChild(car, "car-home"));
-        mouseClick(findChild(car, "car-gear"));
         mouseClick(findChild(car, "car-small"));
-        compare(asked.count, 3);
-        compare(asked.signalArguments[0][0], "home"); compare(asked.signalArguments[1][0], "settings");
-        compare(asked.signalArguments[2][0], "small");
-        compare(!!Presenter.prefs.mic, !mic, "Home and small change nothing of hers");
+        compare(asked.count, 1);
+        compare(asked.signalArguments[0][0], "small");
+        compare(!!Presenter.prefs.mic, !mic, "small changes nothing of hers");
         mouseClick(findChild(car, "car-mic")); mouseClick(findChild(car, "car-voice")); // as it was, for the next tests
         tryCompare(Presenter.prefs, "voice", voice);
         Presenter.hostAsks = false;

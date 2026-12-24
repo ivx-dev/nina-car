@@ -30,13 +30,15 @@ TestCase {
     function test_2_herButtonsAskOnlyAHostThatTakesThem() {
         asked.clear();
         verify(!Presenter.hostAsks);
-        verify(!Presenter.askHost("home"), "no host: not asked");
+        verify(!Presenter.askHost("small"), "no host: not asked");
         compare(asked.count, 0);
         Presenter.hostAsks = true;
-        verify(Presenter.askHost("home")); verify(Presenter.askHost("settings")); verify(Presenter.askHost("small"));
+        verify(Presenter.askHost("small"));
         verify(!Presenter.askHost("quit"), "no word of hers");
-        compare(asked.count, 3);
-        compare(asked.signalArguments[1][0], "settings");
+        // Home and Settings are the car's top bar's now (the owner, 24 December 2026): no longer hers to ask
+        verify(!Presenter.askHost("home"), "home: not hers"); verify(!Presenter.askHost("settings"), "settings: not hers");
+        compare(asked.count, 1);
+        compare(asked.signalArguments[0][0], "small");
         Presenter.hostAsks = false;
     }
 }

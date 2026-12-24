@@ -1,11 +1,13 @@
 // CarBar: her face card's top row in the car, a port of Nina Live's (nina-card.js .top, .orb, .who, .toggles, button),
 // its sizes Live's times Theme.carScale. Her orb (42, a warm radial gradient; asleep grey and dark, hearing a ring of 6,
 // speaking the ring breathing out to 10 in 1.2 s), her name (1.25em, 500) and her state (.9em, one line), then her
-// buttons: mic and voice as pills (lit in her accent when on, hers: her prefs), and round ones for home, the gear and,
-// the car's one more, make her small (her host's: Presenter.askHost, shown while a host takes them). As Live's row
+// buttons: mic and voice as pills (lit in her accent when on, hers: her prefs), and the car's one more, round, make her
+// small (her host's: Presenter.askHost, shown while a host takes it). As Live's row
 // wraps on a narrow card, her buttons go under her name when they do not fit beside it (row-gap 6).
 // The orb's looks are Live's classes from her status (not Presenter.mood, which is the System UI's one word).
-// Not ported: the QR and phone buttons (no pairing in a car).
+// Not ported: the QR and phone buttons (no pairing in a car); Live's home and gear buttons on her face card: in the car
+// Home and Settings are the top bar's (the System UI's), with no room for them on her card (the owner, 24 December 2026;
+// ivx-docs HMI 20.3, 20.11 rows 18 and 19).
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -190,10 +192,6 @@ Item {
                      Accessible.name: "her microphone"; onClicked: Presenter.setPrefs({ mic: !Presenter.prefs.mic }) }
         LiveButton { objectName: "car-voice"; text: "voice"; on: !!Presenter.prefs.voice; anchors.verticalCenter: parent.verticalCenter
                      Accessible.name: "her voice"; onClicked: Presenter.setPrefs({ voice: !Presenter.prefs.voice }) }
-        LiveButton { objectName: "car-home"; glyph: "live:home"; visible: Presenter.hostAsks; anchors.verticalCenter: parent.verticalCenter
-                     Accessible.name: "Home"; onClicked: Presenter.askHost("home") }
-        LiveButton { objectName: "car-gear"; glyph: "live:gear"; visible: Presenter.hostAsks; anchors.verticalCenter: parent.verticalCenter
-                     Accessible.name: "settings"; onClicked: Presenter.askHost("settings") }
         LiveButton { objectName: "car-small"; glyph: "live:small"; visible: Presenter.hostAsks; anchors.verticalCenter: parent.verticalCenter
                      Accessible.name: "make Nina small"; onClicked: Presenter.askHost("small") }
     }

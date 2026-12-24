@@ -55,7 +55,7 @@ private slots:
     connect(&c, &IvxControl::asksChanged, this, [&told] { ++told; });
     c.ready("ivx-nina");
     c.state("asleep");
-    QVERIFY(!c.ask("home"));
+    QVERIFY(!c.ask("small"));
     QVERIFY(!c.asks());
     QCOMPARE(lines(), QList<QByteArray>{"ivx.persona/1 ready ivx-nina nopos"}); // CONTROL: contract 1, nothing more
     c.state("hearing");
@@ -69,12 +69,12 @@ private slots:
     c.state("singing");          // no word of the contract: not said, the state stays
     QCOMPARE(lines().size(), 2);
     c.state("speaking");
-    QVERIFY(c.ask("home"));
-    QVERIFY(c.ask("settings"));
+    QVERIFY(!c.ask("home"));     // the top bar's now (the owner, 24 December 2026): not said
+    QVERIFY(!c.ask("settings"));
     QVERIFY(c.ask("small"));
     QVERIFY(!c.ask("hide"));
-    QVERIFY(!c.ask("home now"));
-    QCOMPARE(lines().mid(2), (QList<QByteArray>{"state speaking", "ask home", "ask settings", "ask small"}));
+    QVERIFY(!c.ask("small now"));
+    QCOMPARE(lines().mid(2), (QList<QByteArray>{"state speaking", "ask small"}));
     QCOMPARE(told, 1);
   }
 
