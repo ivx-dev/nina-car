@@ -94,13 +94,15 @@ func (n *fakeNode) made(what string) (c int) {
 }
 
 type herSide struct {
-	mu     sync.Mutex
-	said   []string
-	knows  string
-	sounds []bool
-	k      *core.Core
-	log    *nlog.Log
-	a      *Agent
+	mu         sync.Mutex
+	said       []string
+	knows      string
+	sounds     []bool
+	things     []string // her log's rows of things declared
+	undeclared []string // a thing her link did not take
+	k          *core.Core
+	log        *nlog.Log
+	a          *Agent
 }
 
 // radioLife is the test plugin loaded into a core with the car's real director, its node a fake.
@@ -159,6 +161,16 @@ func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message
 		Log: func(kind string, d map[string]any) {
 			if kind == "plugin_refused" {
 				why = fmt.Sprint(d["why"])
+			}
+			if e := fmt.Sprint(d["error"]); kind == "plugin_state" && strings.Contains(e, "a thing not declared") {
+				h.mu.Lock()
+				h.undeclared = append(h.undeclared, e)
+				h.mu.Unlock()
+			}
+			if kind == "plugin_things" {
+				h.mu.Lock()
+				h.things = append(h.things, strings.TrimSuffix(fmt.Sprint(d["kind"], " ", d["things"], " ", d["twice"]), " []"))
+				h.mu.Unlock()
 			}
 		},
 		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
@@ -222,7 +234,8 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 		{"heard, and told", "RADIO_PLAYING", "", false, true, time.Second, `"status":"confirmed"`, ""},
 		{"heard, the event lost", "RADIO_PLAYING", "", false, false, 5 * time.Second, `"status":"confirmed"`, ""},
 		{"no sound", "RADIO_STOPPED", "RADIO_STATION_NO_SOUND", false, true, time.Second, `"status":"failed"`, "did not come about: {\"phase\":\"RADIO_STOPPED\",\"problem\":\"RADIO_STATION_NO_SOUND\""},
-		{"stopped on the screen", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, ""},
+		// sent, then failed, and the plugin names no reason: she is owed a sentence all the same, and guesses at none
+		{"refused, no problem named", "RADIO_STOPPED", "", false, true, time.Second, `"status":"failed"`, "gives no reason: {\"phase\":\"RADIO_STOPPED\""},
 		// its time over, and nobody was told (revisor's finding 9): she says once what is true, and it is no failure
 		{"still starting", "RADIO_STARTING", "", false, true, 5 * time.Second, `"status":"unknown"`, "has not happened yet. It is still under way and may happen by itself: {\"phase\":\"RADIO_STARTING\""},
 		{"its state cannot be read", "", "", true, false, 5 * time.Second, `"status":"unknown"`, "whether it happened is not known, it does not answer"},

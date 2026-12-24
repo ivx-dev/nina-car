@@ -48,6 +48,8 @@ type life struct {
 	// deed is what that shows. A plugin with things has one for a thing and the fields its `ok` is read from: "warmer in
 	// the back" and "cooler in front", or the back's temperature and its fan, stand side by side.
 	open map[string]*pending
+	// things: the keys of its things as last declared to her link (Pack.Things.Kind), by the state last read
+	things []string
 }
 
 // pending is a deed that was sent and is not settled.
@@ -335,6 +337,7 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
 		}
 		l.a.sounds(l.inst.Name, l.pack.Sounds(s))
+		l.declare(s)
 		// A read that the follower began before her own deed's answer is older than the deed: handed over after it,
 		// it would tell her director that the music she has just stopped began (revisor, s-9421bfa0 step 5). The
 		// look that follows every deed says what is.
@@ -373,9 +376,8 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			said = append(said, func() { l.sayOver(d.tool, false, Words(part)) })
 		case !x.While.of(part):
 			l.settle(d, &core.Carried{Status: "failed", Text: Words(part)})
-			if x.Say != nil && part.Get(x.Say).Enum() != 0 {
-				said = append(said, func() { l.sayProblem(part) })
-			}
+			why := x.Say != nil && part.Get(x.Say).Enum() != 0
+			said = append(said, func() { l.sayProblem(part, why) })
 		case d.due: // not a failure: a radio that waits for a phone call to end plays after it
 			l.settle(d, &core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
 			said = append(said, func() { l.sayOver(d.tool, true, Words(part)) })
@@ -385,6 +387,44 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 	for _, say := range said {
 		say()
 	}
+}
+
+// declare says to her link what each of the plugin's things is, when the state's keys differ from the last it said: a
+// new one by the kind of tools.yaml, one that is gone forgotten (revisor's answer (1), s-9421bfa0 step 6). Only a verb
+// over several kinds of thing reads it; it is declared all the same, one way.
+func (l *life) declare(s protoreflect.Message) {
+	if l.pack.Things == nil || !l.pack.Rules {
+		return
+	}
+	now := l.pack.ThingKeys(s)
+	slices.Sort(now)
+	var twice []string // a key that two elements have: the first is the thing, and her log says that there is another
+	for i := 1; i < len(now); i++ {
+		if now[i] == now[i-1] && !slices.Contains(twice, now[i]) {
+			twice = append(twice, now[i])
+		}
+	}
+	now = slices.Compact(now)
+	l.mu.Lock()
+	was := l.things
+	l.things = now
+	l.mu.Unlock()
+	if slices.Equal(was, now) {
+		return
+	}
+	for _, k := range was {
+		if !slices.Contains(now, k) {
+			l.a.cfg.Core.PackageThing(l.inst.Name, k, "")
+		}
+	}
+	for _, k := range now {
+		if !slices.Contains(was, k) {
+			if err := l.a.cfg.Core.PackageThing(l.inst.Name, k, l.pack.Things.Kind); err != nil {
+				l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": "a thing not declared: " + err.Error()})
+			}
+		}
+	}
+	l.a.log("things", map[string]any{"plugin": l.inst.Name, "kind": l.pack.Things.Kind, "things": now, "twice": twice})
 }
 
 // sayOver: a deed's time is over and it is neither seen to have happened nor to have failed. The person who asked
@@ -405,13 +445,21 @@ func (l *life) sayOver(t *Tool, under bool, what string) {
 		l.inst.Title, what, l.inst.Title))
 }
 
-// sayProblem: what a person asked for by voice did not come about, and the plugin says why: she says it aloud, once
-// (ivx-controller's working ruling, s-9421bfa0 step 4; the owner may change it: this is its one place).
-func (l *life) sayProblem(s protoreflect.Message) {
-	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": Words(s)})
-	if l.a.cfg.Say != nil {
-		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about: %s. Tell them so in a few words.", l.inst.Title, Words(s)))
+// sayProblem: what a person asked for by voice was sent and then did not come about. The person heard "asked for, not
+// yet seen" and is owed one sentence, whether or not the plugin names why (ivx-controller, 24 December, on revisor's
+// read of the zone, (iii); it is finding 9's sibling). why: the tool's `say` field names a reason, and she gives it;
+// else she says that it did not come about and that no reason is given, and makes none up. This is its one place.
+func (l *life) sayProblem(s protoreflect.Message, why bool) {
+	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": Words(s), "why": why})
+	if l.a.cfg.Say == nil {
+		return
 	}
+	if why {
+		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about: %s. Tell them so in a few words.", l.inst.Title, Words(s)))
+		return
+	}
+	l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about, and %s gives no reason: %s. Tell them so in a few words; "+
+		"do not guess at a reason.", l.inst.Title, l.inst.Title, Words(s)))
 }
 
 // read is the readings of its rules (core.PluginPackage.Read), taken from its state now. No state, no readings: then

@@ -92,6 +92,9 @@ type Tool struct {
 type Things struct {
 	Field protoreflect.FieldDescriptor // of the state: a repeated message
 	Key   protoreflect.FieldDescriptor // of the element: a bounded string, or an enum
+	// Kind: what each of them is, a type of the plugin's port.llp (`type air_zone < individual open.`), the same for
+	// every element: what a thing is does not change with its state. Her link judges the word when the plugin is taken.
+	Kind string
 }
 
 type fieldSays struct {
@@ -134,6 +137,7 @@ type toolsFile struct {
 	Things *struct {
 		Field string `yaml:"field"`
 		Key   string `yaml:"key"`
+		Kind  string `yaml:"kind"`
 	} `yaml:"things"`
 	Tools []struct {
 		Name        string `yaml:"name"`
@@ -258,8 +262,10 @@ func ReadPack(dir string) (*Pack, error) {
 				no("things: %s has no field %q that is one string or one enum", f.Message().Name(), y.Key)
 			} else if k.Kind() == protoreflect.StringKind && p.limits[string(k.FullName())].Size <= 0 {
 				no("things: the key %s has no bound (max_size)", k.Name())
+			} else if !className.MatchString(y.Kind) {
+				no("things: kind: %q is no name of a type; say what each of them is by a type of the plugin's port.llp (things: {field: %s, key: %s, kind: TYPE})", y.Kind, y.Field, y.Key)
 			} else {
-				p.Things = &Things{Field: f, Key: k}
+				p.Things = &Things{Field: f, Key: k, Kind: y.Kind}
 			}
 		}
 	}

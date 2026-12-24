@@ -274,7 +274,7 @@ func TestAPackWithThings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Things == nil || p.Things.Field.Name() != "zones" || p.Things.Key.Name() != "name" || p.byName["air_set"].Thing == nil ||
+	if p.Things == nil || p.Things.Field.Name() != "zones" || p.Things.Key.Name() != "name" || p.Things.Kind != "air_zone" || p.byName["air_set"].Thing == nil ||
 		p.byName["air_now"].Thing != nil || p.byName["air_set"].Sent.Unknown == nil {
 		t.Fatalf("things %+v, air_set's thing %v", p.Things, p.byName["air_set"].Thing)
 	}
@@ -305,9 +305,11 @@ func TestAPackWithThings(t *testing.T) {
 			"    description: Set the temperature of one zone, in degrees Celsius.\n    thing: celsius\n", "air_set: thing: its request's celsius is not of the type and bound of the things' key name"},
 		{"another bound than the key's", "nina/bounds.options", "system_test_air.AirOff.zone   max_size:16", "system_test_air.AirOff.zone   max_size:24",
 			"air_off: thing: its request's zone is not of the type and bound of the things' key name"},
-		{"things: no such field", "nina/tools.yaml", "things: {field: zones, key: name}", "things: {field: rooms, key: name}", `things: the state has no repeated message field "rooms"`},
-		{"things: a key that is a number", "nina/tools.yaml", "things: {field: zones, key: name}", "things: {field: zones, key: set_celsius}",
+		{"things: no such field", "nina/tools.yaml", "things: {field: zones, key: name, kind: air_zone}", "things: {field: rooms, key: name, kind: air_zone}", `things: the state has no repeated message field "rooms"`},
+		{"things: a key that is a number", "nina/tools.yaml", "things: {field: zones, key: name, kind: air_zone}", "things: {field: zones, key: set_celsius, kind: air_zone}",
 			`things: AirZone has no field "set_celsius" that is one string or one enum`},
+		{"things: no kind", "nina/tools.yaml", "things: {field: zones, key: name, kind: air_zone}", "things: {field: zones, key: name}",
+			`things: kind: "" is no name of a type; say what each of them is by a type of the plugin's port.llp`},
 		{"sent names a field the thing does not have", "nina/tools.yaml", "ok: {fan_phase: [AirPhase_AIR_CONFIRMED]}", "ok: {phase: [AirPhase_AIR_CONFIRMED]}",
 			`air_fan: sent.ok: a thing (AirZone) has no enum field "phase"`},
 		{"the third list with a value it does not have", "nina/tools.yaml", "unknown: {fan_phase: [AirPhase_AIR_NOT_SEEN]}", "unknown: {fan_phase: [AirPhase_AIR_LOST]}",
@@ -363,5 +365,56 @@ func TestWhatItIsAboutIsAClassOfHers(t *testing.T) {
 	}
 	if l.pack.byName["radio_now"].About != "music" {
 		t.Errorf("the tool's class: %q", l.pack.byName["radio_now"].About)
+	}
+}
+
+// What each of its things is, is said to her link by a type of its port: checked when the plugin is taken, declared
+// when the state shows a thing, forgotten when the state has it no more.
+func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
+	n := newAir()
+	l, h := airLife(t, n)
+	l.look()
+	rows := func() (out []string) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return append(out, h.things...)
+	}
+	for end := time.Now().Add(2 * time.Second); len(rows()) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	}
+	if got := rows(); len(got) != 1 || got[0] != "air_zone [driver passenger rear]" {
+		t.Fatalf("declared: %q", got)
+	}
+	l.look() // the same things: nothing is said again
+	time.Sleep(150 * time.Millisecond)
+	if got := rows(); len(got) != 1 {
+		t.Errorf("the same things declared again: %q", got)
+	}
+	n.mu.Lock()
+	n.zones = []string{"driver", "rear", "trunk", "rear"}
+	n.mu.Unlock()
+	l.look()
+	for end := time.Now().Add(2 * time.Second); len(rows()) < 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	}
+	if got := rows(); len(got) != 2 || got[1] != "air_zone [driver rear trunk] [rear]" { // and one key twice is said
+		t.Errorf("after the state changed its things: %q", got)
+	}
+	h.mu.Lock()
+	if len(h.undeclared) != 0 {
+		t.Errorf("her link did not take a thing: %q", h.undeclared)
+	}
+	h.mu.Unlock()
+	// a kind its port does not have: refused when it is taken, by her link's word
+	d := filepath.Join(t.TempDir(), "test-air")
+	if out, err := exec.Command("cp", "-r", filepath.Join(airRoot, "test-air"), d).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	f := filepath.Join(d, "nina/tools.yaml")
+	b, _ := os.ReadFile(f)
+	if err := os.WriteFile(f, []byte(strings.Replace(string(b), "kind: air_zone", "kind: air_room", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if l, _, why := lifeWith(t, newAir().ask, &core.Seats{Roles: map[string]string{"": core.Owner}}, filepath.Dir(d)); l != nil ||
+		!strings.Contains(why, "nina/tools.yaml: things: kind:") || !strings.Contains(why, "has no type air_room in its port") {
+		t.Errorf("a kind its port does not have: taken %v, %q", l != nil, why)
 	}
 }
