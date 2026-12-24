@@ -29,6 +29,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
+	"github.com/nina-ai-dev/nina-core/timers"
 	nworld "github.com/nina-ai-dev/nina-core/world"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
@@ -278,6 +279,16 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// world (her rules given); without one k.Timers is nil and there is no card.
 	if agent != nil && k.Timers != nil {
 		serveTimers(agent, k.Timers.Items, L.Subscribe(64),
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
+	// What is coming (agendacard.go): Nina Live's Agenda, served where the car has it installed (a plugin of IVI Core
+	// that says served_by: nina). No calendar is signed in in a car yet: her timers alone, and it says so.
+	if agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID) {
+		var items func() []timers.Item
+		if k.Timers != nil {
+			items = k.Timers.Items
+		}
+		serveAgenda(agent, items, L.Subscribe(64), time.Now,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	// "What I am doing and why" (narrationcard.go): her trace as a card, served where the car has it installed (a

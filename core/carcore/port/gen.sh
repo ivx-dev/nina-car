@@ -22,9 +22,11 @@ generate_package_proto("system/nina_timers/package.art", "proto")
 generate_package_proto("system/nina_narration/package.art", "proto")
 generate_package_proto("system/vehicle_observer/package.art", "proto")
 generate_package_proto("system/nina_page/package.art", "proto")
+generate_package_proto("system/nina_agenda/package.art", "proto")
 generate_messages(Path("proto"), ["system/ivx_plugin/ivx_plugin.proto", "system/nina_timers/nina_timers.proto",
                                   "system/nina_narration/nina_narration.proto",
                                   "system/vehicle_observer/vehicle_observer.proto",
-                                  "system/nina_page/nina_page.proto"], Path(sys.argv[1]),
+                                  "system/nina_page/nina_page.proto",
+                                  "system/nina_agenda/nina_agenda.proto"], Path(sys.argv[1]),
                   "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs")
 P
