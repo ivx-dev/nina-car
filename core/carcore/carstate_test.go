@@ -11,6 +11,9 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
+	vo "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/vehicle_observer"
 )
 
 // source: a stand-in for State Management's answer, for her tests alone (askCar).
@@ -146,5 +149,86 @@ func TestWithNoStateManagementTheCarsStateIsUnknown(t *testing.T) {
 	}, "sys")
 	if len(rows) != 1 || !strings.Contains(rows[0], `"state":"state_unknown"`) || !strings.Contains(rows[0], `"why":"nobody answers"`) || !strings.Contains(rows[0], `"source":"sm"`) {
 		t.Errorf("her log: %v", rows)
+	}
+}
+
+// seated: a stand-in for the Vehicle Observer's answer, for her tests alone (askSeats).
+type seated struct {
+	mu  sync.Mutex
+	say *vo.CabinSeats // nil: nobody answers
+}
+
+func (s *seated) set(a *vo.CabinSeats) {
+	s.mu.Lock()
+	s.say = a
+	s.mu.Unlock()
+}
+
+func (s *seated) ask(context.Context) (*vo.CabinSeats, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.say == nil {
+		return nil, errors.New("no route to host")
+	}
+	return s.say, nil
+}
+
+// HER CAR CORE ASKS THE OBSERVER WHO SITS WHERE AND KEEPS THE STAYS, and her log has of it whether the observer
+// answers, its source's name and the number of seats, once for each change; NO ROW OF HER LOG HAS A SEAT'S NAME OR
+// ITS READING. When the observer falls silent for longer than an answer is valid, every stay has ended.
+func TestSheKeepsTheStaysAndHerLogHasNothingOfASeat(t *testing.T) {
+	standIn(t, "PARKED")
+	obs := &seated{say: &vo.CabinSeats{Source: vo.CarAreaSource_CarAreaSource_CAR_AREA_STAND_IN, Seat: []*vo.CabinSeat{
+		{Position: "driver_seat", Occupancy: vo.SeatOccupancy_SeatOccupancy_SEAT_TAKEN, Stay: 5},
+		{Position: "front_seat", Occupancy: vo.SeatOccupancy_SeatOccupancy_SEAT_EMPTY},
+		{Position: "rear_seat", Occupancy: vo.SeatOccupancy_SeatOccupancy_SEAT_NOT_KNOWN}}}}
+	was := askSeats
+	askSeats = func() func(context.Context) (*vo.CabinSeats, error) { return obs.ask }
+	t.Cleanup(func() { askSeats = was })
+	home := startHome(t)
+	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
+		fold := c.seats.Fold
+		seats, source, answers := fold.Read()
+		if len(seats) != 3 || !answers || source != "stand_in" || seats[0] != (cabin.Seat{Position: "driver_seat", Occupancy: cabin.Taken, Episode: seats[0].Episode}) ||
+			seats[0].Episode == 0 || seats[1] != (cabin.Seat{Position: "front_seat", Occupancy: cabin.Empty}) || seats[2] != (cabin.Seat{Position: "rear_seat", Occupancy: cabin.NotKnown}) {
+			t.Errorf("the fold after two seconds of her running: %v %q %v", seats, source, answers)
+		}
+		first := seats[0].Episode
+		obs.set(nil)
+		time.Sleep(cabin.Valid + cabin.Every + 300*time.Millisecond)
+		seats, _, answers = fold.Read()
+		if answers || len(seats) != 3 || seats[0].Occupancy != cabin.NotKnown || seats[0].Episode != 0 {
+			t.Errorf("the observer silent: %v, answers %v", seats, answers)
+		}
+		obs.set(&vo.CabinSeats{Source: vo.CarAreaSource_CarAreaSource_CAR_AREA_STAND_IN, Seat: []*vo.CabinSeat{
+			{Position: "driver_seat", Occupancy: vo.SeatOccupancy_SeatOccupancy_SEAT_TAKEN, Stay: 5}}})
+		time.Sleep(cabin.Every + 300*time.Millisecond)
+		seats, _, answers = fold.Read()
+		if !answers || seats[0].Occupancy != cabin.Taken || seats[0].Episode == 0 || seats[0].Episode == first {
+			t.Errorf("the observer back with its same number: %v (the stay before was %d)", seats, first)
+		}
+	})
+	L, err := nlog.Open(LogPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	var rows []string
+	n := 0
+	L.Read(context.Background(), 0, func(e nlog.Event) error {
+		n++
+		for _, word := range []string{"driver_seat", "front_seat", "rear_seat", "not_known", "episode", "occupancy"} {
+			if strings.Contains(string(e.Data), word) || strings.Contains(e.Key, word) || strings.Contains(e.Cause, word) {
+				t.Errorf("her log's row %s %s has %q: %s", e.Stream, e.Kind, word, e.Data)
+			}
+		}
+		if e.Kind == "cabin_seats" {
+			rows = append(rows, string(e.Data))
+		}
+		return nil
+	})
+	want := []string{`{"answers":true,"seats":3,"source":"stand_in"}`, `{"answers":false,"seats":0,"source":""}`, `{"answers":true,"seats":3,"source":"stand_in"}`}
+	if n < 5 || strings.Join(rows, " ") != strings.Join(want, " ") {
+		t.Errorf("her log of the seats (%d rows read):\n%s\nwant\n%s", n, strings.Join(rows, " "), strings.Join(want, " "))
 	}
 }

@@ -125,6 +125,11 @@ func shipped(t *testing.T, rows bool) string {
 // running: her core started on rules, run for some of its beats while f looks, and ended.
 func running(t *testing.T, home string, rules []string, f func(*core.Core)) {
 	t.Helper()
+	runningCar(t, home, rules, func(c *Car) { f(c.K) })
+}
+
+func runningCar(t *testing.T, home string, rules []string, f func(*Car)) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short
@@ -139,7 +144,7 @@ func running(t *testing.T, home string, rules []string, f func(*core.Core)) {
 	done := make(chan error, 1)
 	go func() { done <- car.Run(ctx) }()
 	time.Sleep(2200 * time.Millisecond) // two of her core's beats
-	f(car.K)
+	f(car)
 	select {
 	case err := <-done:
 		t.Fatalf("she ended by herself: %v", err)

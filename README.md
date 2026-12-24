@@ -61,6 +61,13 @@ hers is a card on her screens while the car stands, and is only said on the road
 (a desk without the platform). Her log has every state taken, with its source and the source's own word (`sys`
 `car_state`). She calls no other operation of State Management, and no option selects another source.
 
+**Who sits where** she asks the Vehicle Observer about once a second (`CabinSeating.SeatsGet`; `core/carcore/cabin`),
+and keeps the stays: one unbroken stretch of somebody in a seat, with a number of her own that is never given twice. A
+stay ends when the observer's number for it changes, the seat reads empty or is not known, the observer's source
+becomes another, the observer has not answered for 3 s, and with her own process. Presence only, never who, and
+nothing of a seat is in her log: it has whether the observer answers, its source's name and the number of seats (`sys`
+`cabin_seats`). Nothing of hers reads the stays yet.
+
 An image installs these of the plugin, and nothing else of `domains/` is read:
 
 | Path | What |

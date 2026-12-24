@@ -28,6 +28,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
@@ -71,16 +72,17 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	D    *dialogue.Dialogue
-	K    *core.Core
-	Log  *nlog.Log
-	opts Options
-	who  *personaHost
-	port *port.Agent // nil: no plugins given
-	gate *port.Gate  // her dialogue gate around every tool
-	ears *sound.Sound
-	out  *os.File
-	car  *carstate.Watch // the car's state, from the platform's State Management
+	D     *dialogue.Dialogue
+	K     *core.Core
+	Log   *nlog.Log
+	opts  Options
+	who   *personaHost
+	port  *port.Agent // nil: no plugins given
+	gate  *port.Gate  // her dialogue gate around every tool
+	ears  *sound.Sound
+	out   *os.File
+	car   *carstate.Watch // the car's state, from the platform's State Management
+	seats *cabin.Watch    // who sits where, from the Vehicle Observer
 }
 
 // Paths of what she keeps, under her home.
@@ -233,7 +235,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch}
+	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
+	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a
+	// seat's reading is for a log. Nothing of hers reads the stays yet: the judging package's readings will.
+	seats := &cabin.Watch{Ask: askSeats(), Fold: &cabin.Fold{}, Changed: func(answers bool, source string, n int) {
+		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
+	}}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
@@ -246,6 +254,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
 // configuration and no environment selects another source, so a product cannot read a stand-in's word.)
 var askCar = carstate.AskSM
+
+// askSeats: who is asked who sits where: the Vehicle Observer. (For her tests alone, as askCar is.)
+var askSeats = cabin.AskObserver
 
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
 // while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
@@ -293,6 +304,7 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	go c.K.Run(ctx, time.Second)
 	go c.car.Run(ctx) // the car's state, asked at her start and from then on
+	go c.seats.Run(ctx)
 	if c.ears != nil {
 		heard := make(chan struct{})
 		go func() { c.ears.Run(ctx); close(heard) }()
