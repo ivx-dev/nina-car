@@ -324,6 +324,7 @@ var once sync.Once
 func Register() {
 	once.Do(func() {
 		hostkit.RegisterWorld(hostkit.WorldKind{Name: "cabin",
+			Place: "car", // the place's word in the sentences her model reads of her tools ("Ask the car's rule engine")
 			Open: func(s *hostkit.Shared) (hostkit.World, error) {
 				if s.Sem == nil {
 					return nil, fmt.Errorf("the cabin: her core gave no semantic world")

@@ -121,8 +121,9 @@ func TestInACarHerTimersAreSetRingAndOutliveARestart(t *testing.T) {
 }
 
 // THE PLACE HER MEMBERS READ IS THE SEATS. A reminder for leaving is due when the observer says every seat is
-// empty, one for coming back when somebody sits again; neither while nothing changes. (What "leaving" is worth in
-// a car, said to an empty cabin, is not this test's: it holds that the place follows the seats, end to end.)
+// empty, one for coming back when somebody sits again; neither while nothing changes. It holds that the place
+// follows the seats, end to end, and asks her core directly: HER VOICE IS NOT GIVEN THIS VERB IN A CAR NOW (a
+// reminder for leaving would be said to an empty cabin), which TestInACarAReminderByAnOccasionIsRefused holds.
 func TestInACarAReminderFollowsTheSeats(t *testing.T) {
 	standIn(t, "PARKED")
 	seats := func(o vo.SeatOccupancy, stay uint64) *vo.CabinSeats {
@@ -216,5 +217,37 @@ func TestOnAnImageWithoutHerUnitsSheStartsOnHerDirectorAlone(t *testing.T) {
 	s := strings.Join(rows(t, home, "sys", "rules_director"), "\n")
 	if !strings.Contains(s, `"world":"none"`) || !strings.Contains(s, "ships no unit's manifest") {
 		t.Errorf("her log does not say that she has no world, and why: %s", s)
+	}
+}
+
+// IN A CAR HER VOICE IS REFUSED A REMINDER BY AN OCCASION, with a plain sentence, before her rules are asked: nothing
+// is set, and her log says what was refused and what she was given to say. A reminder at a time goes as before.
+func TestInACarAReminderByAnOccasionIsRefused(t *testing.T) {
+	home := startHome(t)
+	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
+		timers := voiceTools(nil, c.K, nil).Funcs["home_timers"]
+		if timers == nil {
+			t.Fatal("her voice has no home_timers")
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		for _, verb := range []string{"REMIND", "remind"} {
+			got := timers(ctx, map[string]any{"intent": verb, "occasion": "leaving", "subject": "the keys"})
+			if got["status"] != "refused" || got["text"] != "In the car I can remind you at a time." {
+				t.Errorf("%s by an occasion: %v", verb, got)
+			}
+		}
+		if items := c.K.Timers.Items(); len(items) != 0 {
+			t.Errorf("a refused reminder is set: %+v", items)
+		}
+		if got := timers(ctx, map[string]any{"intent": "SET", "minutes": 20.0, "subject": "the keys"}); got["status"] != "done" {
+			t.Errorf("a reminder at a time: %v", got)
+		}
+		if items := c.K.Timers.Items(); len(items) != 1 || items[0].Text != "the keys" {
+			t.Errorf("her timers after it: %+v", items)
+		}
+	})
+	if r := rows(t, home, "sys", "not_in_a_car"); len(r) != 2 || !strings.Contains(r[0], `"verb":"REMIND"`) || !strings.Contains(r[0], "at a time") {
+		t.Errorf("her log's rows of what the car does not offer: %v", r)
 	}
 }

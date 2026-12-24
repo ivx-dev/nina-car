@@ -28,6 +28,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/tasks"
 	nworld "github.com/nina-ai-dev/nina-core/world"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
@@ -486,6 +487,29 @@ var notInTheCar = map[string]bool{"music": true, "habits": true}
 // her through its plugins' own reading tools.
 var notOfACabin = map[string]bool{"home_read": true}
 
+// notYetInACar: verbs of her own tools that her host refuses in a car, each with the sentence her model is given.
+// A reminder by an occasion: "when I leave" is due in a car when every seat is empty, so it would be said to nobody
+// (tried: it follows the seats). She reminds at a time. Back when leaving means the car switched off with the
+// driver still in it (ivx-controller, 24 December).
+var notYetInACar = map[string]map[string]string{"home_timers": {"REMIND": "In the car I can remind you at a time."}}
+
+// refusing: t, with the verbs the car does not offer yet refused before her rules are asked, and said so in her log.
+func refusing(k *core.Core, t tasks.Tool) func(context.Context, map[string]any) (string, string) {
+	verbs := notYetInACar[t.Name]
+	if verbs == nil {
+		return t.Call
+	}
+	return func(ctx context.Context, args map[string]any) (string, string) {
+		verb, _ := args["intent"].(string)
+		sentence, no := verbs[strings.ToUpper(strings.TrimSpace(verb))]
+		if !no {
+			return t.Call(ctx, args)
+		}
+		k.Log.Append(k.Cfg.Now(), "sys", "not_in_a_car", t.Name, "", map[string]any{"verb": verb, "said": sentence}, 1)
+		return "refused", sentence
+	}
+}
+
 // worldBeat: how often her world settles on its own clock (a timer falls due within it).
 const worldBeat = time.Second
 
@@ -494,7 +518,7 @@ func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent) dialogue.Too
 	var all []port.VoiceTool
 	for _, t := range k.HomeTools() {
 		if !notInTheCar[t.Domain] && !notOfACabin[t.Name] {
-			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: t.Call})
+			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: refusing(k, t)})
 		}
 	}
 	if plugins != nil {
