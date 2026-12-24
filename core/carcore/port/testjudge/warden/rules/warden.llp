@@ -1,0 +1,24 @@
+% warden: a stand-in package that judges the deeds of a class before her director is asked (s-9421bfa0,
+% steps/step6-step.md). Three rules: the thing is the asker's own, it is somebody else's, nothing is known of it.
+catalog warden 1.
+provenance text "test: a package that judges the deeds of a class" "2026-12-24".
+layers (dyn).
+stages (serve).
+namespace warden produce (dyn).
+type verb {judge}.
+pred cmd(verb) : warden.
+pred done(verb) : warden.
+pred refused(verb) : warden.
+pred own_thing : warden.                 % readings, one of the three
+pred others_thing : warden.
+pred no_thing : warden.
+pred go_on : warden.                     % reports
+pred refer : warden.
+stage serve {
+  %% The thing is the asker's own: the deed may go on.
+  through [dyn] : cmd(judge) * $own_thing -o go_on * done(judge).
+  %% The thing is somebody else's.
+  referred [dyn] : cmd(judge) * $others_thing -o refer * done(judge).
+  %% Nothing is known of it.
+  unknown [dyn] : cmd(judge) * $no_thing -o refused(judge).
+}

@@ -1,0 +1,6 @@
+display: the warden
+line: "warden: whose zone it is"
+voice: line
+program: warden.llp
+clock: {beats: 1}
+world: {in: [], out: [cmd, own_thing, others_thing, no_thing]}

@@ -1,0 +1,10 @@
+% warden: what it is in her terms: one verb of its own, which her host asks and nobody else.
+catalog warden_port 1.
+include "ontology/port/terms.llp".
+type warden_own < own {warden_judge}.
+hosted(warden_judge).
+type warden_command < command {judge}.
+runs(warden_judge, judge).
+type warden_report < report {go_on refer}.
+type warden_slot < slot {item}.
+gives(go_on, item).

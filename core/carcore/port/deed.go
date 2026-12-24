@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -100,7 +101,7 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	if t == nil {
 		return "refused", "Not done: the plugin was updated and does not have this any more. Say so."
 	}
-	thing := ""
+	thing, fits := "", args
 	if t.Thing != nil && !t.Read { // which thing: one the plugin has now, or nobody is asked (revisor, cabin-deeds 3)
 		thing = l.pack.ThingOf(t, args)
 		s, err := l.state(ctx)
@@ -108,15 +109,25 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 			return "failed", fmt.Sprintf("Not done: %s did not answer. Say so.", l.inst.Title)
 		}
 		if l.pack.Element(s, thing) == nil {
-			has := strings.Join(l.pack.ThingKeys(s), ", ")
-			if thing == "" {
+			keys := l.pack.ThingKeys(s)
+			has := strings.Join(keys, ", ")
+			switch {
+			case thing != "":
+				return "refused", fmt.Sprintf("Not done: %s has no %q. It has: %s. Say so, or ask which is meant; do not choose one.", l.inst.Title, thing, has)
+			case len(keys) > 0 && l.a.cfg.Core.PackageJudged(l.inst.Rules(), verbOf(l.pack, t), args):
+				// None was said, and a deed like this is judged before her director is asked (nina-core judge.go):
+				// what judges it may name the thing, or ask whose is meant in its own words. So nobody is refused
+				// here; the call (carry) refuses a deed that still has no thing the plugin has. Whether the rest of
+				// the call fits is checked with one of its things in the thing's place.
+				fits = maps.Clone(args)
+				fits[string(t.Thing.Name())] = keys[0]
+			default:
 				return "refused", fmt.Sprintf("Not done: this needs %q, which of %s's it is about, and none was said. It has: %s. "+
 					"Ask the person which is meant; do not choose one.", t.Thing.Name(), l.inst.Title, has)
 			}
-			return "refused", fmt.Sprintf("Not done: %s has no %q. It has: %s. Say so, or ask which is meant; do not choose one.", l.inst.Title, thing, has)
 		}
 	}
-	req, err := l.pack.Request(t, args)
+	req, err := l.pack.Request(t, fits)
 	if err != nil {
 		return "error", fmt.Sprintf("Not done, the call does not fit: %v.", err)
 	}
@@ -176,6 +187,28 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	args := map[string]any{}
 	for k, v := range f {
 		args[k] = v
+	}
+	if t.Thing != nil {
+		// Behind the step and her director: the deed's thing is the one in her link's word for it ("device"), which
+		// is the call's own when one was said, and the one its judge named when none was. And the plugin must have it
+		// now, whoever named it and however long ago (a held deed's yes): or nothing is sent.
+		name := string(t.Thing.Name())
+		if l.pack.ThingOf(t, args) == "" && f["device"] != "" {
+			args[name] = f["device"]
+		}
+		thing := l.pack.ThingOf(t, args)
+		s, err := l.state(ctx)
+		if err != nil {
+			return core.Carried{Status: "failed", Text: l.inst.Title + " did not answer, and nothing was asked of it."}, nil
+		}
+		if l.pack.Element(s, thing) == nil {
+			has := strings.Join(l.pack.ThingKeys(s), ", ")
+			if thing == "" {
+				return core.Carried{Status: "failed", Text: fmt.Sprintf("this needs %q, which of %s's it is about, and none was said. It has: %s. "+
+					"Ask the person which is meant; do not choose one.", name, l.inst.Title, has)}, nil
+			}
+			return core.Carried{Status: "failed", Text: fmt.Sprintf("%s has no %q. It has: %s.", l.inst.Title, thing, has)}, nil
+		}
 	}
 	req, err := l.pack.Request(t, args)
 	if err != nil {
