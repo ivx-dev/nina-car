@@ -3,12 +3,27 @@
 # (ivx.persona/1 end to end, the installed layout and manifest; core.spec: CarPanel on her core, built here as the
 # core job builds it) and project qt (the Qt view through its probe, on
 # fsttm-live's panel-bridge before the fake panel).
+#
+# A PUSH'S RUN IS MERGE CONSISTENCY (the owner, 24 December 2026: "Can we reduce the CI timing? We need merge
+# consistency, but not full certification"): her core's vet and tests, and the car's build with its tests and its
+# stage. THE LONG THINGS, and everything that compares this repository with ANOTHER repository's main of the moment,
+# run every four hours and by hand (workflow_dispatch), not on a push: the desktop build with its tests and
+# nina-car-tests; the shared messages against ivx's manifests; ivx's ledger of numbers; the car's real radio from
+# ivx-hmi. Another repository's push must not turn this main red. A red there is mended first thing by whoever broke it.
+# A newer push ends the run of the older one.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "23 */4 * * *"
+
+concurrency:
+  # a push's runs among themselves, the long runs among themselves: a push never ends a long run
+  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'long' || 'push' }}
+  cancel-in-progress: true
 
 env:
   QT_VERSION: "6.12.1"
@@ -76,6 +91,7 @@ jobs:
         if: success() || failure()
         run: python3 ci/skips.py check ci/skips.txt "$RUNNER_TEMP/tests.json"
       - name: the shared messages are what ivx's file generates (ivx and artheia on main)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'   # another repository's main: the long run
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler
           python3 -m venv "$RUNNER_TEMP/artheia"
@@ -83,6 +99,7 @@ jobs:
           PATH="$RUNNER_TEMP/artheia/bin:$PATH" core/carcore/port/gen.sh "$RUNNER_TEMP/msgs"
           diff -r "$RUNNER_TEMP/msgs" core/carcore/port/msgs
       - name: no number of a plugin or a node is used twice (ivx's ledger and its check, on main)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'   # another repository's main: the long run
         # ivx-controller's order, s-c79583d8: a clash of numbers fails at the push, not when somebody reads. The test
         # plugins here have numbers of the ledger too (from 65001 on).
         run: |
@@ -90,6 +107,7 @@ jobs:
           git -C "$RUNNER_TEMP/ivx" sparse-checkout set scripts manifests
           "$RUNNER_TEMP/artheia/bin/python" "$RUNNER_TEMP/ivx/scripts/check_addresses.py" .
       - name: the car's real radio (ivx-hmi on main) is one she takes, and its deeds end right
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'   # another repository's main: the long run
         env:
           GOWORK: "off"
           CGO_CFLAGS: -I${{ github.workspace }}/deps/metis-lang/runtime/c
@@ -100,7 +118,39 @@ jobs:
           cd core && go run ./cmd/nina-plugin-check -car "$CAR_PERSONALITY" "$RUNNER_TEMP/radio/web-radio"   # and loaded into her director, as at attach
           RADIO_ROOT="$RUNNER_TEMP/radio" go test -count=1 -v ./carcore/port -run "$RADIO_TESTS" | tee "$RUNNER_TEMP/radio.txt"
           test "$(grep -c '^ *--- PASS' "$RUNNER_TEMP/radio.txt")" = 7   # none left out quietly
+  car:
+    # the car's build (the module Nina, nina-car), its unit tests and its stage, as the IVX image installs it: every push
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: nina-ai-dev/fsttm-live, ref: "${{ env.FSTTM_LIVE_REF }}", path: deps/fsttm-live }
+      - name: tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core weston libwayland-client0 libwayland-cursor0 libwayland-egl1 # weston: ivx-wayland.spec (nopos) on a headless compositor
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
+          aqtversion: ">=3.3"
+          cache: true
+      # Go before the build: tst_reconnect builds fsttm-live's panel-bridge as its core
+      - uses: actions/setup-go@v5
+        with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
+      - name: car build
+        run: |
+          cmake -S qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
+          cmake --build build-car
+      - name: car ctest
+        run: ctest --test-dir build-car --output-on-failure
+      - name: car installed into a stage
+        run: DESTDIR=$GITHUB_WORKSPACE/stage cmake --install build-car --prefix /usr
   test:
+    # the long run: the desktop build too, both builds' tests, and nina-car-tests against them
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
