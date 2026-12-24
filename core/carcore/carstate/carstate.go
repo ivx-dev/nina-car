@@ -60,8 +60,9 @@ func From(source, word string) string {
 
 // How the source is asked (ruled on s-6cc9d47a, 24 December; Theia's State Management as theia read it there).
 //
-// Her rules read the state at the moment her core needs it: State asks then, with a short wait, unless an answer
-// younger than Fresh is kept. Besides that the source is asked every Every, only to notice a change while a question
+// Her rules read the state at the moment her core needs it: State asks then, with a short wait, unless the source was
+// asked less than Fresh ago, answered or not (a judging reads the state each time: behind a source that is gone it
+// waits once, not at every read). Besides that the source is asked every Every, only to notice a change while a question
 // is held (its broadcast has no first value and is not repeated, so it is asked: IVI Core asks at the same pace,
 // ivx-hmi ivi-core/node/CarWatch.cc).
 //
@@ -95,6 +96,7 @@ type Watch struct {
 	mu     sync.Mutex
 	word   string
 	at     time.Time // her last good answer, by her clock
+	asked  time.Time // her last question's end, answered or not
 	told   [3]string // state, word, why as last told
 }
 
@@ -105,7 +107,7 @@ func (w *Watch) now() time.Time {
 	return time.Now()
 }
 
-// State: the value her rules read now. Without an answer younger than Fresh the source is asked first, with a short
+// State: the value her rules read now. If the source was not asked within Fresh, it is asked first, with a short
 // wait. Then: its last word while that is valid; a word older than Valid, one stamped after now and none at all are
 // unknown.
 func (w *Watch) State() string {
@@ -124,22 +126,23 @@ func (w *Watch) State() string {
 	return s
 }
 
+// fresh: the source was asked within Fresh, whatever came of it.
 func (w *Watch) fresh() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	age := w.now().Sub(w.at)
+	age := w.now().Sub(w.asked)
 	return age >= 0 && age <= Fresh
 }
 
-// ask asks once and keeps a good answer.
+// ask asks once, keeps a good answer, and remembers that it asked.
 func (w *Watch) ask(ctx context.Context) {
 	word, err := w.Ask(ctx)
-	if err != nil {
-		return
-	}
 	w.mu.Lock()
-	w.word, w.at = word, w.now()
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	w.asked = w.now()
+	if err == nil {
+		w.word, w.at = word, w.asked
+	}
 }
 
 // read: the value, the word it comes from and why it is unknown. Under mu.

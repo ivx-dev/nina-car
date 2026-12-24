@@ -171,15 +171,29 @@ func TestACarParkedForTenSecondsIsStillParked(t *testing.T) {
 	if w.State() != Parked || asks != 2 {
 		t.Errorf("needed when it is fresh no more: %s, %d questions; want 2", w.State(), asks)
 	}
-	// the question at need is not answered: the word stands while valid, and each need asks
+	// the question at need is not answered: the word stands while valid; and A FAILED ASKING IS REMEMBERED: she does
+	// not ask again within Fresh of it, so a judging behind a source that is gone waits once, not at every read
 	fail = errors.New("no answer")
 	now = now.Add(Valid)
 	if w.State() != Parked || asks != 3 {
 		t.Errorf("needed, nobody answers, the word still valid: %s, %d questions", w.State(), asks)
 	}
 	now = now.Add(time.Millisecond)
+	if w.State() != StateUnknown || asks != 3 {
+		t.Errorf("needed a millisecond after a question nobody answered, the word too old: %s, %d questions; want unknown, 3", w.State(), asks)
+	}
+	now = now.Add(Fresh - time.Millisecond)
+	if w.State() != StateUnknown || asks != 3 {
+		t.Errorf("needed within Fresh of the failed question: %s, %d questions; want 3", w.State(), asks)
+	}
+	now = now.Add(time.Millisecond)
 	if w.State() != StateUnknown || asks != 4 {
-		t.Errorf("needed, nobody answers, the word too old: %s, %d questions", w.State(), asks)
+		t.Errorf("needed after Fresh: %s, %d questions; want 4", w.State(), asks)
+	}
+	fail = nil // CONTROL: the source back is read at the next need after Fresh
+	now = now.Add(Fresh + time.Millisecond)
+	if w.State() != Parked || asks != 5 {
+		t.Errorf("CONTROL: the source back: %s, %d questions; want parked, 5", w.State(), asks)
 	}
 }
 
@@ -192,6 +206,10 @@ func TestTheReadAtNeedWaitsShortly(t *testing.T) {
 	}
 	if d := time.Since(began); d < needWait-20*time.Millisecond || d > needWait+400*time.Millisecond {
 		t.Errorf("she waited %v, want about %v", d, needWait)
+	}
+	began = time.Now() // and the next read does not wait again behind the same silence
+	if s, d := w.State(), time.Since(began); s != StateUnknown || d > 100*time.Millisecond {
+		t.Errorf("the next read: %s after %v, want unknown at once", s, d)
 	}
 }
 
