@@ -134,6 +134,9 @@ func TestTheStampsLinkInHerWords(t *testing.T) {
 			(begins == "" && len(got) != 1) || (begins != "" && len(got) != 2) {
 			t.Errorf("link %q: she reads %s, want service beginning %q and nothing else of the stamp", link, w, begins)
 		}
+		if link == "PLUGIN_LINK_UNSET" && (strings.Contains(service, "never") || strings.Contains(service, "yes")) {
+			t.Errorf("not set up is no word on the person's yes, and not 'never': %q", service)
+		}
 		if service != "" && said[service] != "" {
 			t.Errorf("%s and %s read alike: %q", link, said[service], service)
 		}

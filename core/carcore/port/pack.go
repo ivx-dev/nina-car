@@ -1035,7 +1035,9 @@ func plain(m protoreflect.Message) map[string]any {
 
 // linkWords: what a stamp's link says, for her: "" when it is no news (not said, or well). The five values are the
 // shared model's (ivx manifests/ivx_plugin.art, PluginLink); each sentence says what is so and whether it is a fault,
-// so that she does not call a service that was never set up broken, nor promise one that says no.
+// so that she does not call a service that is not set up broken, nor promise one that says no. UNSET is only what no
+// switch of the person's can mend (ivx-controller, s-9421bfa0): what they switched off, or have not yet allowed, is
+// the plugin's own state and no link; so its sentence names no yes of theirs, and no "never".
 func linkWords(stamp protoreflect.Message) string {
 	f := stamp.Descriptor().Fields().ByName("link")
 	if f == nil || f.Enum() == nil {
@@ -1047,7 +1049,7 @@ func linkWords(stamp protoreflect.Message) string {
 	}
 	name := string(v.Name())
 	for suffix, words := range map[string]string{
-		"_LINK_UNSET":       "not set up: it was never set up in this car (an address, an account or the person's yes is missing). This is no fault; say that it is not set up.",
+		"_LINK_UNSET":       "not set up: something it needs is missing in this car (an address, an account). This is no fault; say that it is not set up.",
 		"_LINK_UNSIGNED":    "signed out: its sign-in has lapsed. The person signs in again on its card; nothing is broken.",
 		"_LINK_UNREACHABLE": "no answer: its service does not answer at the moment. It may come back; do not promise it.",
 		"_LINK_REFUSED":     "refused: its service says no (not allowed, or asked too often). Trying again now does not help.",
