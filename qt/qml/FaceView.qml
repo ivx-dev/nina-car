@@ -23,10 +23,13 @@ Item {
 
     // her look: one of her personas' faces (nina-card.js: the day's, until her panel tells her mood's)
     readonly property var personas: ["graphite", "contact", "inkblue", "booth", "snapshot", "sketch", "tinted", "porcelain"]
-    readonly property string persona: {
-        const d = new Date(), day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
+    // the look of a day, by the LOCAL date of this screen as Live's (nina-card.js): the process's own zone (TZ, else the
+    // machine's /etc/localtime); a machine with none counts in UTC, and then her look turns at UTC's midnight
+    function lookOn(d) {
+        const day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5);
         return personas[(day * 7 + d.getFullYear()) % personas.length];
     }
+    readonly property string persona: lookOn(new Date())
     // who stands in for her now (a persona package: her core says its face's folder on this machine and the name it is
     // called by): its frames, the same six; she herself: her own look
     readonly property string standInFace: Presenter.standIn.face || ""

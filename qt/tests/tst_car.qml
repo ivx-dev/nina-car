@@ -407,4 +407,14 @@ TestCase {
         fake.setState(st); fake.drop(); fake.up();
         tryVerify(() => !shown("car-flag"));
     }
+
+    // her look of the day turns at LOCAL midnight, as Live's (nina-card.js: names[(day * 7 + year) % 8], its day by the
+    // local date): five minutes before and after the 24th of December 2026 began, here
+    function test_22_herLookOfTheDayByTheLocalDate() {
+        car = createTemporaryObject(carC, tc);
+        const v = findChild(car, "view-nina");
+        compare(v.lookOn(new Date(2026, 11, 23, 23, 55)), "sketch", "the 23rd, day 357");
+        compare(v.lookOn(new Date(2026, 11, 24, 0, 5)), "snapshot", "the 24th, day 358, from local midnight");
+        compare(v.lookOn(new Date(2026, 0, 1, 0, 1)), v.personas[(1 * 7 + 2026) % 8], "the first day of a year is day 1");
+    }
 }
