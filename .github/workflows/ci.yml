@@ -59,10 +59,11 @@ jobs:
           # her served nodes' tests bind real ones; without the kernel's TIPC they are skipped, and that is said
           sudo modprobe tipc || echo "::warning::no TIPC on this runner: the tests of her served nodes are skipped"
           go vet -tags grpc,nosherpa ./... && go test -count=1 -tags grpc,nosherpa ./...
-          # the test build (the tag bench: its flag -judge names a judging package's folder) compiles, and a product has no such flag
+          # the test build (the tag bench: -judge names a judging package's folder, -hold a class asked first) compiles, and a product has neither flag
           go vet -tags grpc,nosherpa,bench ./cmd/nina-car-core
           go build -tags grpc,nosherpa -o /tmp/nina-car-core.product ./cmd/nina-car-core
           if /tmp/nina-car-core.product -judge /nowhere -home /nowhere 2>&1 | grep -q 'flag provided but not defined: -judge'; then echo "PASS a product has no -judge"; else echo "FAIL a product takes -judge"; exit 1; fi
+          if /tmp/nina-car-core.product -hold music -home /nowhere 2>&1 | grep -q 'flag provided but not defined: -hold'; then echo "PASS a product has no -hold"; else echo "FAIL a product takes -hold"; exit 1; fi
       - name: the shared messages are what ivx's file generates (ivx and artheia on main)
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler

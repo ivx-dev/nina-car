@@ -80,11 +80,23 @@ nothing of a seat is in her log: it has whether the observer answers, its source
 `cabin_seats`). A judging package's readings are answered from the stays.
 
 **What judges a class of deeds in the car** (`core/carcore/carworld`) is a package with no plugin and no code: its
-certified `host.yaml` declares, for its judging verb, the sets of atoms its answer may be, and that declaration is its
-question. Her car core loads it before any plugin attaches and answers its readings from her own process: of the
+certified `host.yaml` declares, for its judging verb, what its answer may be (as sets of atoms, or by families: of
+each family exactly one atom, of the free atoms any), and that declaration is its question. Her car core loads it before any plugin attaches and answers its readings from her own process: of the
 atoms it declares, those that hold in one snapshot of the car's world (one look at the car's state, one at the
-seats, and the thing the deed is on). Her core takes the answer only if it is exactly one declared set; anything
-else is no answer, and the deed does not go on. So a declaration is the product of what it asks.
+seats, and the thing the deed is on). Her core takes the answer only if it is one the declaration allows (exactly one
+declared set, or one atom of every family); anything else is no answer, and the deed does not go on. Written as
+sets, a declaration is the product of what it asks; families say the same in one line each.
+
+**Which classes need a judge is said by the car's rules, not by the judge** (her director's unit
+`ontology/policy/judging`: heating, cooling, climate, and every class under one of them). A deed of such a class is
+done by nobody while no judge of it is loaded, whatever became of the judge: never loaded, refused, a file that is
+no YAML at all, taken away. A product has no judge yet, so in a product these deeds are declined with her sentence.
+
+**A test build's two flags** (the build tag `bench`; a product has neither, and CI holds that): `-judge DIR[:DIR]`
+loads judging packages from folders at their own checksum, and `-hold CLASS[,CLASS]` puts every request for a
+plugin's deed of those classes to her director as one that came with no words of the person's own, so that it is
+held for their yes and her question is heard with her real model (which always quotes the person, so that nothing
+is held otherwise). Her log says of each that it was the bench (`sys bench_hold`).
 
 | Atom | Holds when |
 |---|---|

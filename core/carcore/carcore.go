@@ -67,6 +67,9 @@ type Options struct {
 	// with the build tag bench. A product's judge is the image's, at the checksum its listing pins (with the cabin's
 	// package).
 	BenchJudges []string
+	// BenchHold: a test build's too (-hold): her classes a plugin's deed of which is asked first (nina-core
+	// Config.HoldClasses). A product names none.
+	BenchHold []string
 	// Sound: she has a microphone and a voice on this device, through PipeWire (sound). Without it she is typed to.
 	Sound bool
 	// AudioPort: ivx-audiod's socket, where she asks for her turn to be heard; "": she asks nobody
@@ -172,6 +175,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
 		NoStandingYes: true,
+		HoldClasses:   o.BenchHold,
 		OnCard: func(v core.CardView) {
 			if tell := cards.Load(); tell != nil {
 				(*tell)(v)

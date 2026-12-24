@@ -32,7 +32,10 @@ func TestHerCarCoreLoadsAJudgeAndAnswersFromHerOwnSources(t *testing.T) {
 	home, empty := startHome(t), t.TempDir()
 	steward := filepath.Join("port", "testjudge", "steward", "rules", "build")
 	warden := filepath.Join("port", "testjudge", "warden", "rules", "build")
-	runningWith(t, Options{Home: home, Rules: []string{shipped(t, true)}, BenchJudges: []string{steward, warden, empty}}, func(c *Car) {
+	runningWith(t, Options{Home: home, Rules: []string{shipped(t, true)}, BenchJudges: []string{steward, warden, empty}, BenchHold: []string{"music"}}, func(c *Car) {
+		if got := c.K.Cfg.HoldClasses; len(got) != 1 || got[0] != "music" { // the test build's hold reaches her core as given
+			t.Errorf("the classes held for a yes: %v", got)
+		}
 		s := c.world.Snapshot(map[string]any{"thing": "rear_air"})
 		if !s.Holds("car(parked)") || !s.Holds("present(rear_seat)") || !s.Holds("present(driver_seat)") || !s.Holds("about(rear_air)") ||
 			s.Car.Source != carstate.SourceSM || s.Cabin.Source != "stand_in" || !s.Cabin.Answers ||

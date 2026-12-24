@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	core "github.com/nina-ai-dev/nina-core/core"
@@ -48,16 +50,15 @@ func Load(k *core.Core, w *World, logf func(kind string, data map[string]any), d
 			if b.Readings == nil {
 				return fmt.Errorf("it asks nothing of the car's world (no readings: in its host.yaml)")
 			}
-			for verb, declared := range b.Readings.Verbs {
-				for _, set := range declared {
-					for _, atom := range set {
-						if !Tells(atom) {
-							return fmt.Errorf("%s reads '%s', which her host cannot tell of the car", verb, atom)
-						}
+			sets = map[string][][]string{}
+			for _, verb := range append(slices.Collect(maps.Keys(b.Readings.Verbs)), slices.Collect(maps.Keys(b.Readings.Families))...) {
+				for _, atom := range b.Readings.Asked(verb) {
+					if !Tells(atom) {
+						return fmt.Errorf("%s reads '%s', which her host cannot tell of the car", verb, atom)
 					}
 				}
+				sets[verb] = [][]string{b.Readings.Asked(verb)}
 			}
-			sets = b.Readings.Verbs
 			return nil
 		},
 		Read: func(_ context.Context, _ string, args map[string]any) (string, error) {

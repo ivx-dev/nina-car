@@ -1,6 +1,7 @@
 package carworld
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"gopkg.in/yaml.v3"
@@ -103,36 +105,38 @@ func TestTheAnswerIsOfWhatIsDeclared(t *testing.T) {
 	}
 }
 
-// The stand-in that judges by the car's world (port/testjudge/steward): every atom it declares is one she can tell,
-// and for each of its zones, whoever sits in the rear, what she answers is exactly one of its sets (revisor: a
-// declaration is the product of what it asks; with three sets the driver's air was refused whenever somebody sat in
-// the rear). With no zone said it is none: no answer, and the deed does not go on.
-func TestTheStewardsDeclarationIsTheProductOfWhatItAsks(t *testing.T) {
+// The stand-in that judges by the car's world (port/testjudge/steward) declares what it reads by families (the
+// runtime's second form): of its zones exactly one, and somebody in the rear or not. Every atom it asks about is one
+// she can tell, and for each of its zones, whoever sits in the rear, what she answers is an answer of its families,
+// as the runtime itself reads it (revisor: written as sets, a declaration is the product of what it asks; with three
+// sets the driver's air was refused whenever somebody sat in the rear). With no zone said, or one it has no word
+// for, it is no answer: the deed does not go on.
+func TestTheStewardsAnswersAreAnswersOfItsFamilies(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "port", "testjudge", "steward", "rules", "build", "host.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var host struct {
-		Readings struct {
-			Verbs map[string][][]string `yaml:"verbs"`
-		} `yaml:"readings"`
+		Readings *ontolink.Readings `yaml:"readings"`
 	}
 	if err := yaml.Unmarshal(raw, &host); err != nil {
 		t.Fatal(err)
 	}
-	sets := host.Readings.Verbs["STEWARD_JUDGE"]
-	if len(sets) != 4 {
-		t.Fatalf("its sets: %v", sets)
+	const verb = "STEWARD_JUDGE"
+	asked := host.Readings.Asked(verb)
+	if len(host.Readings.Verbs) != 0 || !host.Readings.Has(verb) || len(asked) != 3 {
+		t.Fatalf("its declaration: by families, three atoms; got %+v, asked %v", host.Readings, asked)
 	}
-	one := func(answer []string) bool {
-		return slices.ContainsFunc(sets, func(set []string) bool { return slices.Equal(answer, slices.Sorted(slices.Values(set))) })
-	}
-	for _, set := range sets {
-		for _, a := range set {
-			if !Tells(a) {
-				t.Errorf("it declares %s, which she cannot tell", a)
-			}
+	for _, a := range asked {
+		if !Tells(a) {
+			t.Errorf("it asks about %s, which she cannot tell", a)
 		}
+	}
+	b := &ontolink.Bridge{Readings: host.Readings}
+	one := func(answer []string) bool {
+		out, _ := json.Marshal(map[string]any{"atoms": answer})
+		_, err := b.ReadAnswer(verb, out)
+		return err == nil
 	}
 	want := map[string]string{
 		"driver_air taken": "[about(driver_air) present(rear_seat)]", "driver_air empty": "[about(driver_air)]",
@@ -144,19 +148,22 @@ func TestTheStewardsDeclarationIsTheProductOfWhatItAsks(t *testing.T) {
 		for key, w := range want {
 			var thing, rear string
 			fmt.Sscanf(key, "%s %s", &thing, &rear)
-			got := snap(state, rear, thing).Answer(sets)
+			got := snap(state, rear, thing).Answer([][]string{asked})
 			if fmt.Sprint(got) != w || !one(got) {
-				t.Errorf("the car %s, %s, the rear %q: answered %v (one of its sets: %v), want %s", state, thing, rear, got, one(got), w)
+				t.Errorf("the car %s, %s, the rear %q: answered %v (an answer of its families: %v), want %s", state, thing, rear, got, one(got), w)
 			}
 		}
 		for _, rear := range []string{cabin.Taken, cabin.Empty} {
-			if got := snap(state, rear, "").Answer(sets); one(got) {
-				t.Errorf("no zone said, the rear %s: %v is one of its sets", rear, got)
+			if got := snap(state, rear, "").Answer([][]string{asked}); one(got) {
+				t.Errorf("no zone said, the rear %s: %v is an answer of its families", rear, got)
 			}
-			if got := snap(state, rear, "passenger_air").Answer(sets); one(got) {
-				t.Errorf("a zone it has no word for, the rear %s: %v is one of its sets", rear, got)
+			if got := snap(state, rear, "passenger_air").Answer([][]string{asked}); one(got) {
+				t.Errorf("a zone it has no word for, the rear %s: %v is an answer of its families", rear, got)
 			}
 		}
+	}
+	if one([]string{"about(driver_air)", "about(rear_air)"}) { // CONTROL: the runtime's check is a check
+		t.Error("two zones at once is an answer of its families")
 	}
 }
 

@@ -10,15 +10,16 @@ core loads it as it loads any judging package (`carworld.Load`) and answers its 
 | the driver's zone | anything | goes on to her director |
 | the rear's zone | somebody sits there | not done, with its sentence: the rear is theirs to set |
 | the rear's zone | empty, not known, or never told of | not done: no rule speaks, its judge "did not answer" |
-| no zone said, or one it has no word for | anything | not done: what holds is none of its sets |
+| no zone said, or one it has no word for | anything | not done: what holds is no answer of its declaration |
 
 **It is blunt on purpose: an empty rear and an unknown one are one to it.** No atom says that a seat is empty (the
 contract keeps that difference in the provider, as the audience's reading), so a stand-in of two rules cannot let the
 rear's air go on for an empty rear. A run that sees "the rear is empty and its air is refused" sees the stand-in, not
 a fault.
 
-Its four sets are the product of what it asks (each zone with and without somebody in the rear): her answer must be
-exactly one declared set, so with three sets the driver's own air was refused whenever somebody sat in the rear.
+Its readings are declared by families (the runtime's second form): of its zones exactly one holds, and somebody in
+the rear holds or does not, by itself. Written as sets it would be their product, four sets; with three the driver's
+own air was refused whenever somebody sat in the rear.
 
 - `rules/build`: the built package, which is what a test build's `-judge` is given (and `carcore`'s `BenchJudges`).
 - `build-rules.sh`: builds it (METISC: metis-lang's compiler; ONTOLOGY: the car personality's `domains/ontology`).

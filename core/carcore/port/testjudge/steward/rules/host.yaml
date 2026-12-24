@@ -4,12 +4,10 @@
 # each zone with and without somebody in the rear.
 readings:
   tool: car_readings
-  verbs:
+  families:
     STEWARD_JUDGE:
-      - ["about(driver_air)"]
-      - ["about(driver_air)", "present(rear_seat)"]
-      - ["about(rear_air)"]
-      - ["about(rear_air)", "present(rear_seat)"]
+      one_of: [["about(driver_air)", "about(rear_air)"]]
+      any_of: ["present(rear_seat)"]
 judges:
   verb: STEWARD_JUDGE
   go_on: go_on
