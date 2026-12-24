@@ -224,6 +224,14 @@ func readsOrActs(only bool) string {
 }
 
 // ReadPack reads dir (a plugin's nina/) and checks it: every fault is in the error.
+// NewerForm: a pack written in a later form than she reads. The one refusal of a pack a person can act on (a newer
+// Nina), so her answer to its Attach says it in these words; every other fault of a pack is for whoever made it.
+type NewerForm struct{ Has, Reads int }
+
+func (e NewerForm) Error() string {
+	return fmt.Sprintf("made for a newer Nina (form %d, she reads up to %d)", e.Has, e.Reads)
+}
+
 func ReadPack(dir string) (*Pack, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, "messages.binpb"))
 	if err != nil {
@@ -258,7 +266,7 @@ func ReadPack(dir string) (*Pack, error) {
 	} else if err := yaml.Unmarshal(b, &form); err == nil && form.Form != nil {
 		switch p.Form = *form.Form; {
 		case p.Form > Form:
-			return nil, fmt.Errorf("made for a newer Nina (form %d, she reads up to %d)", p.Form, Form)
+			return nil, NewerForm{Has: p.Form, Reads: Form}
 		case p.Form < 1:
 			return nil, fmt.Errorf("tools.yaml: form: %d is no form (a whole number from 1)", p.Form)
 		}

@@ -202,12 +202,13 @@ func TestNobodyAttachesAsHerOwnCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.up = true
-	if r, _ := a.attach(attachOf(p, "1")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK { // CONTROL
-		t.Fatalf("the control: %v", r.Reason)
+	// CONTROL: not refused. Its load is asked for and no worker here decides it, so she gives no answer yet
+	if r, err := a.attach(attachOf(p, "1")); r != nil || err == nil || len(a.work) != 1 {
+		t.Fatalf("the control: %v %v, %d loads asked for", r, err, len(a.work))
 	}
 	a.served[p.inst.ID] = &served{Served: Served{ID: p.inst.ID, Name: "timers"}}
-	if r, _ := a.attach(attachOf(p, "2")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH {
-		t.Errorf("an Attach under her own card's id: %v", r.Reason)
+	if r, err := a.attach(attachOf(p, "2")); err != nil || r.Reason != ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH || forAPerson(r.Why) != "" || !strings.Contains(r.Why, "timers") {
+		t.Errorf("an Attach under her own card's id: %v %v", r, err)
 	}
 }
 

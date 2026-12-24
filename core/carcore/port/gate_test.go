@@ -315,24 +315,31 @@ func TestGoingOfAClassItsRulesDoNotKeep(t *testing.T) {
 
 // A plugin whose pack reads well and whose rules her core then refuses is told so by its Attach's answer, with a
 // sentence for a person: "yes" to one she cannot use stood as ready on the Plugins card (claudia's run 1b, s-9421bfa0).
-// Her worker loads after the answer is begun, so the answer waits a moment for it.
+// Her worker loads after the answer is begun, so the answer waits a moment for it; and a yes that is not known is
+// not said: until the load is decided she gives no answer, and the node asks again.
 func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
 	if os.Getenv("RADIO_ROOT") != "" {
 		t.Skip("the real radio's folder is given: the changed test plugin is not it")
 	}
 	other := filepath.Dir(changed(t, "nina/readings.yaml", "music: {phase: [RadioPhase_RADIO_PLAYING]}", "cooking: {phase: [RadioPhase_RADIO_PLAYING]}"))
-	l, h, _ := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, other)
-	if l != nil {
-		t.Fatal("the changed plugin was taken")
+	l, h, long := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, other)
+	if l != nil || !strings.Contains(long, "cooking") {
+		t.Fatalf("the changed plugin was taken, or her log does not say why: %q", long)
 	}
 	a := h.a
 	a.cfg.Plugins = []string{other}
 	p := a.plugins[1]
-	refused := func(name string, r *ivx.PluginAttached) {
+	refused := func(name string, r *ivx.PluginAttached, err error) {
 		t.Helper()
-		if r.Reason != ivx.PluginReason_PluginReason_PLUGIN_REFUSED || !strings.HasPrefix(r.Why, "Nina cannot use it: its rules were not taken (") ||
-			!strings.Contains(r.Why, "cooking") {
-			t.Errorf("%s: %v %q", name, r.Reason, r.Reason.String()+" "+r.Why)
+		// the card's sentence is for a person in a car: what is wrong with the rules is in her log (long), not here
+		if err != nil || r.Reason != ivx.PluginReason_PluginReason_PLUGIN_REFUSED || r.Why != sayFault || forAPerson(r.Why) != "" {
+			t.Errorf("%s: %v %v", name, r, err)
+		}
+	}
+	none := func(name string, r *ivx.PluginAttached, err error) {
+		t.Helper()
+		if r != nil || err == nil {
+			t.Errorf("%s: %v %v, want no answer", name, r, err)
 		}
 	}
 	fresh := func(up bool) { // as before a process of it attaches: no start of it here, nothing decided
@@ -341,8 +348,8 @@ func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
 		a.mu.Unlock()
 	}
 	// the same process again (its node asks every 5 s while it is refused): by the load that was
-	r, _ := a.attach(attachOf(p, "1"))
-	refused("the process whose load was refused, again", r)
+	r, err := a.attach(attachOf(p, "1"))
+	refused("the process whose load was refused, again", r, err)
 
 	// a new process, her worker at work: the load is decided while the answer waits
 	fresh(true)
@@ -359,27 +366,42 @@ func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
 			}
 		}
 	}()
-	r, _ = a.attach(attachOf(p, "2"))
-	refused("a new process", r)
+	r, err = a.attach(attachOf(p, "2"))
+	refused("a new process", r, err)
 	close(stop)
 	<-worked
 
-	// her worker does not get to it in time: yes as before, and the refusal at the node's next Attach
+	// THE CARD NEVER SAYS READY: her worker takes a second to get to the load, and refuses it. The node asks
+	// again and again meanwhile: no answer each time, never a yes, and the refusal once it is known
 	fresh(true)
-	began := time.Now()
-	if r, _ = a.attach(attachOf(p, "3")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || r.Why != "" || time.Since(began) < loadWait {
-		t.Errorf("a load not decided in time: %v %q after %v", r.Reason, r.Why, time.Since(began))
+	go func() {
+		time.Sleep(time.Second)
+		(<-a.work)()
+	}()
+	asked := 0
+	for end := time.Now().Add(5 * time.Second); ; asked++ {
+		r, err = a.attach(attachOf(p, "3"))
+		if r != nil && r.Reason == ivx.PluginReason_PluginReason_PLUGIN_OK {
+			t.Fatalf("asked the %d. time while her load was not decided: she said yes", asked+1)
+		}
+		if r != nil || !time.Now().Before(end) {
+			break
+		}
 	}
-	(<-a.work)()
-	r, _ = a.attach(attachOf(p, "3"))
-	refused("the same process after its load was decided", r)
+	refused("the process whose load took a second", r, err)
+	if asked < 2 {
+		t.Errorf("asked %d times before the load was decided: the wait is not bounded as said", asked)
+	}
 
 	// another process of it after that one: the refusal of the one before is not its answer; its own load decides
 	a.mu.Lock()
 	p.cur = "" // as when the address of the one before went
 	a.mu.Unlock()
-	if r, _ = a.attach(attachOf(p, "3b")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK {
-		t.Errorf("a new process answered by the load of the one before: %v %q", r.Reason, r.Why)
+	began := time.Now()
+	r, err = a.attach(attachOf(p, "3b"))
+	none("a new process, its own load not decided", r, err)
+	if time.Since(began) < loadWait {
+		t.Errorf("its load was on its way and she gave no answer after %v: not waited for", time.Since(began))
 	}
 	(<-a.work)()
 
@@ -395,28 +417,62 @@ func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
 		a.mu.Unlock()
 		(<-a.work)()
 	}()
-	r, _ = a.attach(attachOf(p, "4"))
-	refused("a process whose address came before it was known", r)
+	r, err = a.attach(attachOf(p, "4"))
+	refused("a process whose address came before it was known", r, err)
 
-	// its address not seen at all yet: that cannot come while her answer is out, so the answer does not wait
+	// its address not seen at all yet: that cannot come while her answer is out: no answer, at once
 	fresh(false)
 	a.mu.Lock()
 	a.late = nil
 	a.mu.Unlock()
 	began = time.Now()
-	if r, _ = a.attach(attachOf(p, "5")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || time.Since(began) > loadWait/2 {
-		t.Errorf("an address not seen yet: %v after %v, want yes at once", r.Reason, time.Since(began))
+	r, err = a.attach(attachOf(p, "5"))
+	none("an address not seen yet", r, err)
+	if time.Since(began) > loadWait/2 {
+		t.Errorf("an address not seen yet: no answer only after %v, want at once", time.Since(began))
 	}
 
-	// CONTROL: the plugin as it is: yes, with no sentence, as soon as its load is decided
+	// CONTROL: the plugin as it is: yes, with no sentence, once its load is decided
 	_, h, why := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(changed(t, "", "", "")))
 	if why != "" {
 		t.Fatalf("CONTROL: the test plugin as it is, from a copy: %s", why)
 	}
 	a, p = h.a, h.a.plugins[1]
-	a.cfg.Plugins = []string{p.inst.Dir[:strings.LastIndex(p.inst.Dir, string(filepath.Separator))]}
-	if r, _ = a.attach(attachOf(p, "1")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || r.Why != "" {
-		t.Errorf("CONTROL: %v %q", r.Reason, r.Why)
+	a.cfg.Plugins = []string{filepath.Dir(p.inst.Dir)}
+	if r, err = a.attach(attachOf(p, "1")); err != nil || r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || r.Why != "" {
+		t.Errorf("CONTROL: %v %v", r, err)
+	}
+}
+
+// A pack that cannot be read is refused at its Attach in one way: a sentence for a person in the answer, and one row
+// in her log with what is wrong, for whoever can mend it. A pack of a newer form says so, the one fault a person can
+// act on; any other fault says only that it has one.
+func TestAPackThatCannotBeReadIsRefusedInOneWay(t *testing.T) {
+	for _, c := range []struct{ name, old, new, say, long string }{
+		{"a newer form", "form: 2", "form: 3", "Nina cannot read its part for her: made for a newer Nina (form 3, she reads up to 2).", "made for a newer Nina"},
+		{"a key she does not know", "form: 2", "form: 2\nshiny: true", sayFault, "shiny"},
+	} {
+		root := filepath.Dir(changed(t, "nina/tools.yaml", c.old, c.new))
+		var rows, attaches []string
+		a := &Agent{work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{},
+			cfg: Config{Plugins: []string{root}, Log: func(kind string, d map[string]any) {
+				switch kind {
+				case "plugin_refused":
+					rows = append(rows, fmt.Sprint(d["plugin"], ": ", d["why"]))
+				case "plugin_attach":
+					attaches = append(attaches, fmt.Sprint(d["reason"], ": ", d["said"]))
+				}
+			}}}
+		good, _ := ReadRecord([]string{"testdata"})
+		for i := 0; i < 3; i++ { // its node asks every 5 s
+			r, err := a.attach(&attachMsg{Plugin: good[0].ID, Name: good[0].Name, Start: "s1", Version: good[0].Version, Model: "0000000000000000"})
+			if err != nil || r.Reason != ivx.PluginReason_PluginReason_PLUGIN_REFUSED || r.Why != c.say || forAPerson(r.Why) != "" {
+				t.Fatalf("%s: %v %v, want refused with %q", c.name, r, err, c.say)
+			}
+		}
+		if len(rows) != 1 || !strings.Contains(rows[0], c.long) || !strings.HasPrefix(rows[0], good[0].Name+": ") || len(attaches) != 1 {
+			t.Errorf("%s: her log has %d rows of the refusal %q and %d of the attach, want one of each with %q", c.name, len(rows), rows, len(attaches), c.long)
+		}
 	}
 }
 

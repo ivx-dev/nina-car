@@ -514,10 +514,21 @@ func TestTheModelsWordCoversTheSizes(t *testing.T) {
 	say := func(model, start string) string {
 		m := attachOf(p, start)
 		m.Model = model
-		r, _ := a.attach(m)
+		r, err := a.attach(m)
+		if r == nil { // judged right and its load asked for: no worker here decides it, so she gives no answer yet
+			if err == nil || len(a.work) == 0 {
+				t.Fatalf("no answer, %v, and %d loads asked for", err, len(a.work))
+			}
+			<-a.work
+			a.mu.Lock()
+			p.cur = "" // as before this process attached
+			a.mu.Unlock()
+			return "taken, its load asked for"
+		}
 		return r.Reason.String()
 	}
-	if r := say(built, "1"); !strings.HasSuffix(r, "PLUGIN_OK") || strings.Contains(why, "bounds.options") {
+	const taken = "taken, its load asked for"
+	if r := say(built, "1"); r != taken || strings.Contains(why, "bounds.options") {
 		t.Errorf("CONTROL, built with the installed files: %s, %q", r, why)
 	}
 	// from form 2 on a node says the word that covers the sizes, or does not attach
@@ -533,7 +544,7 @@ func TestTheModelsWordCoversTheSizes(t *testing.T) {
 	if err := os.WriteFile(tools, []byte(strings.TrimPrefix(string(was), "form: 2\n")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r := say(bare, "2"); !strings.HasSuffix(r, "PLUGIN_OK") || !strings.Contains(why, "does not cover bounds.options") {
+	if r := say(bare, "2"); r != taken || !strings.Contains(why, "does not cover bounds.options") {
 		t.Errorf("the word of the messages alone, of a pack that says no form: %s, %q", r, why)
 	}
 	if err := os.WriteFile(tools, was, 0o644); err != nil {
@@ -570,23 +581,40 @@ func TestAnAttachThatIsRefused(t *testing.T) {
 		{"another's name", func(m *attachMsg) { m.Name = "cabin" }, "NO_SUCH"},
 		{"no start", func(m *attachMsg) { m.Start = "" }, "NO_SUCH"},
 		{"other messages", func(m *attachMsg) { m.Model = "0000000000000000" }, "OTHER_MODEL"},
-		{"CONTROL", func(*attachMsg) {}, "PLUGIN_OK"},
+		{"CONTROL", func(*attachMsg) {}, "none yet"}, // judged right, its load asked for; no worker here decides it
 	} {
 		m := attachOf(p, "1")
 		c.to(m)
-		r, _ := a.attach(m)
-		if !strings.HasSuffix(r.Reason.String(), c.want) {
-			t.Errorf("%s: %v", c.name, r.Reason)
+		r, err := a.attach(m)
+		if c.name == "CONTROL" {
+			if r != nil || err == nil {
+				t.Errorf("CONTROL: %v %v, want no answer while its load is not decided", r, err)
+			}
+		} else {
+			if err != nil || !strings.HasSuffix(r.Reason.String(), c.want) {
+				t.Fatalf("%s: %v %v", c.name, r, err)
+			}
+			// every no has one sentence for a person, its own, in words for a person in a car
+			if r.Why == "" || len(r.Why) > 159 || !strings.HasSuffix(r.Why, ".") || said[r.Why] != "" || forAPerson(r.Why) != "" {
+				t.Errorf("%s: its sentence %q (also said for %q; %s)", c.name, r.Why, said[r.Why], forAPerson(r.Why))
+			}
+			said[r.Why] = c.name
 		}
-		// every no has one sentence for a person, and a yes has none
-		if ok := c.name == "CONTROL"; (r.Why == "") != ok || len(r.Why) > 159 || (!ok && !strings.HasSuffix(r.Why, ".")) || said[r.Why] != "" {
-			t.Errorf("%s: its sentence %q (also said for %q)", c.name, r.Why, said[r.Why])
-		}
-		said[r.Why] = c.name
 		if loaded := len(a.work) > 0; loaded != (c.name == "CONTROL") {
 			t.Errorf("%s: loaded %v", c.name, loaded)
 		}
 	}
+}
+
+// forAPerson: what in a sentence of hers for the Plugins card is no word for a person in a car ("" nothing): a
+// file's name, a rule's or a field's name, a quoted word (ivx-controller, s-9421bfa0).
+func forAPerson(s string) string {
+	for _, bad := range []string{"_", "\"", "'", "`", "/", ".yaml", ".md", ".options", ".binpb", ".llp", "nina-", "{", "["} {
+		if strings.Contains(s, bad) {
+			return "it has " + bad
+		}
+	}
+	return ""
 }
 
 type attachMsg = ivx.PluginAttach
