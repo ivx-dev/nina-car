@@ -307,7 +307,11 @@ func TestPortLiveDeeds(t *testing.T) {
 		t.Fatalf("no station: %s %q", st, text)
 	}
 	// played: sent, then confirmed by the event
-	if st, text := r.play("Radio Paradise"); st != "sent" || !strings.Contains(text, "RADIO_STARTING") {
+	// The answer she is given names the station as the radio has it, its id and its name: what she then says of it
+	// she takes from there, not from her own plan (claudia's count on s-9421bfa0: once in twenty her words named
+	// another station than her call had started).
+	if st, text := r.play("Radio Paradise"); st != "sent" || !strings.Contains(text, "RADIO_STARTING") ||
+		!strings.Contains(text, `"station":"paradise"`) || !strings.Contains(text, `"name":"Radio Paradise"`) {
 		t.Fatalf("play: %s %q", st, text)
 	}
 	if took := r.settled(1, "confirmed"); took > 1500*time.Millisecond {

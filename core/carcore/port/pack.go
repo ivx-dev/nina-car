@@ -973,6 +973,9 @@ func (p *Pack) Sounds(state protoreflect.Message) bool {
 // Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp. A
 // plain number is always there: 0 is a value (0 degrees, 0 mm of rain), and on the wire it is not "set". What is not
 // known is a list with no element (Artheia has no optional), so a number left out would be read as not known.
+//
+// Of the stamp one thing is hers to read: how the plugin's own service or account does (PluginStamp.link), when that
+// is news. It stands where the stamp stood, under "service", in words she can say (linkWords).
 func Words(m protoreflect.Message) string {
 	b, err := json.Marshal(plain(m))
 	if err != nil {
@@ -988,6 +991,13 @@ func plain(m protoreflect.Message) map[string]any {
 	out := map[string]any{}
 	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if f.Message() != nil && f.Message().FullName() == stampType {
+			if w := linkWords(v.Message()); w != "" {
+				key := "service"
+				if m.Descriptor().Fields().ByName("service") != nil { // a field of its own by that name keeps it
+					key = "its_service"
+				}
+				out[key] = w
+			}
 			return true
 		}
 		one := func(v protoreflect.Value) any {
@@ -1021,6 +1031,32 @@ func plain(m protoreflect.Message) map[string]any {
 		out[string(f.Name())] = m.Get(f).Interface()
 	}
 	return out
+}
+
+// linkWords: what a stamp's link says, for her: "" when it is no news (not said, or well). The five values are the
+// shared model's (ivx manifests/ivx_plugin.art, PluginLink); each sentence says what is so and whether it is a fault,
+// so that she does not call a service that was never set up broken, nor promise one that says no.
+func linkWords(stamp protoreflect.Message) string {
+	f := stamp.Descriptor().Fields().ByName("link")
+	if f == nil || f.Enum() == nil {
+		return "" // a plugin built before the stamp had it
+	}
+	v := f.Enum().Values().ByNumber(stamp.Get(f).Enum())
+	if v == nil {
+		return ""
+	}
+	name := string(v.Name())
+	for suffix, words := range map[string]string{
+		"_LINK_UNSET":       "not set up: it was never set up in this car (an address, an account or the person's yes is missing). This is no fault; say that it is not set up.",
+		"_LINK_UNSIGNED":    "signed out: its sign-in has lapsed. The person signs in again on its card; nothing is broken.",
+		"_LINK_UNREACHABLE": "no answer: its service does not answer at the moment. It may come back; do not promise it.",
+		"_LINK_REFUSED":     "refused: its service says no (not allowed, or asked too often). Trying again now does not help.",
+	} {
+		if strings.HasSuffix(name, suffix) {
+			return words
+		}
+	}
+	return "" // not said, well, or a value of a later model: no news she can put in words
 }
 
 func number(k protoreflect.Kind) bool {

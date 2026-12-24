@@ -1,6 +1,7 @@
 package port
 
 import (
+	"encoding/json"
 	"flag"
 	"os"
 	"os/exec"
@@ -95,6 +96,48 @@ func TestARequestFitsOrGoesBack(t *testing.T) {
 	st := s["properties"].(map[string]any)["station"].(map[string]any)
 	if st["type"] != "string" || st["maxLength"] != 95 || s["required"].([]string)[0] != "station" {
 		t.Errorf("schema %v", s)
+	}
+}
+
+// How a plugin's own service does (its stamp's link) is hers to read when it is news: in words she can say, where
+// the stamp stood. Not said, or well: nothing, as before. Nothing else of the stamp is read.
+func TestTheStampsLinkInHerWords(t *testing.T) {
+	p := radioPack(t)
+	d := p.State.Reply.Fields()
+	stampOf := func(link string) *dynamicpb.Message {
+		s := dynamicpb.NewMessage(p.State.Reply)
+		st := s.Mutable(d.ByName("stamp")).Message()
+		sf := st.Descriptor().Fields()
+		st.Set(sf.ByName("start"), protoreflect.ValueOfString("s1"))
+		st.Set(sf.ByName("revision"), protoreflect.ValueOfUint64(7))
+		st.Set(sf.ByName("active"), protoreflect.ValueOfBool(true))
+		if link != "" {
+			st.Set(sf.ByName("link"), valueOf(enumValue(sf.ByName("link").Enum(), link)))
+		}
+		x := d.ByName(protoName("phase"))
+		s.Set(x, valueOf(enumValue(x.Enum(), "RADIO_STOPPED")))
+		return s
+	}
+	said := map[string]string{}
+	for link, begins := range map[string]string{
+		"": "", "PLUGIN_LINK_UNKNOWN": "", "PLUGIN_LINK_WELL": "",
+		"PLUGIN_LINK_UNSET": "not set up: ", "PLUGIN_LINK_UNSIGNED": "signed out: ",
+		"PLUGIN_LINK_UNREACHABLE": "no answer: ", "PLUGIN_LINK_REFUSED": "refused: ",
+	} {
+		var got map[string]any
+		w := Words(stampOf(link).ProtoReflect())
+		if err := json.Unmarshal([]byte(w), &got); err != nil {
+			t.Fatalf("%s: %q: %v", link, w, err)
+		}
+		service, _ := got["service"].(string)
+		if got["phase"] != "RADIO_STOPPED" || !strings.HasPrefix(service, begins) || (begins == "") != (service == "") ||
+			(begins == "" && len(got) != 1) || (begins != "" && len(got) != 2) {
+			t.Errorf("link %q: she reads %s, want service beginning %q and nothing else of the stamp", link, w, begins)
+		}
+		if service != "" && said[service] != "" {
+			t.Errorf("%s and %s read alike: %q", link, said[service], service)
+		}
+		said[service] = link
 	}
 }
 
