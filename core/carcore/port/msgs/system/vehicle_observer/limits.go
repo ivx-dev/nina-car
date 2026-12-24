@@ -6,13 +6,18 @@ import "github.com/perotheia/theia/go/limits"
 
 func init() {
 	limits.Set(map[string]limits.Field{
-		"system_vehicle_observer.CabinAir.zone":         {Count: 8},
-		"system_vehicle_observer.CabinSeat.position":    {Size: 15},
-		"system_vehicle_observer.CabinSeats.seat":       {Count: 8},
-		"system_vehicle_observer.CabinZone.celsius":     {Count: 1},
-		"system_vehicle_observer.CabinZone.fan_percent": {Count: 1},
-		"system_vehicle_observer.CabinZone.set_celsius": {Count: 1},
-		"system_vehicle_observer.CabinZone.zone":        {Size: 15},
-		"system_vehicle_observer.CarArea.cell":          {Count: 1},
+		"system_vehicle_observer.CabinAir.zone":           {Count: 8},
+		"system_vehicle_observer.CabinAirCan.zone":        {Size: 15},
+		"system_vehicle_observer.CabinAirCans.zone":       {Count: 8},
+		"system_vehicle_observer.CabinAirSet.fan_percent": {Count: 1},
+		"system_vehicle_observer.CabinAirSet.set_celsius": {Count: 1},
+		"system_vehicle_observer.CabinAirSet.zone":        {Size: 15},
+		"system_vehicle_observer.CabinSeat.position":      {Size: 15},
+		"system_vehicle_observer.CabinSeats.seat":         {Count: 8},
+		"system_vehicle_observer.CabinZone.celsius":       {Count: 1},
+		"system_vehicle_observer.CabinZone.fan_percent":   {Count: 1},
+		"system_vehicle_observer.CabinZone.set_celsius":   {Count: 1},
+		"system_vehicle_observer.CabinZone.zone":          {Size: 15},
+		"system_vehicle_observer.CarArea.cell":            {Count: 1},
 	})
 }
