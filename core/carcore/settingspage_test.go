@@ -331,7 +331,14 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		if status, body := do("dnd", "later"); status != 400 || !strings.Contains(body, "on or off") {
 			t.Errorf("a word that is neither: %d %s", status, body)
 		}
-		if status, body := do("dnd_spans", `[{"name":"Night","from":"22:00","to":"07:00","days":[1,2,3,4,5]}]`); status != 200 {
+		// A night that is not this one, whenever the test runs: its day is neither today, yesterday nor tomorrow (a
+		// night that holds now keeps the cabin quiet after the page's off, rightly, and the line below read 1 on any
+		// weekday after 22:00).
+		day := (int(time.Now().Weekday()) + 2) % 7
+		if day == 0 {
+			day = 1
+		}
+		if status, body := do("dnd_spans", `[{"name":"Night","from":"22:00","to":"07:00","days":[`+string(rune('0'+day))+`]}]`); status != 200 {
 			t.Errorf("the times of day: %d %s", status, body)
 		}
 		if status, body := do("dnd", "off"); status != 200 {
