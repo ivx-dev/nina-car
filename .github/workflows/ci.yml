@@ -20,8 +20,8 @@ env:
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f
   # her rules as the car's image ships them, the nina-narratives that image is built from (its domains/image.golden;
   # the plugin links its ontology beside it), and Live's, which the car refuses
-  PIN_CAR_PERSONALITY: 525c12509db8bdfef844e21ed2fdb50c92e34b0c
-  PIN_NARRATIVES: 3b0405dbe8de34546c81c03ad39cb78d9407d74b
+  PIN_CAR_PERSONALITY: da9729774d666d413f97e843667d4dc699bbc449
+  PIN_NARRATIVES: 9cd5de3bf112c0e30cf547e6063eaad0d47d2012
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
 
   # those of port's tests that know nothing of the stand-in's stations and times

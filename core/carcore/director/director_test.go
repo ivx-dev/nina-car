@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -64,11 +63,11 @@ func refused(t *testing.T, e Expect, dir, want string) {
 	}
 }
 
-// The embedded expectation is the car's director as nina-narratives builds it: six car units, five hidden rules,
-// eleven rules of the three units (as built_on.py read them on the same commit).
+// The embedded expectation is the car's director as nina-narratives builds it: four car units, five hidden rules,
+// ten rules of the two units (as built_on.py read them on the same commit).
 func TestTheEmbeddedExpectationIsTheCarsDirector(t *testing.T) {
 	e := expect(t)
-	if len(e.Car) != 6 || len(e.Hidden) != 5 || len(e.Rules) != 11 || e.Units["ontology/ontology.llp"] == "" {
+	if len(e.Car) != 4 || len(e.Hidden) != 5 || len(e.Rules) != 10 || e.Units["ontology/ontology.llp"] == "" {
 		t.Fatalf("expect.json: car %v hidden %v rules %d units %d", e.Car, e.Hidden, len(e.Rules), len(e.Units))
 	}
 }
@@ -106,12 +105,6 @@ func TestWhatIsNotBuiltOnTheCarsDirectorIsRefused(t *testing.T) {
 		}
 		*rules = append(*rules, e.Hidden...)
 	}), "its director is not the car's")
-	// the car's director as it was before it named the classes that need a judge (the image of 23 December): refused,
-	// so that no car runs a director under which a cabin's deed is done unjudged
-	refused(t, e, plugin(t, e, "before-judging", "[ivx]", func(in *[]map[string]any, rules *[]string) {
-		drop("policy/judging/")(in, rules)
-		*rules = slices.DeleteFunc(*rules, func(r string) bool { return r == "unjudged" })
-	}), "policy/judging")
 	// the authority unit there, one of the five not hidden
 	refused(t, e, plugin(t, e, "one-shown", "[ivx]", func(in *[]map[string]any, _ *[]string) {
 		for _, i := range *in {

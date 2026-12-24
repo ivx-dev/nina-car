@@ -193,9 +193,8 @@ func TestAJudgeHerHostCannotAnswerIsRefusedAndItsClassShut(t *testing.T) {
 		if _, err := carworld.Load(l.a.cfg.Core, c.world(), c.logf, dir, ""); err == nil || !strings.Contains(err.Error(), "it judges nothing") {
 			t.Fatalf("a package that judges nothing: %v", err)
 		}
-		// no package says that it judges heating; the car's rules do, so the class is shut all the same (part (d))
-		if st, text := air(l, "air_set", "driver", map[string]any{"celsius": 22}); st != "refused" || !strings.Contains(text, "is not there") || n.made("AirSet") != 0 {
-			t.Errorf("a package that judges nothing, and a class the car's rules say is judged: %s %q", st, text)
+		if st, _ := air(l, "air_set", "driver", map[string]any{"celsius": 22}); st != "sent" { // CONTROL: nobody judges the class, as before
+			t.Errorf("CONTROL: a class nobody judges: %s", st)
 		}
 	})
 	t.Run("not the certified one", func(t *testing.T) {

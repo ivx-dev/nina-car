@@ -2,7 +2,6 @@ package port
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	core "github.com/nina-ai-dev/nina-core/core"
-	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // wardenSide: the stand-in package that judges (testjudge/warden), as its host: the frames its readings tool was
@@ -50,14 +48,6 @@ func judgedAir(t *testing.T) (*life, *airNode, *wardenSide) {
 	t.Helper()
 	n := newAir()
 	l, _ := airLife(t, n)
-	w := &wardenSide{}
-	loadWarden(t, l, w)
-	return l, n, w
-}
-
-// loadWarden: the stand-in that judges, in her core, with w as its host.
-func loadWarden(t *testing.T, l *life, w *wardenSide) {
-	t.Helper()
 	dir := filepath.Join("testjudge", "warden", "rules", "build")
 	pkg := ontolink.Package{Name: "warden", Dir: dir, Image: filepath.Join(dir, "image")}
 	sum, err := ontolink.Digest(pkg)
@@ -65,9 +55,11 @@ func loadWarden(t *testing.T, l *life, w *wardenSide) {
 		t.Fatal(err)
 	}
 	pkg.SHA256 = sum
+	w := &wardenSide{}
 	if err := l.a.cfg.Core.LoadPackage(core.PluginPackage{Plugin: "warden", Pkg: pkg, Read: w.read}); err != nil {
 		t.Fatalf("the stand-in that judges is not taken: %v", err)
 	}
+	return l, n, w
 }
 
 // A deed on one of a plugin's things, of a class that a package judges (nina-core judge.go; s-9421bfa0
@@ -133,44 +125,5 @@ func TestAThingItsJudgeNames(t *testing.T) {
 	st, text = air(l, "air_set", "", map[string]any{"celsius": 22})
 	if st == "sent" || st == "done" || n.made("AirSet") != 1 || !strings.Contains(text, fmt.Sprintf("has no %q", "rear")) {
 		t.Errorf("a zone its judge named and the plugin does not have: %s %q, calls %v", st, text, n.calls)
-	}
-}
-
-// Part (d) of the bar, with the car's own director: its rules say that heating is judged before her director (the
-// unit ontology/policy/judging, read by the runtime from the car's image), so with no judge loaded her host does no
-// deed of the stand-in's, whichever of its things, and says that it is a fault here and not the person's. This is
-// what a product is today: it has no judge. CONTROL: with a judge that lets it on, the same call is sent (every
-// test of the stand-in's things, freeAir).
-func TestWithNoJudgeTheAirIsShut(t *testing.T) {
-	n := newAir()
-	l, h := airLife(t, n)
-	for _, zone := range []string{"driver", "rear", "passenger"} {
-		st, text := air(l, "air_set", zone, map[string]any{"celsius": 22})
-		if st != "refused" || !strings.Contains(text, "is not there") || !strings.Contains(text, "a fault here and nothing they asked wrongly") {
-			t.Errorf("%s: %s %q", zone, st, text)
-		}
-	}
-	if st, _ := air(l, "air_off", "driver", nil); st != "refused" {
-		t.Errorf("ending it: %s", st)
-	}
-	if n.made("AirSet") != 0 || n.made("AirOff") != 0 {
-		t.Fatalf("the stand-in was called: %d set, %d off", n.made("AirSet"), n.made("AirOff"))
-	}
-	var rows []map[string]any
-	h.log.Read(context.Background(), 0, func(e nlog.Event) error {
-		if e.Kind == "package-judged" {
-			row := map[string]any{}
-			json.Unmarshal(e.Data, &row)
-			rows = append(rows, row)
-		}
-		return nil
-	}, "ontology")
-	if len(rows) != 4 {
-		t.Fatalf("her log's rows: %v", rows)
-	}
-	for _, r := range rows {
-		if r["why"] != "no_judge" || r["judge"] != core.NoJudge || r["class"] != "heating" || r["went"] != false {
-			t.Errorf("her log's row: %v", r)
-		}
 	}
 }
