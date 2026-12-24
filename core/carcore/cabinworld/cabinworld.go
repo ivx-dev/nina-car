@@ -72,7 +72,63 @@ func New(look func() cabin.Look) *Domain {
 	d.B.Offer(&sw.Port{Name: "place_mood", One: "M", Keys: func() [][]string { return nil },
 		Src: func([]string) sw.Source { return sw.Source{Kind: "prior"} },
 		P:   func([]string) (float64, bool) { return 0, false }})
+	// quiet: the probability that quiet is asked, as a home's world offers it (nina-home home/quiet.go): here by
+	// do-not-disturb alone (a car has no narration level). Nothing set: no key, and a world never told keeps its hash.
+	d.B.Offer(&sw.Port{Name: "quiet",
+		Keys: func() [][]string {
+			if w.Var(Self, DND) == nil {
+				return nil
+			}
+			return [][]string{{}}
+		},
+		Src: func([]string) sw.Source {
+			if v := w.Var(Self, DND); v != nil {
+				return v.Src
+			}
+			return sw.Source{}
+		},
+		P: func([]string) (float64, bool) { return d.quiet() }})
 	return d
+}
+
+// Self is her own entry in her world, and DND its one variable in a cabin: do-not-disturb, on or off, the person's
+// switch on her settings page (the same event and the same variable as in a home's world: nina-core core/quiet.go
+// applies it, core/dnd.go keeps the switch and its times of day).
+const (
+	Self = "nina"
+	DND  = "dnd"
+)
+
+// setDND: do-not-disturb is ON or not, by REF (where it was set). The world's lock is held.
+func (d *Domain) setDND(on bool, ref string, now float64) {
+	w := d.W
+	if w.Entries[Self] == nil {
+		w.Add(&sw.Entry{ID: Self, Kind: sw.KAgent, Name: "Nina"})
+	}
+	if w.Var(Self, DND) == nil {
+		w.Declare(Self, DND, sw.VCat, []string{"on", "off"}, sw.Belief{"off": 1})
+	}
+	k := "off"
+	if on {
+		k = "on"
+	}
+	w.SetCat(Self, DND, sw.Belief{k: 1}, sw.Source{Kind: "person", Ref: ref}, now)
+}
+
+// quiet: the probability that quiet is asked now, and whether the person ever said.
+func (d *Domain) quiet() (float64, bool) {
+	v := d.W.Var(Self, DND)
+	if v == nil {
+		return 0, false
+	}
+	return v.P("on"), true
+}
+
+// Quiet: quiet, with the world's lock taken.
+func (d *Domain) Quiet() (float64, bool) {
+	d.W.Lock()
+	defer d.W.Unlock()
+	return d.quiet()
 }
 
 // place: the place's mode as the seats say it now, whether it is known, and the observer's source. Somebody on any
@@ -103,10 +159,19 @@ func (d *Domain) place() (mode string, known bool, source string) {
 }
 
 // Take folds an event: the neutral kinds on her world; a settle answers what fell due, the watches that fired and
-// each member's lines. A cabin has no kind of its own.
+// each member's lines. A cabin's one kind beside them is dnd, the person's do-not-disturb, as a home's world takes it.
 func (d *Domain) Take(ev sw.Event) (sw.Out, error) {
 	if ok, err := sw.ApplyNeutral(d.W, ev); ok || err != nil {
 		return sw.Out{}, err
+	}
+	if ev.Kind == DND {
+		if ev.Value != "on" && ev.Value != "off" {
+			return sw.Out{}, fmt.Errorf("cabin: dnd %q: on or off", ev.Value)
+		}
+		d.W.Lock()
+		defer d.W.Unlock()
+		d.setDND(ev.Value == "on", ev.Ref, ev.At)
+		return sw.Out{}, nil
 	}
 	if ev.Kind != "settle" {
 		return sw.Out{}, fmt.Errorf("cabin: unknown event kind %q", ev.Kind)

@@ -91,6 +91,12 @@ func TestInACarHerModelIsToldOfHerTimersAndOfNoHome(t *testing.T) {
 	if got := strings.Join(names, " "); got != "home_timers" {
 		t.Errorf("the tools her model is sent: %s", got)
 	}
+	// What her core knows by itself is her silent context since she has her voice in a car (the timers set, what is
+	// before them): its lines are counted below as everything else. The HEADING over them is her dialogue's
+	// (fsttm-live internal/live: "HOME (reported by the home's systems …"), the same for every host today: owed, its
+	// word for the place (ivx-controller's ruling: after the presentation). It is taken out here and nothing else is.
+	const heading = "HOME (reported by the home's systems since your last turn; for you, not to announce):"
+	body = strings.ReplaceAll(body, heading, "")
 	// "home" stands only in her tool's name, which stays (the composition's)
 	if m := regexp.MustCompile(`(?i)music|\bMPD\b|player|habit|home_read|home(_timers)?`).FindAllString(body, -1); len(m) != strings.Count(body, "home_timers") {
 		t.Errorf("words of a home, her music or her habits in what her model is sent: %v", m)

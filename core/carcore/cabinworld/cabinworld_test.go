@@ -182,3 +182,50 @@ func TestAnEmptyCabinRestores(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Do not disturb in a cabin: the person's switch is an event of her world, as in a home's; quiet is not known until
+// it was ever set (and a world never told keeps its hash), then on or off by the last word, with where it was set.
+// A value that is neither is refused and changes nothing. A snapshot keeps it.
+func TestDoNotDisturbIsTheCabinsQuiet(t *testing.T) {
+	d := New(nil)
+	never := d.Hash()
+	if p, known := d.Quiet(); known || p != 0 {
+		t.Fatalf("quiet before anybody said: %v, known %v", p, known)
+	}
+	if _, err := d.Take(sw.Event{At: 10, Kind: "dnd", Value: "later", Ref: "settings"}); err == nil {
+		t.Fatal("a do-not-disturb that is neither on nor off was taken")
+	}
+	if d.Hash() != never {
+		t.Fatal("a refused event changed her world")
+	}
+	if _, err := d.Take(sw.Event{At: 20, Kind: "dnd", Value: "on", Ref: "settings"}); err != nil {
+		t.Fatal(err)
+	}
+	if p, known := d.Quiet(); !known || p != 1 {
+		t.Fatalf("quiet after on: %v, known %v", p, known)
+	}
+	if v := d.W.Var(Self, DND); v == nil || v.Src.Kind != "person" || v.Src.Ref != "settings" {
+		t.Fatalf("who said it: %+v", v)
+	}
+	on := d.Hash()
+	if on == never {
+		t.Fatal("her world's hash does not move with do-not-disturb")
+	}
+	snap, err := d.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Take(sw.Event{At: 30, Kind: "dnd", Value: "off", Ref: "settings"}); err != nil {
+		t.Fatal(err)
+	}
+	if p, known := d.Quiet(); !known || p != 0 {
+		t.Fatalf("quiet after off: %v, known %v", p, known)
+	}
+	again := New(nil)
+	if err := again.Restore(snap); err != nil {
+		t.Fatal(err)
+	}
+	if p, known := again.Quiet(); !known || p != 1 || again.Hash() != on {
+		t.Fatalf("after a restore: quiet %v, known %v", p, known)
+	}
+}

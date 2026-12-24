@@ -301,6 +301,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
+	// Her core's voice is her dialogue, as in Nina Live (its app: k.SetVoice(d)): what her core has to say by itself
+	// reaches her (a timer's ring is an urgent note: said at the next free floor whether she is talking or asleep),
+	// what it knows is her silent context (the timers set, the time), and its settings are told to her panel's
+	// pages. Without it her core's notes reached nobody in a car (claudia, 24 December 2026: a ring right to the
+	// second that no one heard).
+	k.SetVoice(d)
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	// her panel's actions her dialogue does not know: a press on one of her cards, and who is here (the owner's)
 	tellCards, press := askedCards(d, k)
@@ -309,9 +315,21 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		if ok, err := press(action, arg); ok {
 			return true, err
 		}
-		return who.Action(action, arg)
+		if ok, err := who.Action(action, arg); ok {
+			return true, err
+		}
+		if coreActions[action] { // her settings, kept by her core as in Nina Live (nina-core core/settings.go)
+			return k.Action(action, arg)
+		}
+		return false, nil
 	}
 	who.start()
+	// Her settings as Nina Live's page (settingspage.go), served where the car has it installed (a plugin of IVI Core
+	// that says served_by: nina): the page's calls answered by her panel inside this process.
+	if agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID) {
+		serveSettings(agent, d.PanelCall, d.Subscribe,
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
 	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a
 	// seat's reading is for a log. A judging package's readings are answered from the stays (carworld).
@@ -327,6 +345,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	return car, nil
 }
+
+// coreActions: her panel's actions that her core takes in a car, from any of her screens: do not disturb and its
+// times of day. (Her greeting is off in a car until it was tried there; her look and her temperament choose among
+// her moods' faces, which a car does not run: its faces are the view's own.)
+var coreActions = map[string]bool{"dnd": true, "dnd_spans": true}
 
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
 // configuration and no environment selects another source, so a product cannot read a stand-in's word.)

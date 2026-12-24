@@ -84,14 +84,16 @@ func TestInACarHerTimersAreSetRingAndOutliveARestart(t *testing.T) {
 			t.Errorf("her timers after the ring: %s", got)
 		}
 	})
-	said := false // she is told to say the ring, as a note of her own
+	// she is told to say the ring, as a note of her own, and it REACHED HER VOICE as an urgent note (said at the next
+	// free floor whether she is talking or asleep): her core has her dialogue as its voice in a car
+	said := false
 	for _, n := range rows(t, home, "view", "note") {
-		var d struct{ Level, Text string }
+		var d struct{ Level, Text, Voice string }
 		json.Unmarshal([]byte(n), &d)
-		said = said || (d.Level == "urgent" && strings.Contains(d.Text, "tea"))
+		said = said || (d.Level == "urgent" && strings.Contains(d.Text, "tea") && d.Voice == "note:urgent")
 	}
 	if !said {
-		t.Errorf("no urgent note of hers says the ring: %v", rows(t, home, "view", "note"))
+		t.Errorf("no urgent note of hers that reached her voice says the ring: %v", rows(t, home, "view", "note"))
 	}
 	if s := strings.Join(rows(t, home, "sys", "rules_director"), "\n"); !strings.Contains(s, `"world":"cabin"`) {
 		t.Errorf("her log does not say that her director has the cabin's world: %s", s)

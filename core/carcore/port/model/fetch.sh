@@ -3,10 +3,11 @@
 # on main: system.ivx_plugin, the messages every plugin shares; system.nina_port, Nina's node; and the models of her
 # own cards, system.nina_timers and system.nina_narration (their text is hers to decide: a change is proposed to ivx,
 # s-c79583d8); and system.vehicle_observer, what the Vehicle Observer answers (she asks it who sits where:
-# carcore/cabin). They are not kept in this repository. A change of them is made in ivx; CI then finds that msgs/ is not
+# carcore/cabin); and system.nina_page, the two messages of a card that she serves as a page of Nina Live's (her
+# settings: carcore/settingspage.go). They are not kept in this repository. A change of them is made in ivx; CI then finds that msgs/ is not
 # what they generate, and gen.sh is run.
 set -eu
-for p in ivx_plugin nina_port nina_timers nina_narration vehicle_observer; do
+for p in ivx_plugin nina_port nina_timers nina_narration vehicle_observer nina_page; do
     mkdir -p "$1/system/$p"
     curl -fsSL --retry 3 -o "$1/system/$p/package.art" "https://raw.githubusercontent.com/ivx-dev/ivx/main/manifests/$p.art"
 done
