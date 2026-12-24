@@ -96,6 +96,8 @@ github.com/nina-ai-dev/nina-core v0.0.0-20261224070753-b994eb5c8097 h1:E/Zypwunw
 github.com/nina-ai-dev/nina-core v0.0.0-20261224070753-b994eb5c8097/go.mod h1:OjqHybIN7KxKYNM4B18Uv2vJ3qhj2p+9bKzBLsTaT10=
 github.com/nina-ai-dev/nina-core v0.0.0-20261224072423-66016df71d82 h1:JBws5yZnc6H9cVPReilHEcNaR8s+stM6BALX/4gi8u4=
 github.com/nina-ai-dev/nina-core v0.0.0-20261224072423-66016df71d82/go.mod h1:Tq/aXW5XBBiF3PCEsWyfCtBNuHSrm53pkzW0Q6Ow+tE=
+github.com/nina-ai-dev/nina-core v0.0.0-20261224073250-6d734a7a66b7 h1:EnbUgfOGOh7DaW4GKQHtiXJpA6Jimhdmen7cZ7Xg+2Y=
+github.com/nina-ai-dev/nina-core v0.0.0-20261224073250-6d734a7a66b7/go.mod h1:Tq/aXW5XBBiF3PCEsWyfCtBNuHSrm53pkzW0Q6Ow+tE=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5/go.mod h1:lkq4DzIS//kflT/Ccdx8uwUslIwE1RKsbOrssdpVc6Y=
 github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482 h1:JdLCqJmQWDop7cax58mDhq5Rf4cy/S3JWU3mylIFv0w=

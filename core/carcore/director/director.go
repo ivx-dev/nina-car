@@ -6,11 +6,11 @@
 // build of workspaces/car at the pinned commit, and embedded (expect.json):
 //
 //   - Units: every ontology unit the director includes, with its key (the compiler's, in the image's lock): the car's
-//     four (policy/authority and policy/driving, each with its facts) among them. An image whose unit is missing or
+//     six (policy/authority, policy/driving and policy/judging, each with its facts) among them. An image whose unit is missing or
 //     has another key was built with another ontology than her core's, or on another director.
 //   - Hidden: the rules the car's director hides from her ontology (its include's hiding list): the lock must hide
 //     them and the director's program must not have them.
-//   - Rules: the rules of the car's two units: the director's program must have each.
+//   - Rules: the rules of the car's three units: the director's program must have each.
 //
 // This catches a wrong build or a wrong plugin. It is no protection against somebody who writes the image: the image's
 // integrity is the platform's (the read-only image, later a signature).
@@ -40,7 +40,7 @@ type Expect struct {
 	Units      map[string]string `json:"units"`      // ontology unit (as the lock names it) → its key
 	Car        []string          `json:"car"`        // the car's own units among them (named in a refusal)
 	Hidden     []string          `json:"hidden"`     // rules the director hides from her ontology
-	Rules      []string          `json:"rules"`      // rules of the car's two units
+	Rules      []string          `json:"rules"`      // rules of the car's three units
 }
 
 // Embedded is the expectation nina-car was built with.
@@ -49,7 +49,7 @@ func Embedded() (Expect, error) {
 	if err := json.Unmarshal(embedded, &e); err != nil {
 		return e, fmt.Errorf("the car's director expectation: %w", err)
 	}
-	if len(e.Units) == 0 || len(e.Hidden) == 0 || len(e.Rules) == 0 || len(e.Car) != 4 {
+	if len(e.Units) == 0 || len(e.Hidden) == 0 || len(e.Rules) == 0 || len(e.Car) != 2*len(carUnits) {
 		return e, fmt.Errorf("the car's director expectation is incomplete (regenerate it: nina-car-director-expect)")
 	}
 	return e, nil
@@ -288,10 +288,12 @@ func ruleNames(path string) (map[string]bool, error) {
 
 var ruleDecl = regexp.MustCompile(`(?m)^\s*([a-z][a-z0-9_]*)\s*\[[a-z]+\]\s*:`)
 
-// carUnits: the car's two units, each with its facts, as the director's lock names them.
-var carUnits = []string{"policy/authority/", "policy/driving/"}
+// carUnits: the car's three units, each with its facts, as the director's lock names them. judging: her classes a
+// deed of which is judged before her director (her host does none of them while nothing judges it; part (d) of the
+// bar on the cabin's first deed).
+var carUnits = []string{"policy/authority/", "policy/driving/", "policy/judging/"}
 
-// Generate reads what the car's director is from nina-narratives (its two units' sources) and from its own build of
+// Generate reads what the car's director is from nina-narratives (its three units' sources) and from its own build of
 // workspaces/car (img: the built image's folder, built by metisc from that checkout).
 func Generate(narratives, img, rev string) (Expect, error) {
 	e := Expect{Narratives: rev, Image: strings.TrimPrefix(filepath.Ext(img), ".v-"), Units: map[string]string{}}
@@ -332,14 +334,14 @@ func Generate(narratives, img, rev string) (Expect, error) {
 	}
 	sort.Strings(e.Car)
 	sort.Strings(e.Hidden)
-	if len(e.Car) != 4 {
-		return e, fmt.Errorf("%s: the car's units in its director's lock are %v, not four", img, e.Car)
+	if len(e.Car) != 2*len(carUnits) {
+		return e, fmt.Errorf("%s: the car's units in its director's lock are %v, not %d", img, e.Car, 2*len(carUnits))
 	}
 	if len(e.Hidden) == 0 {
 		return e, fmt.Errorf("%s: its director hides nothing of her ontology: it is not the car's", img)
 	}
 	seen := map[string]bool{}
-	for _, u := range []string{"ontology/policy/authority/authority.llp", "ontology/policy/driving/driving.llp"} {
+	for _, u := range []string{"ontology/policy/authority/authority.llp", "ontology/policy/driving/driving.llp", "ontology/policy/judging/judging.llp"} {
 		src, err := os.ReadFile(filepath.Join(narratives, u))
 		if err != nil {
 			return e, err

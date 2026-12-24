@@ -109,6 +109,18 @@ func airLife(t *testing.T, n *airNode) (*life, *herSide) {
 	return l, h
 }
 
+// freeAir: the stand-in with things, and beside it a judge that lets every deed on one of its things go on (the
+// warden, answering "its own" for each). Its class is heating, which the car's rules say is judged before her
+// director: with no judge loaded her host does none of its deeds (part (d) of the bar; TestWithNoJudgeTheAirIsShut),
+// so what these tests are about, the port's handling of things, is behind a judge as it is in a car.
+func freeAir(t *testing.T, n *airNode) (*life, *herSide) {
+	t.Helper()
+	l, h := airLife(t, n)
+	w := &wardenSide{say: func(map[string]any) string { return `{"atoms":["own_thing"]}` }}
+	loadWarden(t, l, w)
+	return l, h
+}
+
 // laters: how her deeds that were only sent ended, in order: "status text".
 func (h *herSide) laters() (out []string) {
 	h.log.Read(context.Background(), 0, func(e nlog.Event) error {
@@ -151,7 +163,7 @@ func air(l *life, tool, zone string, more map[string]any) (string, string) {
 // test: with one open deed for the plugin the first ended as not known when the second was sent.
 func TestDeedsOnTwoThingsStandSideBySide(t *testing.T) {
 	n := newAir()
-	l, h := airLife(t, n)
+	l, h := freeAir(t, n)
 	for _, zone := range []string{"rear", "driver"} {
 		if st, text := air(l, "air_set", zone, map[string]any{"celsius": 22}); st != "sent" {
 			t.Fatalf("%s: %s %q", zone, st, text)
@@ -185,7 +197,7 @@ func TestDeedsOnTwoThingsStandSideBySide(t *testing.T) {
 // older one's place, which ends as not known, never as failed.
 func TestTheSameSettingOfTheSameThingIsDisplaced(t *testing.T) {
 	n := newAir()
-	l, h := airLife(t, n)
+	l, h := freeAir(t, n)
 	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
 		t.Fatal(st, text)
 	}
@@ -213,7 +225,7 @@ func TestTheSameSettingOfTheSameThingIsDisplaced(t *testing.T) {
 // dial) ends the deed as not known, at once, and she is told to say that; it is neither failed nor left to run out.
 func TestAStateThatCannotBeSeenEndsADeedAsNotKnown(t *testing.T) {
 	n := newAir()
-	l, h := airLife(t, n)
+	l, h := freeAir(t, n)
 	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
 		t.Fatal(st, text)
 	}
@@ -232,17 +244,20 @@ func TestAStateThatCannotBeSeenEndsADeedAsNotKnown(t *testing.T) {
 	}
 }
 
-// A thing the plugin does not have, or none said: nobody is asked and nothing is called; she is given the things
-// it has, and told not to choose one.
+// A thing the plugin does not have, or none said: nothing is called; she is given the things it has, and told not
+// to choose one. One it does not have is refused before anybody is asked. With none said, a deed of a judged class
+// (the stand-in's is one, in a car) is put to its judge first, who may name the thing; named by nobody, the call
+// refuses it with the same words, as a deed that did not work. The refusal at once for a class nobody judges has
+// no test here any more: a car has no plugin with things whose class is not judged.
 func TestAThingThePluginDoesNotHave(t *testing.T) {
 	n := newAir()
-	l, _ := airLife(t, n)
-	for _, c := range []struct{ zone, want string }{
-		{"kitchen", `has no "kitchen". It has: driver, passenger, rear.`},
-		{"", `which of Test Air's it is about, and none was said. It has: driver, passenger, rear.`},
+	l, _ := freeAir(t, n)
+	for _, c := range []struct{ zone, status, want string }{
+		{"kitchen", "refused", `has no "kitchen". It has: driver, passenger, rear.`},
+		{"", "failed", `which of Test Air's it is about, and none was said. It has: driver, passenger, rear.`},
 	} {
 		st, text := air(l, "air_set", c.zone, map[string]any{"celsius": 22})
-		if st != "refused" || !strings.Contains(text, c.want) || !strings.Contains(text, "do not choose one") {
+		if st != c.status || !strings.Contains(text, c.want) || !strings.Contains(text, "do not choose one") {
 			t.Errorf("zone %q: %s %q", c.zone, st, text)
 		}
 	}
@@ -258,7 +273,7 @@ func TestAThingThePluginDoesNotHave(t *testing.T) {
 // by its rules and not called, and for the driver's it is done.
 func TestItsRulesReadTheThingTheDeedIsAbout(t *testing.T) {
 	n := newAir()
-	l, _ := airLife(t, n)
+	l, _ := freeAir(t, n)
 	if st, text := air(l, "air_off", "rear", nil); st != "refused" || n.made("AirOff") != 0 {
 		t.Errorf("off for the rear, which is off: %s %q, %d calls", st, text, n.made("AirOff"))
 	}
@@ -372,7 +387,7 @@ func TestWhatItIsAboutIsAClassOfHers(t *testing.T) {
 // when the state shows a thing, forgotten when the state has it no more.
 func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
 	n := newAir()
-	l, h := airLife(t, n)
+	l, h := freeAir(t, n)
 	l.look()
 	rows := func() (out []string) {
 		h.mu.Lock()
@@ -424,7 +439,7 @@ func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
 // car is not known too, and that she says.
 func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
 	n := newAir()
-	l, h := airLife(t, n)
+	l, h := freeAir(t, n)
 	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
 		t.Fatal(st, text)
 	}

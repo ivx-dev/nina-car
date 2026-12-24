@@ -1,6 +1,6 @@
 {
-  "narratives": "cb2fad9",
-  "image": "6aa13a775e1d",
+  "narratives": "3b0405d",
+  "image": "8f554273a5a4",
   "units": {
     "behavior/activity/activity.llp": "b6fcc38e83159d7dd75bc28d823cb49c5fbe90300bb3a853cf691a002e917868",
     "behavior/activity/facts.llp": "77bae6792d2932d7a5a35c0f97cc36353321ded31a3b47bc0f8ea9fa33d3b8ac",
@@ -35,6 +35,8 @@
     "ontology/policy/authority/facts.llp": "440836c9d359a13e435006b83f3ed470dcaf52a916574ee7b5a0e9b9de5899af",
     "ontology/policy/driving/driving.llp": "b134fd3c365825e59ea5d8158befd81e6056578afb2ea3172024e045ec54cef6",
     "ontology/policy/driving/facts.llp": "1dbac374bd0f489fa851118fedb19cefd75bf9e7b0d61cb07f9de166ad430ff3",
+    "ontology/policy/judging/facts.llp": "c213672c6cee8f8c43b8c7ebdc6842b7c8a3627f2da3227de052dab186fc3888",
+    "ontology/policy/judging/judging.llp": "c2062204768b76b5327daa556eebfe1e5d0621bb1756b7b6586601ca05df5231",
     "policy/evidence/evidence.llp": "48d8b5df716253c9a992adbc4e77723e7a49e5851a0c18047e7c640fb52dd8b8",
     "policy/evidence/facts.llp": "441f19d8f4f2fbbe7135cbeba2e8d77e91d5dbb8fa2ffe9a277aef218d7ddf1c",
     "policy/security/facts.llp": "09b74519c2f87e9052c6537bedddd7db7e66c6956aaf3acd7bbc4118ad71c752",
@@ -44,7 +46,9 @@
     "ontology/policy/authority/authority.llp",
     "ontology/policy/authority/facts.llp",
     "ontology/policy/driving/driving.llp",
-    "ontology/policy/driving/facts.llp"
+    "ontology/policy/driving/facts.llp",
+    "ontology/policy/judging/facts.llp",
+    "ontology/policy/judging/judging.llp"
   ],
   "hidden": [
     "answered",
@@ -59,6 +63,7 @@
     "not_their_yes",
     "put_shown",
     "put_spoken",
+    "unjudged",
     "vouched",
     "vouched_always",
     "vouched_once",
