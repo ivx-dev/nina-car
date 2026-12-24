@@ -1,7 +1,7 @@
 {
  "format": "metis-sidecar/1",
  "catalog": "web_radio",
- "key": "944caeb84a46d81fedc50886fbe23e8f8981c03732b791cad97ba7c0eb908f70",
+ "key": "9627230cb701c35a90c7ecf34e9bc1bdd8c255d2b0347337aaba3a7fb12e6638",
  "extensions": [],
  "init": {},
  "steps": 0,
@@ -11,12 +11,12 @@
  "events": [
   {
    "i": 0,
-   "canon": 1,
+   "canon": 2,
    "name": "play",
    "rule": "play",
    "kind": "clause",
    "stage": "serve",
-   "line": "The radio plays what was asked."
+   "line": "A play is the radio's to try."
   },
   {
    "i": 1,
@@ -25,11 +25,20 @@
    "rule": "next",
    "kind": "clause",
    "stage": "serve",
-   "line": "Another station."
+   "line": "Another station, while the radio is on."
   },
   {
    "i": 2,
-   "canon": 2,
+   "canon": 1,
+   "name": "next_none",
+   "rule": "next_none",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The radio is off: there is no station to leave."
+  },
+  {
+   "i": 3,
+   "canon": 3,
    "name": "stop",
    "rule": "stop",
    "kind": "clause",
@@ -37,8 +46,8 @@
    "line": "The radio stops."
   },
   {
-   "i": 3,
-   "canon": 3,
+   "i": 4,
+   "canon": 4,
    "name": "stop_none",
    "rule": "stop_none",
    "kind": "clause",
@@ -68,7 +77,7 @@
     {
      "name": "play",
      "stage": "serve",
-     "doc": "The radio plays what was asked.",
+     "doc": "A play is the radio's to try.",
      "premises": [
       {
        "atom": "cmd(play)",
@@ -88,17 +97,47 @@
     {
      "name": "next",
      "stage": "serve",
-     "doc": "Another station.",
+     "doc": "Another station, while the radio is on.",
      "premises": [
       {
        "atom": "cmd(next)",
        "n": 1,
        "kept": false
+      },
+      {
+       "atom": "sounding",
+       "n": 1,
+       "kept": true
       }
      ],
      "effects": [
       {
        "atom": "done(next)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "next_none",
+     "stage": "serve",
+     "doc": "The radio is off: there is no station to leave.",
+     "premises": [
+      {
+       "atom": "cmd(next)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "quiet",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refused(next)",
        "n": 1,
        "kept": false
       }

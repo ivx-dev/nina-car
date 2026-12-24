@@ -2,3 +2,4 @@ readings:
   tool: radio_readings
   verbs:
     RADIO_STOP: [[sounding], [quiet]]
+    RADIO_NEXT: [[sounding], [quiet]]

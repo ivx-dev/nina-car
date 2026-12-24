@@ -490,6 +490,53 @@ func TestARefusedAttachSaidAgainIsOneRow(t *testing.T) {
 	}
 }
 
+// The model's word a node says covers its messages and their sizes (revisor's finding 10b): a node built with other
+// sizes than the installed bounds.options does not attach. A node whose build still says the word of the messages
+// alone is taken, and the row of its attach in her log says what that word does not cover.
+func TestTheModelsWordCoversTheSizes(t *testing.T) {
+	d := changed(t, "", "", "")
+	why := ""
+	a := &Agent{work: make(chan func(), 16), cfg: Config{Plugins: []string{filepath.Dir(d)}, Log: func(kind string, f map[string]any) {
+		if kind == "plugin_attach" {
+			why = fmt.Sprint(f["reason"], " ", f["why"])
+		}
+	}}, plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}}
+	found, _ := ReadRecord([]string{filepath.Dir(d)})
+	p, err := a.know(found[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.up = true
+	built, bare := p.pack.Bound, p.pack.Model
+	if len(built) != 16 || built == bare {
+		t.Fatalf("the two words: %q, %q", built, bare)
+	}
+	say := func(model, start string) string {
+		m := attachOf(p, start)
+		m.Model = model
+		r, _ := a.attach(m)
+		return r.Reason.String()
+	}
+	if r := say(built, "1"); !strings.HasSuffix(r, "PLUGIN_OK") || strings.Contains(why, "bounds.options") {
+		t.Errorf("CONTROL, built with the installed files: %s, %q", r, why)
+	}
+	if r := say(bare, "2"); !strings.HasSuffix(r, "PLUGIN_OK") || !strings.Contains(why, "does not cover bounds.options") {
+		t.Errorf("the word of the messages alone: %s, %q", r, why)
+	}
+	// the installed sizes change (an update of the plugin's folder); the node still says the word it was built with
+	f := filepath.Join(d, "nina/bounds.options")
+	b, err := os.ReadFile(f)
+	if err != nil || !strings.Contains(string(b), "max_size:") {
+		t.Fatalf("bounds.options: %v", err)
+	}
+	if err := os.WriteFile(f, []byte(strings.Replace(string(b), "max_size:", "max_size:1", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := say(built, "3"); !strings.HasSuffix(r, "OTHER_MODEL") || !strings.Contains(why, "installed: ") {
+		t.Errorf("a node built with other sizes: %s, %q", r, why)
+	}
+}
+
 // Who may not attach, and is told so.
 func TestAnAttachThatIsRefused(t *testing.T) {
 	a := &Agent{work: make(chan func(), 16), cfg: Config{Plugins: []string{"testdata"}, Log: func(string, map[string]any) {}},
@@ -522,7 +569,7 @@ func TestAnAttachThatIsRefused(t *testing.T) {
 type attachMsg = ivx.PluginAttach
 
 func attachOf(p *plugin, start string) *attachMsg {
-	return &attachMsg{Plugin: p.inst.ID, Name: p.inst.Name, Start: start, Version: p.inst.Version, Model: p.pack.Model}
+	return &attachMsg{Plugin: p.inst.ID, Name: p.inst.Name, Start: start, Version: p.inst.Version, Model: p.pack.Bound}
 }
 
 // readsOnly is the test plugin with its two reads alone: no deed, so no nina/rules and nothing read for rules.
@@ -640,5 +687,19 @@ func TestAPluginThatOnlyReadsNeedsNoRules(t *testing.T) {
 	}
 	if status, _ := a.Call(context.Background(), "radio_now", nil); status == "ok" {
 		t.Error("gone, its read still answers")
+	}
+}
+
+// Its rules mean what their lines say (revisor's finding 8): another station is asked of the radio only while it is
+// on; with the radio off its rules refuse it, and nothing is called.
+func TestAnotherStationOnlyWhileTheRadioIsOn(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+	l, _ := radioLife(t, n)
+	if st, text := l.a.Call(context.Background(), "radio_next", nil); st != "refused" || n.made("RadioNext") != 0 {
+		t.Errorf("another station with the radio off: %s %q, %d calls", st, text, n.made("RadioNext"))
+	}
+	n.set("RADIO_PLAYING", "")
+	if st, text := l.a.Call(context.Background(), "radio_next", nil); st != "sent" || n.made("RadioNext") != 1 {
+		t.Errorf("CONTROL, with the radio on: %s %q, %d calls", st, text, n.made("RadioNext"))
 	}
 }

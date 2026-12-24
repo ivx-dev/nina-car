@@ -264,8 +264,13 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 	if err != nil {
 		return ivx.PluginReason_PluginReason_PLUGIN_REFUSED, err.Error()
 	}
-	if p.pack.Model != m.Model {
-		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Model
+	bare := ""
+	switch m.Model {
+	case p.pack.Bound: // its messages and their sizes are the installed ones
+	case p.pack.Model: // its messages are; of their sizes its build says nothing yet (finding 10b: taken, and said)
+		bare = "its model's word does not cover bounds.options: a node built with other sizes would attach too"
+	default:
+		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Bound + " (messages alone: " + p.pack.Model + ")"
 	}
 	if isNew && a.cfg.Added != nil {
 		tools := a.toolsOf(p)
@@ -285,7 +290,7 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 	default: // its address, or the end of the one before it, is seen in a moment
 		p.next = m.Start
 	}
-	return ivx.PluginReason_PluginReason_PLUGIN_OK, ""
+	return ivx.PluginReason_PluginReason_PLUGIN_OK, bare
 }
 
 // seen: a plugin's address came or went.

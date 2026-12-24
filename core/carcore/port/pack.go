@@ -42,7 +42,11 @@ const (
 
 // Pack is what a plugin's folder nina/ says, checked as a whole: one fault and nothing of it is used.
 type Pack struct {
-	Model  string // first 16 hex digits of the SHA-256 of messages.binpb: what the running node must say too
+	Model string // first 16 hex digits of the SHA-256 of messages.binpb: what a running node says today
+	// Bound: the same of messages.binpb followed by bounds.options (`cat messages.binpb bounds.options | sha256sum`):
+	// what a node is to say, so that one built with other sizes than the installed file does not attach (revisor,
+	// s-9421bfa0 step 4, finding 10b). Until every plugin's build says it, Model is taken too, and her log says which.
+	Bound  string
 	State  Op
 	Tools  []*Tool
 	Prompt string // prompt.md: what she must know of it beyond its tools' words
@@ -207,6 +211,10 @@ func ReadPack(dir string) (*Pack, error) {
 	}
 	sum := sha256.Sum256(raw)
 	p := &Pack{Model: hex.EncodeToString(sum[:])[:16], Verbs: map[string]*Tool{}, byName: map[string]*Tool{}, readings: map[string]reading{}}
+	if b, err := os.ReadFile(filepath.Join(dir, "bounds.options")); err == nil { // read again below, where a fault of it is said
+		sum := sha256.Sum256(append(slices.Clone(raw), b...))
+		p.Bound = hex.EncodeToString(sum[:])[:16]
+	}
 	set := &descriptorpb.FileDescriptorSet{}
 	if err := proto.Unmarshal(raw, set); err != nil {
 		return nil, fmt.Errorf("messages.binpb: %w", err)

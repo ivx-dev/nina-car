@@ -210,7 +210,7 @@ func TestAFaultyPackIsRefused(t *testing.T) {
 	}
 	for _, c := range []struct{ file, old, new, want string }{
 		{"nina/tools.yaml", "request: RadioPlay", "request: RadioSing", "RadioSing"},
-		{"nina/tools.yaml", "description: Another station.", "description: ''", "no description"},
+		{"nina/tools.yaml", "description: Another station. Only while the radio is on.", "description: ''", "no description"},
 		{"nina/tools.yaml", "deadline_ms: 1000", "deadline_ms: 9000", "deadline_ms"},
 		{"nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {phase: [RADIO_LOUD]}", "RADIO_LOUD"},
 		{"nina/tools.yaml", "ok: {phase: [RadioPhase_RADIO_PLAYING]}", "ok: {}", "names no field"},
@@ -293,9 +293,9 @@ func TestReadingsAreHeldToTheSetsOfItsRules(t *testing.T) {
 		{"an atom its rules do not have", "nina/readings.yaml", `"*": [sounding]`, `"*": [playing]`, "[playing], which is none of the sets"},
 		{"two atoms where a set has one", "nina/readings.yaml", `"*": [sounding]`, `"*": [sounding, quiet]`, "none of the sets"},
 		{"a set its rules read, and nothing given", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]",
-			"RADIO_STOP: [[sounding], [quiet]]\n    RADIO_NEXT: [[sounding]]", "for RADIO_NEXT (rules/host.yaml), and it gives them nothing"},
+			"RADIO_STOP: [[sounding], [quiet]]\n    RADIO_PLAY: [[sounding]]", "for RADIO_PLAY (rules/host.yaml), and it gives them nothing"},
 		{"one atom of a set of two", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]", "RADIO_STOP: [[sounding, loud], [quiet]]", "none of the sets"},
-		{"a verb its rules read nothing for", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]", "RADIO_NEXT: [[sounding]]", "none of the sets"},
+		{"a verb its rules read nothing for", "nina/rules/host.yaml", "RADIO_STOP: [[sounding], [quiet]]", "RADIO_PLAY: [[sounding]]", "none of the sets"},
 	} {
 		_, err := ReadPack(filepath.Join(changed(t, c.file, c.old, c.new), "nina"))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

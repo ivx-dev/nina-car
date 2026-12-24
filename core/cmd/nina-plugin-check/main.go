@@ -70,7 +70,7 @@ func check(dir string, write bool, prefix, car string) error {
 			}
 			about += " (her classes)"
 		}
-		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, no rules (it only reads), %s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, about)
+		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s (with its sizes %s), no rules (it only reads), %s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, pack.Bound, about)
 		return nil
 	}
 	build := filepath.Join(dir, "nina/rules/build")
@@ -99,7 +99,7 @@ func check(dir string, write bool, prefix, car string) error {
 		}
 		loaded = ", loaded into her director"
 	}
-	fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, rules %.12s%s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, sum, loaded)
+	fmt.Printf("%s, id %d: %d tools, prefix %s, model %s (with its sizes %s), rules %.12s%s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, pack.Bound, sum, loaded)
 	return nil
 }
 

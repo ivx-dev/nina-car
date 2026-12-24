@@ -5,15 +5,17 @@ stages (serve).
 namespace web_radio produce (dyn).
 type verb {play next stop}.
 pred cmd(verb) : web_radio.
-pred sounding : web_radio.               % readings, one of the two, before a stop
+pred sounding : web_radio.               % readings, one of the two, before a stop and before another station
 pred quiet : web_radio.
 pred done(verb) : web_radio.
 pred refused(verb) : web_radio.
 stage serve {
-  %% The radio plays what was asked.
+  %% A play is the radio's to try.
   play [dyn] : cmd(play) -o done(play).
-  %% Another station.
-  next [dyn] : cmd(next) -o done(next).
+  %% Another station, while the radio is on.
+  next [dyn] : cmd(next) * $sounding -o done(next).
+  %% The radio is off: there is no station to leave.
+  next_none [dyn] : cmd(next) * $quiet -o refused(next).
   %% The radio stops.
   stop [dyn] : cmd(stop) * $sounding -o done(stop).
   %% The radio is not playing.

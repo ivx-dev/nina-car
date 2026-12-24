@@ -14,7 +14,7 @@ tools:
   - name: radio_next
     request: RadioNext
     reply: RadioAnswer
-    description: Another station.
+    description: Another station. Only while the radio is on.
     deadline_ms: 1000
     sent:
       while: {phase: [RadioPhase_RADIO_WAITING, RadioPhase_RADIO_STARTING]}
