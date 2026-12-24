@@ -10,7 +10,7 @@
 # run every four hours and by hand (workflow_dispatch), not on a push: the desktop build with its tests and
 # nina-car-tests; the shared messages against ivx's manifests; ivx's ledger of numbers; the car's real radio from
 # ivx-hmi. Another repository's push must not turn this main red. A red there is mended first thing by whoever broke it.
-# A newer push ends the run of the older one.
+# On main a run that has begun ends; of the pushes that wait only the newest is run.
 name: ci
 on:
   push:
@@ -23,7 +23,10 @@ on:
 concurrency:
   # a push's runs among themselves, the long runs among themselves: a push never ends a long run
   group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'long' || 'push' }}
-  cancel-in-progress: true
+  # on main a run that has begun ENDS, and of those that wait only the newest stays: a result about every run's length
+  # and no queue (ivx-controller, 24 December: cancelled by each newer push, no run had confirmed a state of ivx-hmi's
+  # main for an hour and a half). Elsewhere a newer push ends the older run.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   QT_VERSION: "6.12.1"
