@@ -112,6 +112,27 @@ private slots:
     QVERIFY(!QFileInfo::exists(c.socket())); // she was told to stop (SIGTERM) and waited for
     QCOMPARE(failed.size(), 0);              // the app's stop: not a failure
   }
+  // the car's core (nina-car-core, by its name): her panel on gRPC alone, no web; her pages at a door of their own
+  // beside her socket; the car core's own arguments after them (-rules DIR)
+  void theCarsCoreHasNoWebAndADoorForHerPages() {
+    QTemporaryDir d;
+    qputenv("XDG_RUNTIME_DIR", d.path().toUtf8());
+    QVERIFY(Core::isCar("/usr/bin/nina-car-core") && !Core::isCar("/usr/bin/nina-local") && !Core::isCar("nina"));
+    const QString bin = script(d, "nina-car-core",
+        "[ \"$1 $3 $5 $7 $8\" = \"-home -grpc -pages -rules /her/rules\" ] || { echo \"args: $*\" >&2; exit 9; }\n"
+        "case \"$*\" in *-web*) echo web >&2; exit 8;; esac\n"
+        "echo \"${6#unix:}\" > \"$2/door\"; s=${4#unix:}; trap 'rm -f \"$s\"; exit 0' TERM; : > \"$s\"; while :; do sleep 0.1; done\n");
+    Core c;
+    QSignalSpy ready(&c, &Core::ready), failed(&c, &Core::failed);
+    c.setExtra({"-rules", "/her/rules"});
+    QVERIFY(c.startHome(bin, d.path()));
+    QVERIFY2(ready.wait(5000), failed.isEmpty() ? "" : qPrintable(failed.at(0).at(0).toString()));
+    QVERIFY(c.pagesSocket().startsWith(d.path() + "/nina-qt/") && c.pagesSocket().endsWith("-pages.sock"));
+    QFile door(d.filePath("door"));
+    QVERIFY(door.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(door.readAll()).trimmed(), c.pagesSocket());
+    c.stop();
+  }
   // her core stopping before her socket: her last words told, not a panel that waits
   void herCoreFailingIsTold() {
     QTemporaryDir d;

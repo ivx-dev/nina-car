@@ -28,6 +28,11 @@ public:
   void stop();
   bool restart(); // stopped and started again as before (her setup done: her new keys read at her start)
   QString socket() const { return sock_; }
+  // her core is the car's (nina-car-core, by its name): her panel on gRPC alone, no web; her pages at a door of their
+  // own (pagesSocket), which Nina Qt's web view reaches (pagehost.h). extra: arguments of the car's core (-rules DIR, -sound)
+  static bool isCar(const QString &bin);
+  QString pagesSocket() const { return pages_; }
+  void setExtra(const QStringList &extra) { extra_ = extra; }
   // socketPath: a socket of this app's own, under DIR (its folder made 0700)
   static QString socketPath(const QString &dir);
 
@@ -38,7 +43,8 @@ signals:
 private:
   QProcess proc_;
   QTimer wait_;
-  QString sock_;
+  QString sock_, pages_;
+  QStringList extra_;
   QStringList last_;      // her last lines on stderr
   bool up_ = false;
   bool quiet_ = false;     // stopping to start again: her exit is not told

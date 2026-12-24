@@ -273,21 +273,34 @@ func (p *settingsPage) state() *np.PageState {
 
 // serveSettings adds the page's node to her process: it answers Now and Call, and tells her panel's events that the
 // page's cards read. Before the agent runs. call: her panel inside this process; events: her panel's stream.
-func serveSettings(a *port.Agent, call func(ctx context.Context, method, path string, body []byte) (int, []byte, error),
+//
+// With door (a desktop's Nina Qt, no IVI Core: a is nil) the same page is answered and told at her pages' own door
+// (pagedoor.go); with both, both.
+func serveSettings(ctx context.Context, a *port.Agent, door *pageDoor,
+	call func(ctx context.Context, method, path string, body []byte) (int, []byte, error),
 	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any)) {
-	node := a.Serve(port.Served{ID: settingsPageID, Name: settingsPageName, Version: settingsPageVersion,
-		Model: servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, np.File_system_nina_page_nina_page_proto)})
-	p := &settingsPage{start: a.Start(settingsPageID), call: call, log: log}
-	theia.OnCall(node, func(*np.PageNow) (*np.PageState, error) { return p.state(), nil })
-	theia.OnCall(node, func(r *np.PageCall) (*np.PageAnswer, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), pageCallWait)
-		defer cancel()
-		status, body := p.answer(ctx, r.Path, r.Body)
-		return &np.PageAnswer{Status: status, Body: body}, nil
-	})
-	port.Tells[*np.PageState](a, node)
-	port.Tells[*np.PageEvent](a, node)
-	a.Go(settingsPageName+"_events", func(ctx context.Context) error {
+	p := &settingsPage{start: doorStart(), call: call, log: log}
+	var node *theia.Node
+	if a != nil {
+		n := a.Serve(port.Served{ID: settingsPageID, Name: settingsPageName, Version: settingsPageVersion,
+			Model: servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, np.File_system_nina_page_nina_page_proto)})
+		p.start = a.Start(settingsPageID)
+		theia.OnCall(n, func(*np.PageNow) (*np.PageState, error) { return p.state(), nil })
+		theia.OnCall(n, func(r *np.PageCall) (*np.PageAnswer, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), pageCallWait)
+			defer cancel()
+			status, body := p.answer(ctx, r.Path, r.Body)
+			return &np.PageAnswer{Status: status, Body: body}, nil
+		})
+		port.Tells[*np.PageState](a, n)
+		port.Tells[*np.PageEvent](a, n)
+		node = n
+	}
+	var at *doorPage
+	if door != nil {
+		at = door.add(settingsPageID, p.answer)
+	}
+	loop := func(ctx context.Context) error {
 		evs, done := events()
 		defer done()
 		for {
@@ -299,11 +312,20 @@ func serveSettings(a *port.Agent, call func(ctx context.Context, method, path st
 					return nil
 				}
 				if m := p.event(e); m != nil {
+					at.tell(m)
+					if node == nil {
+						continue
+					}
 					if err := node.Broadcast(m); err != nil { // nobody was told: the page has it by its next read
 						log("page_refused", map[string]any{"plugin": settingsPageName, "event": e["ev"], "error": err.Error()})
 					}
 				}
 			}
 		}
-	})
+	}
+	if a != nil {
+		a.Go(settingsPageName+"_events", loop)
+		return
+	}
+	go loop(ctx)
 }

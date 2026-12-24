@@ -1,0 +1,31 @@
+// pages.proto: her pages' own door on a desktop (nina-car core/carcore/pagedoor.go): the pages' model's messages
+// (system.nina_page: ivx manifests/nina_page.art), field for field, and the door's two calls. The page is named by the
+// call's metadata "plugin" (its id in the ledger: settings 16).
+syntax = "proto3";
+package nina.car.pages.v1;
+
+message PageCall {
+    string path = 1;
+    bytes body = 2;
+}
+
+message PageAnswer {
+    uint32 status = 1;
+    bytes body = 2;
+}
+
+message PageEvent {
+    uint32 plugin = 1;
+    string start = 2;
+    uint64 number = 3;
+    string name = 4;
+    bytes body = 5;
+}
+
+message PageNow {
+}
+
+service Pages {
+    rpc Call(PageCall) returns (PageAnswer);
+    rpc Events(PageNow) returns (stream PageEvent);
+}

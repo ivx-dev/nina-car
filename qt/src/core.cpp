@@ -71,6 +71,8 @@ bool Core::start(const QString &bin, const QString &config) {
   return run(bin, args);
 }
 
+bool Core::isCar(const QString &bin) { return QFileInfo(bin).fileName().startsWith("nina-car-core"); }
+
 bool Core::startHome(const QString &bin, const QString &home) { return run(bin, {"-home", home}); }
 
 // restart: her core stopped and started again as it was started (her setup done: she reads her new keys at her start)
@@ -91,7 +93,13 @@ bool Core::run(const QString &bin, QStringList args) {
   args_ = args;
   socketPathFor();
   if (QFileInfo::exists(sock_) && !live(sock_)) QFile::remove(sock_); // a stale socket (a core killed): not hers
-  args << "-web" << "127.0.0.1:0" << "-grpc" << "unix:" + sock_;
+  if (isCar(bin)) { // the car's core: no web; her pages at their own door
+    if (pages_.isEmpty()) pages_ = QFileInfo(sock_).absolutePath() + "/" + QFileInfo(sock_).completeBaseName() + "-pages.sock";
+    if (QFileInfo::exists(pages_) && !live(pages_)) QFile::remove(pages_);
+    args << "-grpc" << "unix:" + sock_ << "-pages" << "unix:" + pages_ << extra_;
+  } else {
+    args << "-web" << "127.0.0.1:0" << "-grpc" << "unix:" + sock_;
+  }
   proc_.setProgram(bin);
   proc_.setArguments(args);
   proc_.setProcessChannelMode(QProcess::SeparateChannels);

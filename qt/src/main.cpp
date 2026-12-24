@@ -28,6 +28,9 @@
 #include <QFileInfo>
 #ifdef NINA_QT_GRPC
 #include "core.h"
+#ifdef NINA_QT_WEBENGINE
+#include "pagehost.h"
+#endif
 #include "grpcport.h"
 #endif
 #ifdef NINA_QT_GOOGLE
@@ -87,6 +90,9 @@ int main(int argc, char **argv) {
   QSurfaceFormat::setDefaultFormat(format);
 #ifdef NINA_QT_WEBENGINE
   QtWebEngineQuick::initialize(); // Google's pages in her window: before the application, as WebEngine asks
+#ifdef NINA_QT_GRPC
+  PageHost::registerScheme(); // her car pages (ivx-card://), where her core is the car's
+#endif
 #endif
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName("nina");
@@ -100,6 +106,8 @@ int main(int argc, char **argv) {
   cl.addOption({"prepare", "what prepares a new profile's folder (CMD prepare DIR)", "cmd", qEnvironmentVariable("NINA_QT_PREPARE")});
   cl.addOption({"core", "her core (nina, or nina-local for profiles), started on a socket of this app's own", "path", qEnvironmentVariable("NINA_CORE")});
   cl.addOption({"config", "her core's config", "file", qEnvironmentVariable("NINA_CONFIG")});
+  cl.addOption({"core-args", "more arguments of her core, space separated (the car's: -rules DIR -sound)", "args", qEnvironmentVariable("NINA_CORE_ARGS")});
+  cl.addOption({"pages", "her car pages, where her core is the car's: an ivx-hmi checkout (plugins/NAME/web, ivi-core/web)", "dir", qEnvironmentVariable("NINA_QT_PAGES")});
   cl.addOption({"panel", "her panel's gRPC address (host:port or unix:/path)", "addr", qEnvironmentVariable("NINA_GRPC")});
   cl.addOption({"token", "her panel's token", "token", qEnvironmentVariable("NINA_TOKEN")});
   cl.addOption({"assets", "her screens' www", "dir",
@@ -227,7 +235,13 @@ int main(int argc, char **argv) {
     });
     // her setup done in the browser (her core back from its restart): her window to the front again
     QObject::connect(p, &Presenter::setupDone, win, [win] { win->show(); win->raise(); win->requestActivate(); });
+    core->setExtra(cl.value("core-args").split(' ', Qt::SkipEmptyParts));
     core->startHome(cl.value("core"), Profiles::dir(id));
+#ifdef NINA_QT_WEBENGINE
+    // her core the car's: her settings are the car's page, its calls at her pages' own door (pagehost.h)
+    if (Core::isCar(cl.value("core")) && !cl.value("pages").isEmpty())
+      p->setPageHost(new PageHost(QDir(cl.value("pages")).absolutePath(), "unix:" + core->pagesSocket(), &app));
+#endif
     return Opened_;
   };
 #endif

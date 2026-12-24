@@ -11,6 +11,15 @@ panel's `side.html?page=settings`; the owner, 2026-12-24): the cards Plugins, Wh
 Her models as on Live's host, and each plugin's own settings card (Google services's), answered by her core; her
 Setup, narration and backups cards and Live's tabs left out of sight. `NINA_QT_SETTINGS=qt`: her Qt cards instead.
 
+Her core may be the car's (`--core PATH/nina-car-core`, known by its name; the owner, 2026-12-24: Nina Qt the same as
+the car's image, for faster tests): it is started with `-grpc` and no web, and with `-pages`, her pages' own door
+(`core/carcore/pagedoor.go`, `proto/pages.proto`). `--core-args "-rules DIR"` gives it her rules. With `--pages DIR`
+(an ivx-hmi checkout, until her pages move here) her settings are the car's own page, served unchanged under the car's
+scheme (`ivx-card://settings/`) with its two scripts, and answered by her core at that door (`src/pagehost.cpp`): what
+the page asks and what her panel tells it, as IVI Core passes them in the car.
+
+    nina-qt --profile ID --core PATH/nina-car-core --core-args "-rules DIR" --pages PATH/ivx-hmi
+
     PATH=/path/to/qt6/tools/bin:$PATH cmake -S qt -B qt/build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6
     cmake --build qt/build && ctest --test-dir qt/build
     qt/build/nina-qt --core PATH/nina-local [--prepare PATH/run.sh]   her profiles: a picker, Add

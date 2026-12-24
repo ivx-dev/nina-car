@@ -159,6 +159,11 @@ if(NINA_QT_GRPC)
   qt_add_protobuf(ninaview PROTO_FILES proto/panel.proto)
   qt_add_grpc(ninaview CLIENT PROTO_FILES proto/panel.proto)
   target_sources(ninaview PRIVATE src/grpcport.h src/grpcport.cpp)
+  if(NINA_QT_WEBENGINE) # her car pages at her pages' own door (pagehost.h), where her core is the car's
+    qt_add_protobuf(ninaview PROTO_FILES proto/pages.proto)
+    qt_add_grpc(ninaview CLIENT PROTO_FILES proto/pages.proto)
+    target_sources(ninaview PRIVATE src/pagehost.h src/pagehost.cpp)
+  endif()
   if(NOT NINA_QT_CAR)
     target_sources(ninaview PRIVATE src/core.h src/core.cpp) # her core started by the app: the desktop's
   endif()

@@ -20,13 +20,21 @@ Rectangle {
         "section.page[data-path=settings]>:not(" + cards.join("):not(") + "):not([data-plugin]){display:none!important}" +
         notHere.map(n => "section.page[data-path=settings]>[data-plugin=\"" + n + "\"]{display:none!important}").join("")
     WebEngineProfile { id: kept; offTheRecord: true } // nothing of the page kept in her profile or another's
+    // her core the car's (Presenter.pageHost): the car's own settings page, served and answered by the page host;
+    // its scheme handler on this profile before the page is asked for
+    property bool hosted: false
+    Component.onCompleted: if (Presenter.pageHost) { Presenter.pageHost.attach(kept); hosted = true }
+    Connections {
+        target: Presenter.pageHost
+        function onTell(plugin, js) { if (plugin === "settings") web.runJavaScript(js) }
+    }
     WebEngineView {
         id: web
         objectName: "settings-web-view"
         anchors.fill: parent
         profile: kept
         backgroundColor: Theme.page
-        url: Presenter.settingsPage
+        url: Presenter.pageHost && !v.hosted ? "" : Presenter.settingsPage
         userScripts.collection: [{
             name: "nina-qt-settings",
             injectionPoint: WebEngineScript.DocumentCreation,

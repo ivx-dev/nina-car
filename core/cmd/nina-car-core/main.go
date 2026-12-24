@@ -19,6 +19,7 @@ import (
 func main() {
 	home := flag.String("home", "", "her home: everything she keeps is under it (her process's HOME)")
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
+	pagesAddr := flag.String("pages", "", "her pages' own door where no IVI Core asks for them (a desktop's Nina Qt): unix:/path")
 	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
 	rulesDirs := flag.String("rules", "", "the plugins of her rules installed for the car: folders, colon separated (each a plugin or a folder of them); she starts only on one built on the car's director")
 	pluginDir := flag.String("plugins", "", "the folder of the image's plugins (IVX: "+port.ImagePlugins+"): each attaches to her port (Theia); none: no port")
@@ -57,7 +58,7 @@ func main() {
 			log.Print(why)
 		}
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
 		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup})
 	if err != nil {
 		log.Fatal(err)

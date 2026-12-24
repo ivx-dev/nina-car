@@ -43,6 +43,7 @@ class Presenter : public QObject {
   Q_PROPERTY(QVariantMap panel READ panel NOTIFY stateChanged)      // Endpoints{web, grpc}: her panel as bound (facts.panel)
   Q_PROPERTY(QString fault READ fault NOTIFY faultChanged)          // her core started by the app, stopped: its words
   Q_PROPERTY(QUrl settingsPage READ settingsPage NOTIFY stateChanged) // her settings as Live's page in her window; empty: her Qt cards
+  Q_PROPERTY(QObject *pageHost READ pageHost NOTIFY stateChanged)    // her car pages' host (pagehost.h), where her core is the car's
   Q_PROPERTY(QString account READ account NOTIFY stateChanged)      // her Google account as her setup linked it (Facts.account)
   Q_PROPERTY(QVariantMap standIn READ standIn NOTIFY whoChanged)    // who stands in for her now (Persona: name, said, face…); {}: she
   Q_PROPERTY(bool hostAsks READ hostAsks WRITE setHostAsks NOTIFY hostAsksChanged) // the System UI that hosts her takes askHost (a car's; else false)
@@ -98,6 +99,9 @@ public:
   // from her panel's web; "" without a web view or before her web is known
   void setWebPages(bool on) { if (on != webPages_) { webPages_ = on; emit stateChanged(); } }
   QUrl settingsPage() const;
+  // her car pages in her window (her core the car's, no IVI Core: pagehost.h): her settings are the car's page then
+  QObject *pageHost() const { return pageHost_; }
+  void setPageHost(QObject *host) { if (host != pageHost_) { pageHost_ = host; emit stateChanged(); } }
   void setFault(const QString &f) { if (f != fault_) { fault_ = f; emit faultChanged(); } }
 
   // the person's acts; done(error): "" when done
@@ -152,6 +156,7 @@ private:
   bool setupDue_ = false;
   bool nativeSetup_ = false; // her setup is her window's own page (GoogleSetup)
   bool webPages_ = false;    // her settings are Live's page in a web view (settingsPage)
+  QObject *pageHost_ = nullptr;
   bool inSetup_ = false, setupRestart_ = false; // her setup opened here; her core gone since (her setup's restart)
   int raised_ = 0;
   int aside_ = -1; // -1: nothing to tell (no profile); 0 off, 1 on

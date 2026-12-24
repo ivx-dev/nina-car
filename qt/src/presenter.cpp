@@ -592,6 +592,7 @@ void Presenter::askSetup() {
 // settingsPage: Live's settings page, her panel's (side.html?page=settings), in her window's web view; its cards her
 // panel's own answer (/api/state, /api/do): the same cards as on Live's host, nothing of them ported to Qt
 QUrl Presenter::settingsPage() const {
+  if (webPages_ && pageHost_) return QUrl("ivx-card://settings/index.html?kind=full"); // the car's page, at her pages' door
   const QString web = panel_.value("web").toString();
   if (!webPages_ || web.isEmpty() || web.startsWith("unix:")) return {};
   return QUrl((web.contains("://") ? web : "http://" + web) + "/nina/side.html?page=settings&app=qt");

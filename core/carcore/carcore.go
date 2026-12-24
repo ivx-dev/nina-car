@@ -52,6 +52,8 @@ type Options struct {
 	Home string // her home: everything she keeps is under it
 	// Grpc: her panel's address, "unix:/run/nina/core.sock" (a socket; a host:port in a test)
 	Grpc string
+	// Pages: her pages' own door (pagedoor.go), where no IVI Core asks for them: a desktop's Nina Qt. "" none.
+	Pages string
 	// Events: her events also written here (JSONL; nil: only to her events file)
 	Events io.Writer
 	// Personas: the persona packages installed for the car (each a package's folder, or a folder of them): who may
@@ -351,8 +353,20 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who.start()
 	// Her settings as Nina Live's page (settingspage.go), served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina): the page's calls answered by her panel inside this process.
-	if agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID) {
-		serveSettings(agent, d.PanelCall, d.Subscribe,
+	var door *pageDoor
+	if o.Pages != "" {
+		door = newPageDoor()
+		if _, err := door.serve(ctx, o.Pages); err != nil {
+			return nil, err
+		}
+	}
+	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
+	if serves || door != nil {
+		var a *port.Agent
+		if serves {
+			a = agent
+		}
+		serveSettings(ctx, a, door, d.PanelCall, d.Subscribe,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
