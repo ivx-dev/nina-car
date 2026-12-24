@@ -16,7 +16,10 @@ the car's image, for faster tests): it is started with `-grpc` and no web, and w
 (`core/carcore/pagedoor.go`, `proto/pages.proto`). `--core-args "-rules DIR"` gives it her rules. With `--pages DIR`
 (an ivx-hmi checkout, until her pages move here) her settings are the car's own page, served unchanged under the car's
 scheme (`ivx-card://settings/`) with its two scripts, and answered by her core at that door (`src/pagehost.cpp`): what
-the page asks and what her panel tells it, as IVI Core passes them in the car.
+the page asks and what her panel tells it, as IVI Core passes them in the car. Her car cards are on her Home then, as
+the car's Home has them (`qml/CarCard.qml`: the Agenda, its sign, title and the line its page gives, over the page as
+a card), and one pressed opens over Home (`qml/CarPage.qml`, the car's opened card); a page with a state of its own
+(the Agenda's list) is told it as IVI Core tells it (`ivx.told`), from her core's door.
 
     nina-qt --profile ID --core PATH/nina-car-core --core-args "-rules DIR" --pages PATH/ivx-hmi
 

@@ -14,7 +14,17 @@ Rectangle {
     StackLayout {
         anchors { fill: parent; topMargin: pv.topInset; bottomMargin: 64 }
         currentIndex: pv.page === "settings" ? 1 : pv.page === "setup" ? 2 : 0
-        HomePage {}
+        Item { // her home page, and a car card opened over it (CarPage)
+            HomePage { id: home; anchors.fill: parent }
+            Loader {
+                id: opened
+                anchors.fill: parent
+                active: home.opened !== null
+                source: active ? Qt.resolvedUrl("CarPage.qml") : ""
+                onLoaded: { item.plugin = home.opened.plugin; item.title = home.opened.title; item.forceActiveFocus() }
+                Connections { target: opened.item; ignoreUnknownSignals: true; function onClose() { home.opened = null } }
+            }
+        }
         Item { // her settings: Live's own cards in a web view where her window has one (Presenter.settingsPage), else her Qt cards
             SettingsPage { anchors.fill: parent; visible: !web.active }
             Loader {

@@ -1,6 +1,7 @@
 // pagehost.cpp: see pagehost.h.
 #include "pagehost.h"
 #include "grpcport.h"
+#include <QPointer>
 #include "pages.qpb.h"
 #include "pages_client.grpc.qpb.h"
 #include <QBuffer>
@@ -21,7 +22,7 @@ using namespace nina::car::pages::v1;
 static constexpr auto Scheme = "ivx-card";
 
 PageHost::PageHost(const QString &root, const QString &door, QObject *parent)
-    : QWebEngineUrlSchemeHandler(parent), root_(root), client_(std::make_unique<Pages::Client>()) {
+    : QObject(parent), root_(root), client_(std::make_unique<Pages::Client>()) {
   client_->attachChannel(std::make_shared<QGrpcHttp2Channel>(GrpcPort::url(door)));
 }
 PageHost::~PageHost() = default;
@@ -33,9 +34,35 @@ void PageHost::registerScheme() {
   QWebEngineUrlScheme::registerScheme(s);
 }
 
-void PageHost::attach(QObject *profile) {
-  if (auto *p = qobject_cast<QQuickWebEngineProfile *>(profile); p && !p->urlSchemeHandler(Scheme))
-    p->installUrlSchemeHandler(Scheme, this);
+QObject *PageHost::view(QObject *profile) {
+  auto *p = qobject_cast<QQuickWebEngineProfile *>(profile);
+  if (!p) return nullptr;
+  if (auto *had = const_cast<QWebEngineUrlSchemeHandler *>(p->urlSchemeHandler(Scheme))) return had;
+  auto *v = new PageView(this, p);
+  views_.append(v);
+  connect(v, &QObject::destroyed, this, [this, v] { views_.removeAll(v); });
+  p->installUrlSchemeHandler(Scheme, v);
+  return v;
+}
+
+void PageView::requestStarted(QWebEngineUrlRequestJob *job) { host_->serve(this, job); }
+
+void PageView::look(const QString &line, double height) {
+  if (line == line_ && height == height_) return;
+  line_ = line;
+  height_ = height;
+  emit looked();
+}
+
+void PageHost::tellAll(const QString &plugin, const QString &js) {
+  for (auto *v : std::as_const(views_)) emit v->tell(plugin, js);
+}
+
+// told: what the page is told of her (the car's System UI's ivx.told): there, its state as her core last told it; the
+// desktop is parked, so text may be typed
+QString PageHost::told(const QString &plugin) const {
+  const QByteArray st = states_.value(plugin, "{}");
+  return "ivx.told({available: true, link: 'up', typing: true, state: " + QString::fromUtf8(st) + "})";
 }
 
 quint32 PageHost::id(const QString &name) {
@@ -65,26 +92,39 @@ void PageHost::listen(const QString &plugin) {
     if (!s) return;
     const auto e = s->read<PageEvent>();
     if (!e) return;
+    if (e->name() == "state") { // the page's own state (pagedoor.go): told as IVI Core tells it
+      if (!QJsonDocument::fromJson(e->body()).isObject()) return;
+      states_.insert(plugin, e->body());
+      tellAll(plugin, told(plugin));
+      return;
+    }
     const QJsonObject heard{{"name", e->name()}, {"data", QString::fromUtf8(e->body())}};
-    emit tell(plugin, "ivx.heard(" + QString::fromUtf8(QJsonDocument(heard).toJson(QJsonDocument::Compact)) + ")");
+    tellAll(plugin, "ivx.heard(" + QString::fromUtf8(QJsonDocument(heard).toJson(QJsonDocument::Compact)) + ")");
   });
   connect(s.get(), &QGrpcServerStream::finished, this, [this, plugin](const QGrpcStatus &) {
     streams_.remove(plugin);
-    emit tell(plugin, "ivx.told({available: false, link: 'connecting'})");
+    tellAll(plugin, "ivx.told({available: false, link: 'connecting'})");
   });
 }
 
-void PageHost::requestStarted(QWebEngineUrlRequestJob *job) {
+void PageHost::serve(PageView *view, QWebEngineUrlRequestJob *job) {
   const QUrl url = job->requestUrl();
   const QString plugin = url.host(), path = url.path();
   if (!id(plugin)) { job->fail(QWebEngineUrlRequestJob::UrlNotFound); return; }
-  if (path.startsWith("/-/") && job->requestMethod() == "POST") {
+  // the first page of a view has no initiator; whatever a page asks for has, and may ask of its own plugin only (WebPages.cpp)
+  const QUrl by = job->initiator();
+  if (!by.isEmpty() && (by.scheme() != Scheme || by.host() != plugin)) { job->fail(QWebEngineUrlRequestJob::RequestDenied); return; }
+  if (job->requestMethod() == "POST") {
+    if (by.isEmpty()) { job->fail(QWebEngineUrlRequestJob::RequestDenied); return; } // nobody says who asks
     QByteArray body;
     if (auto *in = job->requestBody(); in && (in->isOpen() || in->open(QIODevice::ReadOnly))) body = in->read(1 << 20);
     const QJsonObject asked = QJsonDocument::fromJson(body).object();
-    if (path == "/-/ready") { // the page listens: she is there (the desktop is parked: text may be typed)
+    if (path == "/-/ready") { // the page listens: she is there, with its state as her core last told it
       listen(plugin);
-      emit tell(plugin, "ivx.told({available: true, link: 'up', state: {}, typing: true})");
+      tellAll(plugin, told(plugin));
+      answer(job, {});
+    } else if (path == "/-/look") { // the line under its title and its height: this view's
+      view->look(asked["line"].toString().left(200), qBound(0., asked["height"].toDouble(), 20000.));
       answer(job, {});
     } else if (path == "/-/call") {
       const QJsonObject args = asked["arguments"].toObject();
@@ -102,7 +142,7 @@ void PageHost::requestStarted(QWebEngineUrlRequestJob *job) {
         answer(j, {{"came", true}, {"answer", QJsonObject{{"status", int(a->status())}, {"body", QString::fromUtf8(a->body())}}}});
       }, Qt::SingleShotConnection);
     } else {
-      answer(job, {}); // look, touch, wheel: the car's frame and dials, none on a desktop
+      answer(job, {}); // touch, wheel: the car's frame and dials, none on a desktop
     }
     return;
   }

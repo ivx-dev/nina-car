@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,10 @@ import (
 //   /nina.car.pages.v1.Pages/Call    PageCall -> PageAnswer
 //   /nina.car.pages.v1.Pages/Events  PageNow -> stream of PageEvent (from the call on; a page that missed one reads)
 //
+// A page with a state of its own (the Agenda's list) has it told on the same stream, as IVI Core gives it to the
+// page (its plugin's map: ivx.told's state): an event named "state" whose body is that JSON, first when the stream
+// begins and again at each change. Her settings page has none.
+//
 // A desktop's door only: the car's pages come to her by Theia (settingspage.go).
 
 const doorService = "nina.car.pages.v1.Pages"
@@ -38,16 +43,24 @@ type pageDoor struct {
 }
 
 type doorPage struct {
-	call func(ctx context.Context, path string, body []byte) (uint32, []byte)
-	mu   sync.Mutex
-	subs map[chan *np.PageEvent]struct{}
+	id    uint32
+	call  func(ctx context.Context, path string, body []byte) (uint32, []byte)
+	state func() []byte // the page's state as IVI Core maps it; nil: none
+	mu    sync.Mutex
+	subs  map[chan *np.PageEvent]struct{}
 }
 
 func newPageDoor() *pageDoor { return &pageDoor{pages: map[uint32]*doorPage{}} }
 
 // add: a page by its id, answered by call; its events are told by tell.
 func (d *pageDoor) add(id uint32, call func(ctx context.Context, path string, body []byte) (uint32, []byte)) *doorPage {
-	p := &doorPage{call: call, subs: map[chan *np.PageEvent]struct{}{}}
+	return d.addState(id, call, nil)
+}
+
+// addState: a page with a state of its own (state: its JSON as IVI Core gives it to the page); a change is told by
+// tellState.
+func (d *pageDoor) addState(id uint32, call func(ctx context.Context, path string, body []byte) (uint32, []byte), state func() []byte) *doorPage {
+	p := &doorPage{id: id, call: call, state: state, subs: map[chan *np.PageEvent]struct{}{}}
 	d.mu.Lock()
 	d.pages[id] = p
 	d.mu.Unlock()
@@ -68,6 +81,17 @@ func (p *doorPage) tell(e *np.PageEvent) {
 		}
 	}
 }
+
+// tellState: the page's state changed: its JSON to whoever listens (stateWord).
+func (p *doorPage) tellState(body []byte) {
+	if p == nil {
+		return
+	}
+	p.tell(&np.PageEvent{Plugin: p.id, Name: stateWord, Body: body})
+}
+
+// stateWord: the name of the event that carries a page's state.
+const stateWord = "state"
 
 func (d *pageDoor) page(ctx context.Context) (*doorPage, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
@@ -119,6 +143,11 @@ func (d *pageDoor) desc() *grpc.ServiceDesc {
 			p.subs[c] = struct{}{}
 			p.mu.Unlock()
 			defer func() { p.mu.Lock(); delete(p.subs, c); p.mu.Unlock() }()
+			if p.state != nil { // its state as it is now, after the listener is in: a change meanwhile comes after
+				if err := s.SendMsg(&np.PageEvent{Plugin: p.id, Name: stateWord, Body: p.state()}); err != nil {
+					return err
+				}
+			}
 			for {
 				select {
 				case <-s.Context().Done():
@@ -134,25 +163,37 @@ func (d *pageDoor) desc() *grpc.ServiceDesc {
 }
 
 // serve: the door at addr until ctx ends. A socket of this machine only ("unix:/path"), its owner's alone: a port
-// would be open to whoever reaches it, and nothing here asks who calls.
+// would be open to whoever reaches it, and nothing here asks who calls. It is its owner's from its first moment: made
+// in a folder of the owner's alone (0700), made 0600, and only then put at its path.
 func (d *pageDoor) serve(ctx context.Context, addr string) (net.Listener, error) {
-	where, ok := strings.CutPrefix(addr, "unix:")
-	if !ok || where == "" {
+	path, ok := strings.CutPrefix(addr, "unix:")
+	if !ok || path == "" {
 		return nil, fmt.Errorf("carcore: her pages' door at %q: a socket of this machine only (unix:/path)", addr)
 	}
-	_ = os.Remove(where)
-	l, err := net.Listen("unix", where)
+	_ = os.Remove(path)
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".pages-")
 	if err != nil {
 		return nil, fmt.Errorf("carcore: her pages' door at %s: %w", addr, err)
 	}
-	if err := os.Chmod(where, 0o600); err != nil {
+	defer os.RemoveAll(dir)
+	made := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", made)
+	if err != nil {
+		return nil, fmt.Errorf("carcore: her pages' door at %s: %w", addr, err)
+	}
+	l.(*net.UnixListener).SetUnlinkOnClose(false)
+	if err := os.Chmod(made, 0o600); err != nil {
 		l.Close()
 		return nil, err
+	}
+	if err := os.Rename(made, path); err != nil {
+		l.Close()
+		return nil, fmt.Errorf("carcore: her pages' door at %s: %w", addr, err)
 	}
 	d.srv = grpc.NewServer()
 	d.srv.RegisterService(d.desc(), d)
 	go d.srv.Serve(l)
-	go func() { <-ctx.Done(); d.srv.Stop() }()
+	go func() { <-ctx.Done(); d.srv.Stop(); _ = os.Remove(path) }()
 	return l, nil
 }
 

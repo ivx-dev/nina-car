@@ -23,9 +23,10 @@ Rectangle {
     // her core the car's (Presenter.pageHost): the car's own settings page, served and answered by the page host;
     // its scheme handler on this profile before the page is asked for
     property bool hosted: false
-    Component.onCompleted: if (Presenter.pageHost) { Presenter.pageHost.attach(kept); hosted = true }
+    property QtObject link: null // its link (pagehost.h): one per view
+    Component.onCompleted: if (Presenter.pageHost) { link = Presenter.pageHost.view(kept); hosted = true }
     Connections {
-        target: Presenter.pageHost
+        target: v.link
         function onTell(plugin, js) { if (plugin === "settings") web.runJavaScript(js) }
     }
     WebEngineView {

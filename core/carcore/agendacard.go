@@ -179,34 +179,83 @@ func (c *agendaCard) answer(path string, body []byte) (uint32, []byte, *np.PageE
 	return 200, []byte(`{"ok":true}`), &np.PageEvent{Plugin: agendaCardID, Start: c.start, Number: n, Name: "ev", Body: b}
 }
 
+// agendaPage: the card's state as IVI Core gives it to the page (ivx-hmi plugins/agenda AgendaInView::map: the
+// same keys and words), for her pages' own door, where no IVI Core maps it.
+func agendaPage(st *ag.AgendaState) []byte {
+	kind := map[ag.AgendaKind]string{ag.AgendaKind_AgendaKind_AGENDA_EVENT: "event", ag.AgendaKind_AgendaKind_AGENDA_TASK: "task",
+		ag.AgendaKind_AgendaKind_AGENDA_TIMER: "timer", ag.AgendaKind_AgendaKind_AGENDA_ROUTINE: "routine"}
+	account := map[ag.AgendaAccount]string{ag.AgendaAccount_AgendaAccount_AGENDA_SIGNED_IN: "signedIn",
+		ag.AgendaAccount_AgendaAccount_AGENDA_UNREACHABLE: "unreachable"}
+	coming := []map[string]any{}
+	for _, c := range st.GetComing() {
+		k := kind[c.GetKind()]
+		if k == "" {
+			k = "other"
+		}
+		coming = append(coming, map[string]any{"kind": k, "what": c.GetWhat(), "at": c.GetAt(), "end": c.GetEnd(), "allDay": c.GetAllDay()})
+	}
+	a := account[st.GetAccount()]
+	if a == "" {
+		a = "notSignedIn"
+	}
+	b, _ := json.Marshal(map[string]any{"coming": coming, "more": st.GetMore(), "account": a})
+	return b
+}
+
 // serveAgenda adds the card's node to her process: it answers Now (the list, and that the page's panel is there) and
 // the page's calls, and tells the whole list after each event of her timers that changed it. Before the agent runs.
 // items: her timers (nil: she keeps none); events: her log's, from now on.
-func serveAgenda(a *port.Agent, items func() []timers.Item, events <-chan nlog.Event, now func() time.Time,
+//
+// With door (a desktop's Nina Qt, no IVI Core: a is nil) the same card is answered and told at her pages' own door
+// (pagedoor.go), its list as the page's state; with both, both.
+func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func() []timers.Item, events <-chan nlog.Event, now func() time.Time,
 	log func(kind string, data map[string]any)) {
-	node := a.Serve(port.Served{ID: agendaCardID, Name: agendaCardName, Version: agendaCardVersion,
-		Model: servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, np.File_system_nina_page_nina_page_proto, ag.File_system_nina_agenda_nina_agenda_proto)})
 	if items == nil {
 		items = func() []timers.Item { return nil }
 	}
-	c := &agendaCard{start: a.Start(agendaCardID), now: now, log: log}
-	theia.OnCall(node, func(*ag.AgendaNow) (*ag.AgendaState, error) { return c.state(items()), nil })
-	theia.OnCall(node, func(*np.PageNow) (*np.PageState, error) {
-		return &np.PageState{Stamp: c.state(items()).Stamp, Plugin: agendaCardID}, nil
-	})
-	theia.OnCall(node, func(r *np.PageCall) (*np.PageAnswer, error) {
-		status, body, e := c.answer(r.Path, r.Body)
-		if e != nil {
-			if err := node.Broadcast(e); err != nil { // nobody was told: the panel asks again
-				log("page_refused", map[string]any{"plugin": agendaCardName, "event": "ev", "error": err.Error()})
-			}
+	c := &agendaCard{start: doorStart(), now: now, log: log}
+	var node *theia.Node
+	if a != nil {
+		node = a.Serve(port.Served{ID: agendaCardID, Name: agendaCardName, Version: agendaCardVersion,
+			Model: servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, np.File_system_nina_page_nina_page_proto, ag.File_system_nina_agenda_nina_agenda_proto)})
+		c.start = a.Start(agendaCardID)
+	}
+	var at *doorPage
+	tell := func(e *np.PageEvent) {
+		at.tell(e)
+		if node == nil {
+			return
 		}
-		return &np.PageAnswer{Status: status, Body: body}, nil
-	})
-	port.Tells[*ag.AgendaState](a, node)
-	port.Tells[*np.PageState](a, node)
-	port.Tells[*np.PageEvent](a, node)
-	a.Go(agendaCardName+"_changes", func(ctx context.Context) error {
+		if err := node.Broadcast(e); err != nil { // nobody was told: the panel asks again
+			log("page_refused", map[string]any{"plugin": agendaCardName, "event": "ev", "error": err.Error()})
+		}
+	}
+	if door != nil {
+		at = door.addState(agendaCardID, func(_ context.Context, path string, body []byte) (uint32, []byte) {
+			status, out, e := c.answer(path, body)
+			if e != nil {
+				tell(e)
+			}
+			return status, out
+		}, func() []byte { return agendaPage(c.state(items())) })
+	}
+	if node != nil {
+		theia.OnCall(node, func(*ag.AgendaNow) (*ag.AgendaState, error) { return c.state(items()), nil })
+		theia.OnCall(node, func(*np.PageNow) (*np.PageState, error) {
+			return &np.PageState{Stamp: c.state(items()).Stamp, Plugin: agendaCardID}, nil
+		})
+		theia.OnCall(node, func(r *np.PageCall) (*np.PageAnswer, error) {
+			status, body, e := c.answer(r.Path, r.Body)
+			if e != nil {
+				tell(e)
+			}
+			return &np.PageAnswer{Status: status, Body: body}, nil
+		})
+		port.Tells[*ag.AgendaState](a, node)
+		port.Tells[*np.PageState](a, node)
+		port.Tells[*np.PageEvent](a, node)
+	}
+	loop := func(ctx context.Context) error {
 		for {
 			select {
 			case <-ctx.Done():
@@ -219,6 +268,10 @@ func serveAgenda(a *port.Agent, items func() []timers.Item, events <-chan nlog.E
 				if st == nil {
 					continue
 				}
+				at.tellState(agendaPage(st))
+				if node == nil {
+					continue
+				}
 				d := map[string]any{"plugin": agendaCardName, "revision": st.Stamp.Revision, "coming": len(st.Coming), "more": st.More}
 				if err := node.Broadcast(st); err != nil { // nobody was told: a view has it by its next read
 					d["error"] = err.Error()
@@ -226,5 +279,10 @@ func serveAgenda(a *port.Agent, items func() []timers.Item, events <-chan nlog.E
 				log("plugin_served_told", d)
 			}
 		}
-	})
+	}
+	if a != nil {
+		a.Go(agendaCardName+"_changes", loop)
+		return
+	}
+	go loop(ctx)
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,11 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	nlog "github.com/nina-ai-dev/nina-core/log"
+
+	ag "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/nina_agenda"
 	np "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/nina_page"
 )
 
@@ -153,5 +158,102 @@ func TestHerPagesDoorIsNeverAPort(t *testing.T) {
 	}
 	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("CONTROL: the socket: %v %v", fi, err)
+	}
+}
+
+// HER AGENDA AT HER OWN DOOR (a desktop's Nina Qt): its list is the page's state, told first on the stream in the form
+// IVI Core gives it to the page (nothing signed in: an empty list and "notSignedIn"); what its panels ask is
+// answered as in the car, the event the panel waits for told on the same stream; her notes refused in words.
+func TestWithNoIVICoreHerAgendaIsAnsweredAtHerOwnDoor(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sock := filepath.Join(t.TempDir(), "pages.sock")
+	door := newPageDoor()
+	if _, err := door.serve(ctx, "unix:"+sock); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("her pages' door: %v %v", fi, err)
+	}
+	day := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return day }, func(string, map[string]any) {})
+
+	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	of := metadata.AppendToOutgoingContext(ctx, "plugin", "13")
+	st, err := cc.NewStream(of, &grpc.StreamDesc{ServerStreams: true}, "/"+doorService+"/Events", grpc.WaitForReady(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SendMsg(&np.PageNow{}); err != nil {
+		t.Fatal(err)
+	}
+	st.CloseSend()
+	next := func() *np.PageEvent {
+		e := &np.PageEvent{}
+		if err := st.RecvMsg(e); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	if e := next(); e.Name != "state" || e.Plugin != 13 || string(e.Body) != `{"account":"notSignedIn","coming":[],"more":0}` {
+		t.Fatalf("its state first: %s %d %s", e.Name, e.Plugin, e.Body)
+	}
+	call := func(body string) *np.PageAnswer {
+		out := &np.PageAnswer{}
+		c, done := context.WithTimeout(of, 5*time.Second)
+		defer done()
+		if err := cc.Invoke(c, "/"+doorService+"/Call", &np.PageCall{Path: "/api/do", Body: []byte(body)}, out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if a := call(`{"action":"calendar_read","arg":"{\"days\":3}"}`); a.Status != 200 {
+		t.Fatalf("its calendar read: %+v", a)
+	}
+	var ev struct {
+		Ev, Error string
+		Days      int
+	}
+	if e := next(); e.Name != "ev" || json.Unmarshal(e.Body, &ev) != nil || ev.Ev != "calendar" || ev.Days != 3 || ev.Error != noCalendarWords {
+		t.Fatalf("the calendar's event: %s %s", e.Name, e.Body)
+	}
+	if a := call(`{"action":"notes_read"}`); a.Status != 404 || errorOf(t, a.Body) != noNotesWords {
+		t.Fatalf("her notes: %+v", a)
+	}
+}
+
+// The Agenda's state as IVI Core gives it to the page (ivx-hmi plugins/agenda AgendaInView::map): agendaPage is a
+// second map of it, so both are held to one fixture (testdata/agenda-page.json): each case's state, given by the
+// model's numbers, must come out as its page, key for key and word for word.
+func TestTheAgendasStateIsThePagesAsIVICoreMapsIt(t *testing.T) {
+	b, err := os.ReadFile("testdata/agenda-page.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Cases []struct {
+			Name  string
+			State json.RawMessage
+			Page  json.RawMessage
+		}
+	}
+	if err := json.Unmarshal(b, &f); err != nil || len(f.Cases) == 0 {
+		t.Fatalf("the fixture: %v", err)
+	}
+	for _, c := range f.Cases {
+		st := &ag.AgendaState{}
+		if err := protojson.Unmarshal(c.State, st); err != nil {
+			t.Fatalf("%s: its state: %v", c.Name, err)
+		}
+		var got, want any
+		_ = json.Unmarshal(agendaPage(st), &got)
+		_ = json.Unmarshal(c.Page, &want)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %s\nwant %s", c.Name, agendaPage(st), c.Page)
+		}
 	}
 }

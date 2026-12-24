@@ -140,7 +140,9 @@ QByteArray Probe::answer(const QByteArray &method, const QByteArray &path, const
     if (!it) return err("no item " + name);
     if (!it->isVisible() || !it->isEnabled()) return err(name + " is not visible or not enabled");
     inView(it);
-    const QPointF c = it->mapToScene(QPointF(it->width() / 2, it->height() / 2));
+    // at: [x, y] in the item (a place in a web view's page); else its middle
+    const QJsonArray at = a.value("at").toArray();
+    const QPointF c = it->mapToScene(at.size() == 2 ? QPointF(at[0].toDouble(), at[1].toDouble()) : QPointF(it->width() / 2, it->height() / 2));
     QMouseEvent press(QEvent::MouseButtonPress, c, c, win_->mapToGlobal(c), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QMouseEvent release(QEvent::MouseButtonRelease, c, c, win_->mapToGlobal(c), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
     QCoreApplication::sendEvent(win_, &press);

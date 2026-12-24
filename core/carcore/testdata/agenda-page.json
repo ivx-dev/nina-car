@@ -1,0 +1,39 @@
+{
+  "about": "The Agenda's state (system.nina_agenda AgendaState, its fields and enums by the model's numbers) and what the page is given of it (ivx.state). Two maps must give the same: ivx-hmi plugins/agenda AgendaInView::map (C++, in the car) and nina-car core/carcore agendaPage (Go, her pages' own door on a desktop). Each reads this file in its tests; neither is right alone.",
+  "cases": [
+    {
+      "name": "nothing signed in, nothing coming",
+      "state": {"account": 0, "coming": [], "more": 0},
+      "page": {"account": "notSignedIn", "coming": [], "more": 0}
+    },
+    {
+      "name": "each kind, and a kind not known here",
+      "state": {"account": 1, "more": 2, "coming": [
+        {"kind": 1, "what": "Lunch with Ada", "at": 1798120800, "end": 1798124400, "all_day": false},
+        {"kind": 2, "what": "Buy bread", "at": 1798128000, "end": 0, "all_day": false},
+        {"kind": 3, "what": "Tea", "at": 1798130000, "end": 0, "all_day": false},
+        {"kind": 4, "what": "Evening walk", "at": 1798135200, "end": 0, "all_day": false},
+        {"kind": 0, "what": "Something", "at": 0, "end": 0, "all_day": true},
+        {"kind": 9, "what": "Not known here", "at": 1, "end": 2, "all_day": false}
+      ]},
+      "page": {"account": "signedIn", "more": 2, "coming": [
+        {"kind": "event", "what": "Lunch with Ada", "at": 1798120800, "end": 1798124400, "allDay": false},
+        {"kind": "task", "what": "Buy bread", "at": 1798128000, "end": 0, "allDay": false},
+        {"kind": "timer", "what": "Tea", "at": 1798130000, "end": 0, "allDay": false},
+        {"kind": "routine", "what": "Evening walk", "at": 1798135200, "end": 0, "allDay": false},
+        {"kind": "other", "what": "Something", "at": 0, "end": 0, "allDay": true},
+        {"kind": "other", "what": "Not known here", "at": 1, "end": 2, "allDay": false}
+      ]}
+    },
+    {
+      "name": "unreachable",
+      "state": {"account": 2, "coming": [], "more": 0},
+      "page": {"account": "unreachable", "coming": [], "more": 0}
+    },
+    {
+      "name": "an account not known here",
+      "state": {"account": 7, "coming": [], "more": 1},
+      "page": {"account": "notSignedIn", "coming": [], "more": 1}
+    }
+  ]
+}

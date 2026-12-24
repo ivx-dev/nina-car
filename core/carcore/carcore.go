@@ -286,12 +286,26 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// What is coming (agendacard.go): Nina Live's Agenda, served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina). No calendar is signed in in a car yet: her timers alone, and it says so.
-	if agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID) {
+	// Her pages' own door (pagedoor.go), where no IVI Core asks for them (a desktop's Nina Qt): opened only when Pages
+	// is given, which a car's unit never gives; her pages there are answered over Theia alone.
+	var door *pageDoor
+	if o.Pages != "" {
+		door = newPageDoor()
+		if _, err := door.serve(ctx, o.Pages); err != nil {
+			return nil, err
+		}
+	}
+	agendaServes := agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID)
+	if agendaServes || door != nil {
 		var items func() []timers.Item
 		if k.Timers != nil {
 			items = k.Timers.Items
 		}
-		serveAgenda(agent, items, L.Subscribe(64), time.Now,
+		var a *port.Agent
+		if agendaServes {
+			a = agent
+		}
+		serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	// "What I am doing and why" (narrationcard.go): her trace as a card, served where the car has it installed (a
@@ -354,13 +368,6 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who.start()
 	// Her settings as Nina Live's page (settingspage.go), served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina): the page's calls answered by her panel inside this process.
-	var door *pageDoor
-	if o.Pages != "" {
-		door = newPageDoor()
-		if _, err := door.serve(ctx, o.Pages); err != nil {
-			return nil, err
-		}
-	}
 	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
 	if serves || door != nil {
 		var a *port.Agent
