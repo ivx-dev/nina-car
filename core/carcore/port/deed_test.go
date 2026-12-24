@@ -309,12 +309,14 @@ func TestAnOldStateSettlesNothing(t *testing.T) {
 	_ = later
 }
 
-// Its rules read the state now, and what they refuse is not called. CONTROL: while it sounds, stop is called once.
+// Its rules read the state now, and what they refuse is not called; and the person is told why in the plugin's own
+// words, the sentence of its rule that refused ("The radio is not playing."), not that its rules "did not take it".
+// CONTROL: while it sounds, stop is called once.
 func TestWhatItsRulesRefuseIsNotCalled(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_STOPPED"}
 	l, _ := radioLife(t, n)
 	stop := func() (string, string) { return l.a.Call(context.Background(), "radio_stop", nil) }
-	if st, text := stop(); st != "refused" || n.made("RadioStop") != 0 || !strings.Contains(text, "own rules") {
+	if st, text := stop(); st != "refused" || n.made("RadioStop") != 0 || text != "Not done: The radio is not playing. Say so; do not try another way." {
 		t.Fatalf("%s %q, %d calls", st, text, n.made("RadioStop"))
 	}
 	n.mu.Lock()
