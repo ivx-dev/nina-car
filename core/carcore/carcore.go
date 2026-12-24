@@ -84,6 +84,9 @@ type Options struct {
 	Duplex bool
 	// PanelGroup: her group may reach her panel too (its socket 0660): her view runs as another user than she
 	PanelGroup bool
+	// Temperament: her temperament's file (nina-core persona, the form of Nina Live's catalog/persona.yaml). Given,
+	// her moods run in the car as in Nina Live (moods.go). "" (a car as it ships today): they do not.
+	Temperament string
 }
 
 // Car is her composed core.
@@ -179,7 +182,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// Her cards that ask (a question before a deed) go to every screen of her panel as its event "card", at each
 	// change of one (cards.go). Her dialogue, which has her panel, is opened after her core: told from then on.
 	var cards atomic.Pointer[func(core.CardView)]
-	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
+	// Her moods (moods.go): off, unless her temperament's file is given and holds.
+	moods, temperament := moodsOf(o.Temperament, func(data map[string]any) { L.Append(now(), "sys", "moods", "", "", data, 1) })
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament,
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
@@ -362,7 +367,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		if ok, err := who.Action(action, arg); ok {
 			return true, err
 		}
-		if coreActions[action] { // her settings, kept by her core as in Nina Live (nina-core core/settings.go)
+		if coreActions[action] || moods && moodActions[action] { // her settings, kept by her core as in Nina Live (nina-core core/settings.go)
 			return k.Action(action, arg)
 		}
 		return false, nil
@@ -383,7 +388,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			a = agent
 		}
 		serveSettings(ctx, a, door, d.PanelCall, d.Subscribe,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods)
 	}
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
 	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a
@@ -403,8 +408,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 }
 
 // coreActions: her panel's actions that her core takes in a car, from any of her screens: do not disturb and its
-// times of day. (Her greeting is off in a car until it was tried there; her look and her temperament choose among
-// her moods' faces, which a car does not run: its faces are the view's own.)
+// times of day. Her look and her temperament are taken only where her moods run (moods.go: moodActions). Her
+// greeting is off in a car until it was tried there.
 // noKeyWords: her words while the car has no key of hers (her status's unreachable; said to who writes to her)
 const noKeyWords = "I have no key yet, so I can't hear or answer you. It is placed when the car is set up."
 

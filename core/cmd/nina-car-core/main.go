@@ -29,6 +29,7 @@ func main() {
 	audioPort := flag.String("audio-port", "", "with -sound: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
 	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
 	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
+	temperament := flag.String("temperament", "", "her temperament's file (the form of Nina Live's catalog/persona.yaml): given, her moods run in the car; not given (a car as it ships), they do not")
 	flag.String("tipc", "", "her port's address, as Theia's supervisor passes it (read by Theia's runtime)")
 	flag.Parse()
 	if *home == "" {
@@ -59,7 +60,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup})
+		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup, Temperament: *temperament})
 	if err != nil {
 		log.Fatal(err)
 	}

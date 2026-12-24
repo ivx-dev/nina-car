@@ -41,10 +41,10 @@ const (
 
 // settingsActions: her panel's actions a car takes from the page: do not disturb and its times of day (nina-core
 // core/settings.go, core/dnd.go), and who is here (personas.go: the owner's choice among her and those installed
-// who stand in for her). Not here yet: a persona's own voice, held mood and attire (nina-live's application's, not
-// moved to the common part); her greeting (not tried in a car); look and temperament, which choose among her moods'
-// faces (a car does not run her moods: its faces are the view's own); the task runner's models (a car has none);
-// plugins, setup and backups, which are another machine's.
+// who stand in for her). Her look and her temperament only where her moods run (moods.go: moodActions). Not here
+// yet: a persona's own voice, held mood and attire (nina-live's application's, not moved to the common part); her
+// greeting (not tried in a car); the task runner's models (a car has none); plugins, setup and backups, which are
+// another machine's.
 //
 // The sound bubble's five (louder, quieter, sample, bubble_here, bubble_reset) are her dialogue's own; what they
 // set is applied to her voice by the car (sound.Carries). The music does not follow it here: its level is the audio
@@ -68,10 +68,15 @@ var (
 
 // does: the actions and the preferences she takes from the page in this car, by name: a part of her state of the car's
 // own, by which the page shows of each card only the rows that work (ivx-hmi plugins/settings/web/page.js).
-func does() []string {
+func does(moods bool) []string {
 	var names []string
 	for n := range settingsActions {
 		names = append(names, n)
+	}
+	for n := range moodActions {
+		if moods {
+			names = append(names, n)
+		}
 	}
 	for n := range settingsPrefs {
 		names = append(names, n)
@@ -125,8 +130,10 @@ type settingsPage struct {
 	// call: her panel inside this process (dialogue.PanelCall)
 	call func(ctx context.Context, method, path string, body []byte) (int, []byte, error)
 	log  func(kind string, data map[string]any)
-	mu   sync.Mutex
-	n    uint64 // the number of the last event
+	// moods: her moods run in this car (moods.go): her look and her temperament are taken from the page
+	moods bool
+	mu    sync.Mutex
+	n     uint64 // the number of the last event
 }
 
 // refusal: an answer that is none, in her panel's form.
@@ -144,7 +151,7 @@ func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (ui
 	case route == "/api/state" && len(body) == 0:
 	case route == "/api/do" && len(body) > 0:
 		var a struct{ Action string }
-		if json.Unmarshal(body, &a) != nil || !settingsActions[a.Action] {
+		if json.Unmarshal(body, &a) != nil || !(settingsActions[a.Action] || p.moods && moodActions[a.Action]) {
 			p.log("page_refused", map[string]any{"plugin": settingsPageName, "path": route, "action": a.Action})
 			return refusal(404, fmt.Sprintf("not in the car yet (%s)", a.Action))
 		}
@@ -174,7 +181,7 @@ func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (ui
 		return refusal(503, err.Error())
 	}
 	if route == "/api/state" && status == 200 {
-		if out, err = stateOfACar(out); err != nil {
+		if out, err = stateOfACar(out, p.moods); err != nil {
 			return refusal(500, "her state is no JSON: "+err.Error())
 		}
 	}
@@ -187,7 +194,7 @@ func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (ui
 
 // stateOfACar: her panel's state with the facts the page's cards read (of "settings" the parts a car has, who can be
 // here in Live's form), and what she does from the page in this car ("does").
-func stateOfACar(state []byte) ([]byte, error) {
+func stateOfACar(state []byte, moods bool) ([]byte, error) {
 	var st map[string]json.RawMessage
 	if err := json.Unmarshal(state, &st); err != nil {
 		return nil, err
@@ -220,7 +227,7 @@ func stateOfACar(state []byte) ([]byte, error) {
 		return nil, err
 	}
 	st["facts"] = b
-	if st["does"], err = json.Marshal(does()); err != nil {
+	if st["does"], err = json.Marshal(does(moods)); err != nil {
 		return nil, err
 	}
 	return json.Marshal(st)
@@ -278,8 +285,8 @@ func (p *settingsPage) state() *np.PageState {
 // (pagedoor.go); with both, both.
 func serveSettings(ctx context.Context, a *port.Agent, door *pageDoor,
 	call func(ctx context.Context, method, path string, body []byte) (int, []byte, error),
-	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any)) {
-	p := &settingsPage{start: doorStart(), call: call, log: log}
+	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any), moods bool) {
+	p := &settingsPage{start: doorStart(), call: call, log: log, moods: moods}
 	var node *theia.Node
 	if a != nil {
 		n := a.Serve(port.Served{ID: settingsPageID, Name: settingsPageName, Version: settingsPageVersion,

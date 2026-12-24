@@ -37,7 +37,7 @@ func TestWithNoIVICoreHerSettingsPageIsAnsweredAtHerOwnDoor(t *testing.T) {
 	}
 	a := &asked{status: 200, out: `{"facts":{"settings":{"dnd":{"on":false}}}}`}
 	evs := make(chan map[string]any, 4)
-	serveSettings(ctx, nil, door, a.call, func() (<-chan map[string]any, func()) { return evs, func() {} }, func(string, map[string]any) {})
+	serveSettings(ctx, nil, door, a.call, func() (<-chan map[string]any, func()) { return evs, func() {} }, func(string, map[string]any) {}, false)
 
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
