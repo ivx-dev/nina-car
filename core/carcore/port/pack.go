@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,6 +69,8 @@ type Pack struct {
 	// Her director is told at each change, whoever caused it (deed.go: took; revisor's finding 4).
 	going  map[string]match
 	byName map[string]*Tool
+	// whole: answers.yaml's whole: the numbers of its answers that are said whole, by message and field (Words)
+	whole  whole
 	limits map[string]limits.Field
 }
 
@@ -518,6 +521,7 @@ func ReadPack(dir string) (*Pack, error) {
 		}
 		why = append(why, p.readReadings(filepath.Join(dir, "readings.yaml"))...)
 	}
+	why = append(why, p.readAnswers(filepath.Join(dir, "answers.yaml"), files, own)...)
 	if len(why) > 0 {
 		return nil, errors.Join(why...)
 	}
@@ -970,14 +974,79 @@ func (p *Pack) Sounds(state protoreflect.Message) bool {
 	return p.sounds != nil && p.sounds.of(state)
 }
 
-// Words is a message as her model reads it: JSON of what is set, enums by the author's names, without the stamp. A
+// whole: the numbers that are said whole, by their message and field.
+type whole map[protoreflect.FullName]map[protoreflect.Name]bool
+
+// answers.yaml (optional, beside tools.yaml): what her port does with the numbers of this plugin's answers before
+// her model reads them. One key:
+//
+//	whole:                    # said whole: rounded, a half up
+//	  WeatherDay: [low, high] # a message of the plugin's model: its fields, each a float or a double (or a list)
+//
+// Why: a model handed "high": 5.6 and told to answer in whole degrees makes a whole number its own way, and she said
+// "a high of five" beside a card that showed 6 (ivx-image, 25 December 2026); a card rounds a half up (JavaScript's
+// Math.round), and so does her port: floor(x + 0.5), so that -0.5 is 0 as on the card. One rounder for her and the
+// card; the card and its graph keep their tenths. A file of its own and no key of tools.yaml: a Nina that does not
+// know it does not open it and says the tenths as before (ivx-controller's ruling of 25 December: "an older core
+// ignores it"), and the pack's form is not raised: it changes neither what a deed means nor what a node says. Read
+// strictly: a message or a field the model has not, or one that is no float, and the pack is refused in words.
+type answersFile struct {
+	Whole map[string][]string `yaml:"whole"`
+}
+
+func (p *Pack) readAnswers(file string, files interface {
+	FindDescriptorByName(protoreflect.FullName) (protoreflect.Descriptor, error)
+}, own string) (why []error) {
+	var y answersFile
+	err := strict(file, &y)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, io.EOF) { // none, or empty: nothing is said whole
+		return nil
+	}
+	if err != nil {
+		return []error{err}
+	}
+	for _, name := range slices.Sorted(maps.Keys(y.Whole)) {
+		full := name
+		if !strings.Contains(full, ".") {
+			full = own + "." + full
+		}
+		d, _ := files.FindDescriptorByName(protoreflect.FullName(full))
+		m, _ := d.(protoreflect.MessageDescriptor)
+		if m == nil {
+			why = append(why, fmt.Errorf("answers.yaml: whole: the model has no message %s", name))
+			continue
+		}
+		for _, field := range y.Whole[name] {
+			f := m.Fields().ByName(protoreflect.Name(field))
+			if f == nil || f.IsMap() || f.Kind() != protoreflect.FloatKind && f.Kind() != protoreflect.DoubleKind {
+				why = append(why, fmt.Errorf("answers.yaml: whole: %s has no float field %q", name, field))
+				continue
+			}
+			if p.whole == nil {
+				p.whole = whole{}
+			}
+			if p.whole[m.FullName()] == nil {
+				p.whole[m.FullName()] = map[protoreflect.Name]bool{}
+			}
+			p.whole[m.FullName()][f.Name()] = true
+		}
+	}
+	return why
+}
+
+// Words is a message of this plugin as her model reads it: JSON of what is set, enums by the author's names, without the stamp. A
 // plain number is always there: 0 is a value (0 degrees, 0 mm of rain), and on the wire it is not "set". What is not
 // known is a list with no element (Artheia has no optional), so a number left out would be read as not known.
 //
 // Of the stamp one thing is hers to read: how the plugin's own service or account does (PluginStamp.link), when that
 // is news. It stands where the stamp stood, under "service", in words she can say (linkWords).
-func Words(m protoreflect.Message) string {
-	b, err := json.Marshal(plain(m))
+//
+// The numbers its answers.yaml names are said whole. It is the pack's and no function of the package, so that nothing
+// of a plugin reaches her model past its pack.
+func (p *Pack) Words(m protoreflect.Message) string { return words(m, p.whole) }
+
+func words(m protoreflect.Message, w whole) string {
+	b, err := json.Marshal(plain(m, w))
 	if err != nil {
 		return "{}"
 	}
@@ -987,8 +1056,9 @@ func Words(m protoreflect.Message) string {
 	return string(b)
 }
 
-func plain(m protoreflect.Message) map[string]any {
+func plain(m protoreflect.Message, w whole) map[string]any {
 	out := map[string]any{}
+	round := w[m.Descriptor().FullName()]
 	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if f.Message() != nil && f.Message().FullName() == stampType {
 			if w := linkWords(v.Message()); w != "" {
@@ -1005,7 +1075,9 @@ func plain(m protoreflect.Message) map[string]any {
 			case f.Enum() != nil:
 				return enumName(f.Enum(), v.Enum())
 			case f.Message() != nil:
-				return plain(v.Message())
+				return plain(v.Message(), w)
+			case round[f.Name()]: // said whole: a half up, as a card rounds it
+				return math.Floor(v.Float() + 0.5)
 			}
 			return v.Interface()
 		}

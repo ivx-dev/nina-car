@@ -153,11 +153,11 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	// a read is a row in her log too, as a deed's call is (revisor, s-9421bfa0 step 4, finding 1): what was asked
 	// with no rules asked is then on record, whoever marked it a read
 	err = l.ask(ctx, req, rep)
-	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": Words(req.ProtoReflect()), "answer": Words(rep), "error": says(err)})
+	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.pack.Words(req.ProtoReflect()), "answer": l.pack.Words(rep), "error": says(err)})
 	if err != nil {
 		return "failed", fmt.Sprintf("%s did not answer. Say so.", l.inst.Title)
 	}
-	return "ok", Words(rep)
+	return "ok", l.pack.Words(rep)
 }
 
 func (l *life) card() (tasks.Tool, bool) {
@@ -219,7 +219,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
 	defer cancel()
 	err = l.ask(ctx, req, rep)
-	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": Words(req.ProtoReflect()), "answer": Words(rep), "error": says(err)})
+	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": l.pack.Words(req.ProtoReflect()), "answer": l.pack.Words(rep), "error": says(err)})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && t.Sent != nil { // it runs, and may have taken it: its state will tell
 			return core.Carried{Later: l.wait(t, thing)}, err
@@ -229,7 +229,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	reason := t.Op.Reply.Fields().ByName("reason")
 	switch {
 	case enumName(reason.Enum(), rep.Get(reason).Enum()) != reasonOK:
-		return core.Carried{Status: "failed", Text: Words(rep)}, nil
+		return core.Carried{Status: "failed", Text: l.pack.Words(rep)}, nil
 	case t.Sent == nil:
 		l.mu.Lock()
 		// displaced by a newer deed: what became of it is not known. Never "failed": it may have happened. A deed
@@ -238,9 +238,9 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		l.quiet = l.looks
 		l.mu.Unlock()
 		l.look()
-		return core.Carried{Status: "confirmed", Text: Words(rep)}, nil
+		return core.Carried{Status: "confirmed", Text: l.pack.Words(rep)}, nil
 	}
-	return core.Carried{Status: "sent", Text: Words(rep), Later: l.wait(t, thing)}, nil
+	return core.Carried{Status: "sent", Text: l.pack.Words(rep), Later: l.wait(t, thing)}, nil
 }
 
 func says(err error) string {
@@ -367,7 +367,7 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": err.Error()})
 	} else {
 		if l.a.cfg.Know != nil {
-			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+Words(s))
+			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+l.pack.Words(s))
 		}
 		l.a.sounds(l.inst.Name, l.pack.Sounds(s))
 		l.declare(s)
@@ -401,23 +401,23 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			said = append(said, func() { l.sayOver(d.tool, false, fmt.Sprintf("it has no %q now", d.thing)) })
 		case part == nil:
 		case x.OK.of(part):
-			l.settle(d, &core.Carried{Status: "confirmed", Text: Words(part)})
+			l.settle(d, &core.Carried{Status: "confirmed", Text: l.pack.Words(part)})
 		case x.Overtaken != nil && x.Overtaken.of(part):
 			// somebody's own act came after hers (a hand on the dial, a stop on the screen): a newer deed, a person's.
 			// Hers ends as not known and nothing is said, as when her own newer deed takes its place
-			l.settle(d, &core.Carried{Status: "unknown", Text: "overtaken by somebody's own act: " + Words(part)})
+			l.settle(d, &core.Carried{Status: "unknown", Text: "overtaken by somebody's own act: " + l.pack.Words(part)})
 		case x.Unknown != nil && x.Unknown.of(part):
 			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
 			// not known, never failed, and she says once what is true
-			l.settle(d, &core.Carried{Status: "unknown", Text: "whether it came about cannot be seen: " + Words(part)})
-			said = append(said, func() { l.sayOver(d.tool, false, Words(part)) })
+			l.settle(d, &core.Carried{Status: "unknown", Text: "whether it came about cannot be seen: " + l.pack.Words(part)})
+			said = append(said, func() { l.sayOver(d.tool, false, l.pack.Words(part)) })
 		case !x.While.of(part):
-			l.settle(d, &core.Carried{Status: "failed", Text: Words(part)})
+			l.settle(d, &core.Carried{Status: "failed", Text: l.pack.Words(part)})
 			why := x.Say != nil && part.Get(x.Say).Enum() != 0
 			said = append(said, func() { l.sayProblem(part, why) })
 		case d.due: // not a failure: a radio that waits for a phone call to end plays after it
 			l.settle(d, &core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
-			said = append(said, func() { l.sayOver(d.tool, true, Words(part)) })
+			said = append(said, func() { l.sayOver(d.tool, true, l.pack.Words(part)) })
 		}
 	}
 	l.mu.Unlock()
@@ -487,16 +487,16 @@ func (l *life) sayOver(t *Tool, under bool, what string) {
 // read of the zone, (iii); it is finding 9's sibling). why: the tool's `say` field names a reason, and she gives it;
 // else she says that it did not come about and that no reason is given, and makes none up. This is its one place.
 func (l *life) sayProblem(s protoreflect.Message, why bool) {
-	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": Words(s), "why": why})
+	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": l.pack.Words(s), "why": why})
 	if l.a.cfg.Say == nil {
 		return
 	}
 	if why {
-		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about: %s. Tell them so in a few words.", l.inst.Title, Words(s)))
+		l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about: %s. Tell them so in a few words.", l.inst.Title, l.pack.Words(s)))
 		return
 	}
 	l.a.cfg.Say(l.key(), fmt.Sprintf("What the person asked of %s did not come about, and %s gives no reason: %s. Tell them so in a few words; "+
-		"do not guess at a reason.", l.inst.Title, l.inst.Title, Words(s)))
+		"do not guess at a reason.", l.inst.Title, l.inst.Title, l.pack.Words(s)))
 }
 
 // read is the readings of its rules (core.PluginPackage.Read), taken from its state now. No state, no readings: then
