@@ -20,6 +20,7 @@ dialog:
 prefs:
   mic: false
   voice: true
+  bubble: 2                              # metres her voice carries: here she is as loud as recorded (sound/loudness.go)
 
 plugins:
   web:

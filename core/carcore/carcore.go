@@ -352,6 +352,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
+			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
 	return car, nil

@@ -84,6 +84,12 @@ func TestTheSettingsPageAsksHerPanelOnlyWhatACarHas(t *testing.T) {
 		{"/api/do", `{"action":"dnd","arg":"on"}`, "POST"},
 		{"/api/do", `{"action":"dnd_spans","arg":"[]"}`, "POST"},
 		{"/api/prefs", `{"noise_filter":true}`, "POST"},
+		{"/api/prefs", `{"bubble":1.5}`, "POST"},
+		{"/api/do", `{"action":"louder","arg":""}`, "POST"},
+		{"/api/do", `{"action":"quieter","arg":""}`, "POST"},
+		{"/api/do", `{"action":"sample","arg":""}`, "POST"},
+		{"/api/do", `{"action":"bubble_here","arg":"1.2"}`, "POST"},
+		{"/api/do", `{"action":"bubble_reset","arg":""}`, "POST"},
 	} {
 		a.calls = nil
 		status, body := p.answer(ctx, c.path, []byte(c.body))
@@ -161,7 +167,8 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 		t.Errorf("who can be here: %v", list)
 	}
 	// what she does from the page in this car, by name: the page shows the rows that work
-	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "noise_filter", "wake_word") {
+	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "noise_filter", "wake_word",
+		"bubble", "bubble_here", "bubble_reset", "louder", "quieter", "sample") {
 		t.Errorf("what she does in a car: %v", st.Does)
 	}
 	if !sameSet(parts, "ev", "name", "persona", "dnd", "greet", "task_models") {
@@ -324,6 +331,22 @@ func TestInACarHerSettingsPageIsAnsweredByHerPanel(t *testing.T) {
 		}
 		if p, known := c.K.World.Dom.(interface{ Quiet() (float64, bool) }).Quiet(); !known || p != 0 {
 			t.Errorf("the cabin's quiet after the page's off: %v, known %v", p, known)
+		}
+		// the sound bubble: where she is as loud as recorded until the person says otherwise, and kept
+		if st, raw := read(); st.Prefs["bubble"] != 2.0 {
+			t.Errorf("the bubble at first: %s", raw)
+		}
+		if status, body := do("bubble_here", "1"); status != 200 {
+			t.Errorf("comfortable at a metre: %d %s", status, body)
+		}
+		if status, body := do("quieter", ""); status != 200 {
+			t.Errorf("quieter: %d %s", status, body)
+		}
+		if q := c.D.Prefs(); q.Bubble != 0.71 || q.BubbleOffset != 6 || len(q.BubblePoints) != 1 {
+			t.Errorf("the bubble after the page's changes: %v m, %v dB at 1 m, %v", q.Bubble, q.BubbleOffset, q.BubblePoints)
+		}
+		if status, body := p.answer(ctx, "/api/prefs", []byte(`{"bubble":9}`)); status == 200 {
+			t.Errorf("a bubble past its limit: %d %s", status, body)
 		}
 		if status, body := do("temperament", `{"weights":[1,0,0]}`); status != 404 || !strings.Contains(body, "not in the car yet") {
 			t.Errorf("her temperament from a car's page: %d %s", status, body)

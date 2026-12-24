@@ -45,6 +45,7 @@ type Config struct {
 	Play     []string // plays s16le mono 24 kHz from its stdin
 	Focus    string   // ivx-audiod's socket; empty: no turn is asked for
 	Duplex   bool
+	Level    func() float64 // dB over her voice as recorded (Carries); nil: as recorded
 	Log      func(kind string, data map[string]any)
 }
 
@@ -162,6 +163,7 @@ type voice struct {
 	ctx  context.Context
 	mu   sync.Mutex
 	play *player
+	loud loudness
 }
 
 type player struct {
@@ -205,8 +207,12 @@ func (v *voice) take(pcm []byte) {
 	}
 	v.play.over.Reset(idle)
 	v.s.quiet.Store(time.Now().Add(idle + tail).UnixNano())
+	level := 0.0
+	if v.s.c.Level != nil {
+		level = v.s.c.Level()
+	}
 	select {
-	case v.play.pieces <- append([]byte(nil), pcm...):
+	case v.play.pieces <- v.loud.apply(pcm, level):
 	default: // the player does not take it: her voice is lost, her dialogue is not held up
 	}
 }

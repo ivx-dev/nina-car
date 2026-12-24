@@ -45,10 +45,16 @@ const (
 // moved to the common part); her greeting (not tried in a car); look and temperament, which choose among her moods'
 // faces (a car does not run her moods: its faces are the view's own); the task runner's models (a car has none);
 // plugins, setup and backups, which are another machine's.
-var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona": true}
+//
+// The sound bubble's five (louder, quieter, sample, bubble_here, bubble_reset) are her dialogue's own; what they
+// set is applied to her voice by the car (sound.Carries). The music does not follow it here: its level is the audio
+// service's and the person's (the bar's volume).
+var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona": true,
+	"louder": true, "quieter": true, "sample": true, "bubble_here": true, "bubble_reset": true}
 
-// settingsPrefs: the preferences the page may change: the two rows her settings card shows where the machine has them.
-var settingsPrefs = map[string]bool{"wake_word": true, "noise_filter": true}
+// settingsPrefs: the preferences the page may change: the two rows her settings card shows where the machine has them,
+// and how far her voice carries.
+var settingsPrefs = map[string]bool{"wake_word": true, "noise_filter": true, "bubble": true}
 
 // settingsFacts: the kinds of her state's facts the page's cards read (a card appears only when its part comes), and
 // settingsParts: the parts of "settings" a car has. A part of a home or of another machine (a marketplace, backups,
