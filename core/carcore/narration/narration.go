@@ -1,6 +1,6 @@
 // Package narration is "What I am doing and why" in the car (the owner, 24 December 2026: "what I am doing and why: we need this one. It's
 // for debug traceability and accountability"): a plugin to IVI Core whose node is in her process (carcore, narrationcard.go), as her
-// Timers card is. This package is the card without its node: her log's rows as steps. The model is system.nina_narration (port/model/system/nina_narration/package.art, its one source).
+// Timers card is. This package is the card without its node: her log's rows as steps. The model is system.nina_narration (ivx manifests/nina_narration.art, its one source).
 //
 // It is her trace as her log has it (stream ontology), and nothing else: a step for each call of a plugin's verb with
 // how it ended, and for each thing her rules concluded with nobody's call, each with the rules that concluded it:

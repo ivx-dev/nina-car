@@ -1,6 +1,6 @@
 #!/bin/sh
 # gen.sh [DIR]: msgs/ (or DIR), the Go of the messages Nina shares with every plugin and of her own cards' models
-# (model/system/nina_timers, model/system/nina_narration), and the check that her own model parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
+# (system.nina_timers, system.nina_narration: in ivx's manifests/ like the shared ones, model/fetch.sh), and the check that her own model parses against them. msgs/ is in the repository because the image builds Go with no network; CI runs this and compares.
 # Needs artheia (main), protoc, Go and curl.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

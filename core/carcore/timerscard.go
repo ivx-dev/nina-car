@@ -23,7 +23,7 @@ import (
 
 // Her Timers card in the car (the owner, 24 December 2026: "Nina owns presenter, but IVI Core gets the views. Basically
 // same mechanism as in plugins"): a plugin to IVI Core whose node is in her process. The model is system.nina_timers
-// (port/model/system/nina_timers/package.art, its one source): one read, Now, and the whole state told at each change. No operation changes a
+// (ivx manifests/nina_timers.art, its one source): one read, Now, and the whole state told at each change. No operation changes a
 // timer: Nina Live's card has none (a timer is set and cancelled by voice).
 
 // The ledger's id of the card (ivx manifests/addresses.yaml, timers), its name and version as IVI Core has them
