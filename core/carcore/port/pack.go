@@ -47,10 +47,13 @@ type Pack struct {
 	Tools  []*Tool
 	Prompt string // prompt.md: what she must know of it beyond its tools' words
 
-	Verbs    map[string]*Tool // by the verb of its rules: the tool's name in capitals
-	Named    []string         // every verb of its rules (intent.yaml), a tool's or not
-	Things   *Things          // the things it has, nil: it is one thing (a radio)
-	Rules    bool             // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
+	Verbs  map[string]*Tool // by the verb of its rules: the tool's name in capitals
+	Named  []string         // every verb of its rules (intent.yaml), a tool's or not
+	Things *Things          // the things it has, nil: it is one thing (a radio)
+	// About: the classes of hers its tools read, for a plugin that only reads (tools.yaml's about:). A plugin with rules
+	// has none here: its port says what its tools are about (is_a, does, reads), and one place says a thing.
+	About    []string
+	Rules    bool // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
 	readings map[string]reading
 	sounds   match // readings.yaml's sounds: the state in which it is heard (nil: it names none)
 	// going: readings.yaml's going: for a class its rules begin and end (music), the state in which that goes on.
@@ -73,6 +76,9 @@ type Tool struct {
 	Read              bool // it only answers: nobody is asked
 	Deadline          time.Duration
 	Sent              *Sent // the answer is not the end of it
+	// About: for a plugin that only reads, the class of hers this tool reads (tools.yaml's about:, on the tool or at
+	// the top for all; "" none said). No permission and no deed: it lets nothing be done.
+	About string
 	// Thing: in a plugin with things (Pack.Things), the field of its request that says which thing the deed is
 	// about (tools.yaml's thing:). Then its sent, its say and its reading speak of that element, not of the state.
 	Thing  protoreflect.FieldDescriptor
@@ -123,6 +129,7 @@ type reading struct {
 }
 
 type toolsFile struct {
+	About  string `yaml:"about"`
 	State  opFile `yaml:"state"`
 	Things *struct {
 		Field string `yaml:"field"`
@@ -136,6 +143,7 @@ type toolsFile struct {
 		Read        *bool                `yaml:"read"` // the model says it (reads, below): this may only agree
 		DeadlineMS  int                  `yaml:"deadline_ms"`
 		Thing       string               `yaml:"thing"`
+		About       string               `yaml:"about"`
 		Sent        *struct {
 			While    map[string][]string `yaml:"while"`
 			OK       map[string][]string `yaml:"ok"`
@@ -299,6 +307,9 @@ func ReadPack(dir string) (*Pack, error) {
 		}
 		return m
 	}
+	if t.About != "" && p.Rules {
+		no("about: %s, and the plugin has nina/rules: its port says what its tools are about, and one place says a thing", t.About)
+	}
 	for _, y := range t.Tools {
 		x := &Tool{Name: y.Name, Description: strings.TrimSpace(y.Description), fields: y.Fields,
 			Deadline: time.Duration(y.DeadlineMS) * time.Millisecond, Op: op(y.Name, y.opFile)}
@@ -330,6 +341,21 @@ func ReadPack(dir string) (*Pack, error) {
 			continue
 		}
 		x.Read = only
+		// What class of hers it reads: said in this file only by a plugin that brings no rules (revisor's line, ruled
+		// on s-249cf2bd: at the top for all its tools, and on a tool that reads another class).
+		if x.About = y.About; x.About == "" {
+			x.About = t.About
+		}
+		switch {
+		case y.About != "" && p.Rules:
+			no("%s: about: %s, and the plugin has nina/rules: its port says what its tools are about, and one place says a thing", x.Name, y.About)
+		case p.Rules: // the line at the top: said once, below
+			x.About = ""
+		case x.About != "" && !className.MatchString(x.About):
+			no("%s: about: %q is no name of a class", x.Name, x.About)
+		case x.About != "" && !slices.Contains(p.About, x.About):
+			p.About = append(p.About, x.About)
+		}
 		// Which thing it is about: a deed of a plugin with things says it, by a field of its request of the key's
 		// type and bound. An absent word never means all of them (revisor, c): a forgotten thing: would be a deed
 		// on every zone.
@@ -947,3 +973,5 @@ func (p *Pack) Prefix(want string) (string, error) {
 }
 
 var prefix = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+
+var className = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)

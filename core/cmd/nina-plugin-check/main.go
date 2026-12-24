@@ -52,7 +52,25 @@ func check(dir string, write bool, prefix, car string) error {
 		return err
 	}
 	if !pack.Rules { // every tool of it only reads: no rules, no digest
-		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, no rules (it only reads)\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model)
+		about := "about " + strings.Join(pack.About, ", ")
+		if len(pack.About) == 0 {
+			about = "about no class"
+			fmt.Fprintln(os.Stderr, "warning: nina/tools.yaml has no about: (the class of hers its tools read, e.g. about: weather): her rules have no word for its card")
+		}
+		if car != "" && len(pack.About) > 0 { // each is a class of hers, by her director's own table, as she checks at attach
+			k, done, err := director(car)
+			if err != nil {
+				return err
+			}
+			defer done()
+			for _, class := range pack.About {
+				if known, _ := k.KnownClass(class); !known {
+					return fmt.Errorf("nina/tools.yaml: about: %s is no class of hers", class)
+				}
+			}
+			about += " (her classes)"
+		}
+		fmt.Printf("%s, id %d: %d tools, prefix %s, model %s, no rules (it only reads), %s\n", p.Name, p.ID, len(pack.Tools), prefix, pack.Model, about)
 		return nil
 	}
 	build := filepath.Join(dir, "nina/rules/build")
@@ -83,28 +101,41 @@ func check(dir string, write bool, prefix, car string) error {
 
 // loads has the plugin's rules loaded into a core of hers with the car's director, as her port does when the plugin
 // attaches (port.Agent.load): with a delegate for its deeds and a reader of its state, neither of which is called.
-func loads(car string, keeps []string, pp core.PluginPackage) error {
+// director: her core with the car's director open, as at her start. done closes it.
+func director(car string) (*core.Core, func(), error) {
 	images, _ := filepath.Glob(filepath.Join(car, "domains/build/car.image.v-*"))
 	if len(images) != 1 {
-		return fmt.Errorf("-car %s: %d images in domains/build, not one", car, len(images))
+		return nil, nil, fmt.Errorf("-car %s: %d images in domains/build, not one", car, len(images))
 	}
 	tmp, err := os.MkdirTemp("", "nina-plugin-check")
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	defer os.RemoveAll(tmp)
 	L, err := nlog.Open(filepath.Join(tmp, "log.db"))
 	if err != nil {
-		return err
+		os.RemoveAll(tmp)
+		return nil, nil, err
 	}
-	defer L.Close()
+	done := func() { L.Close(); os.RemoveAll(tmp) }
 	k, err := core.Open(context.Background(), core.Config{Log: L, NoHome: true, Root: tmp, Temperament: "-"})
+	if err == nil {
+		if err = k.OpenDirector(core.DirectorConfig{Image: images[0], Ontology: filepath.Join(car, "domains/ontology")}); err != nil {
+			err = fmt.Errorf("-car %s: %w", car, err)
+		}
+	}
+	if err != nil {
+		done()
+		return nil, nil, err
+	}
+	return k, done, nil
+}
+
+func loads(car string, keeps []string, pp core.PluginPackage) error {
+	k, done, err := director(car)
 	if err != nil {
 		return err
 	}
-	if err := k.OpenDirector(core.DirectorConfig{Image: images[0], Ontology: filepath.Join(car, "domains/ontology")}); err != nil {
-		return fmt.Errorf("-car %s: %w", car, err)
-	}
+	defer done()
 	pp.Carry = func(context.Context, string, ontolink.Frame) (core.Carried, error) {
 		return core.Carried{}, errors.New("a check does nothing")
 	}

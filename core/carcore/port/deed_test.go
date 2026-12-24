@@ -562,6 +562,11 @@ func TestAPluginThatOnlyReadsNeedsNoRules(t *testing.T) {
 		t.Errorf("an empty nina/rules: %v", err)
 	}
 	os.Remove(filepath.Join(d, "nina/rules"))
+	// what it is about: with no director nobody can say whether the word is a class of hers, and it is taken
+	tools, err := os.ReadFile(filepath.Join(d, "nina/tools.yaml"))
+	if err != nil || os.WriteFile(filepath.Join(d, "nina/tools.yaml"), append([]byte("about: music\n"), tools...), 0o644) != nil {
+		t.Fatal(err)
+	}
 
 	n := &fakeNode{}
 	n.set("RADIO_PLAYING", "")

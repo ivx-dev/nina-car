@@ -64,3 +64,48 @@ func TestWithTheCarItsRulesAreLoaded(t *testing.T) {
 		t.Errorf("a car that is not there: %v", err)
 	}
 }
+
+// A plugin that only reads: what it says it is about is asked of her director with -car, and without the car the
+// files alone cannot know her classes. CONTROL: a class of hers passes.
+func TestWithTheCarWhatItIsAboutIsAClassOfHers(t *testing.T) {
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
+	}
+	dir := filepath.Join(t.TempDir(), "web-radio")
+	if out, err := exec.Command("cp", "-r", "../../carcore/port/testdata/web-radio", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	tools := filepath.Join(dir, "nina/tools.yaml")
+	b, err := os.ReadFile(tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(b), "  - name: radio_play\n")
+	_, reads, ok := strings.Cut(string(b), "  - name: radio_now\n")
+	if !ok {
+		t.Fatal("the test plugin has no radio_now")
+	}
+	for _, f := range []string{"nina/rules", "nina/readings.yaml"} {
+		if err := os.RemoveAll(filepath.Join(dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	about := func(class string) {
+		t.Helper()
+		if err := os.WriteFile(tools, []byte("about: "+class+"\n"+head+"  - name: radio_now\n"+reads), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	about("music")
+	if err := check(dir, false, "radio", car); err != nil {
+		t.Fatalf("CONTROL, a class of hers: %v", err)
+	}
+	about("wether")
+	if err := check(dir, false, "radio", ""); err != nil {
+		t.Fatalf("the files alone cannot know her classes: %v", err)
+	}
+	if err := check(dir, false, "radio", car); err == nil || !strings.Contains(err.Error(), "nina/tools.yaml: about: wether is no class of hers") {
+		t.Fatalf("a word she does not have: %v", err)
+	}
+}

@@ -529,3 +529,49 @@ func TestTheRoots(t *testing.T) {
 		t.Error(got, why)
 	}
 }
+
+// A plugin that only reads says what class of hers its tools read: about: at the top of tools.yaml for all of them,
+// and on a tool that reads another. A plugin with rules says none: its port says it. (revisor's line, s-249cf2bd.)
+func TestWhatAPluginThatOnlyReadsIsAbout(t *testing.T) {
+	put := func(d, old, new string) {
+		t.Helper()
+		f := filepath.Join(d, "nina", "tools.yaml")
+		b, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(b), old) {
+			t.Fatalf("tools.yaml has no %q (%v)", old, err)
+		}
+		if err := os.WriteFile(f, []byte(strings.Replace(string(b), old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(d string) (*Pack, error) { return ReadPack(filepath.Join(d, "nina")) }
+	d := readsOnly(t)
+	if p, err := read(d); err != nil || len(p.About) != 0 || p.byName["radio_now"].About != "" {
+		t.Fatalf("CONTROL, none said: %v, %v", p, err)
+	}
+	put(d, "state:", "about: music\nstate:")
+	p, err := read(d)
+	if err != nil || !slices.Equal(p.About, []string{"music"}) || p.byName["radio_now"].About != "music" || p.byName["radio_stations"].About != "music" {
+		t.Fatalf("about: at the top: %+v, %v", p, err)
+	}
+	put(d, "  - name: radio_stations\n", "  - name: radio_stations\n    about: feed\n")
+	p, err = read(d)
+	if err != nil || !slices.Equal(p.About, []string{"music", "feed"}) || p.byName["radio_now"].About != "music" || p.byName["radio_stations"].About != "feed" {
+		t.Fatalf("a tool that reads another class: %+v, %v", p, err)
+	}
+	put(d, "    about: feed\n", "    about: The News\n")
+	if _, err = read(d); err == nil || !strings.Contains(err.Error(), `radio_stations: about: "The News" is no name of a class`) {
+		t.Errorf("a word that is no name: %v", err)
+	}
+	// a plugin with rules: its port says what its tools are about
+	d = changed(t, "", "", "")
+	put(d, "state:", "about: music\nstate:")
+	if _, err = read(d); err == nil || !strings.Contains(err.Error(), "about: music, and the plugin has nina/rules: its port says what its tools are about") {
+		t.Errorf("about: at the top of a plugin with rules: %v", err)
+	}
+	d = changed(t, "", "", "")
+	put(d, "  - name: radio_now\n", "  - name: radio_now\n    about: music\n")
+	if _, err = read(d); err == nil || !strings.Contains(err.Error(), "radio_now: about: music, and the plugin has nina/rules") {
+		t.Errorf("about: on a tool of a plugin with rules: %v", err)
+	}
+}

@@ -363,6 +363,11 @@ func (a *Agent) load(p *plugin) {
 				Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
 					SHA256: strings.TrimSpace(string(sum))}})
 		}
+		for _, class := range pack.About { // what a plugin that only reads says it is about is a class of hers
+			if known, asked := a.cfg.Core.KnownClass(class); err == nil && asked && !known { // no director: nobody reads it either
+				err = fmt.Errorf("nina/tools.yaml: about: %s is no class of hers", class)
+			}
+		}
 		for _, class := range pack.Keeps() { // each class its state speaks of is one its rules begin or end
 			if err == nil {
 				if err = a.cfg.Core.PackageGoing(inst.Name, class, false); err != nil {

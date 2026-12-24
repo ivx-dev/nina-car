@@ -329,3 +329,39 @@ func TestAPackWithThings(t *testing.T) {
 	_ = fmt.Sprint
 	_ = slices.Contains[[]string]
 }
+
+// What a plugin that only reads says it is about is a class of hers, by her director's own table, when it is taken:
+// a word she does not have is refused with the word; a class of hers is taken, and its read's row in her log names
+// the class.
+func TestWhatItIsAboutIsAClassOfHers(t *testing.T) {
+	about := func(class string) (*life, *herSide, string) {
+		d := readsOnly(t)
+		f := filepath.Join(d, "nina", "tools.yaml")
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("about: "+class+"\n"+string(b)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		n := &fakeNode{}
+		n.set("RADIO_PLAYING", "")
+		return lifeWith(t, n.ask, &core.Seats{Roles: map[string]string{"": core.Owner}}, filepath.Dir(d))
+	}
+	if l, _, why := about("wether"); l != nil || !strings.Contains(why, "nina/tools.yaml: about: wether is no class of hers") {
+		t.Errorf("a word she does not have: taken %v, %q", l != nil, why)
+	}
+	if l, _, why := about("begin"); l != nil || !strings.Contains(why, "about: begin is no class of hers") { // a deed of hers is no class
+		t.Errorf("a deed's name: taken %v, %q", l != nil, why)
+	}
+	l, _, why := about("music")
+	if l == nil {
+		t.Fatalf("CONTROL, a class of hers: %s", why)
+	}
+	if status, text := l.a.Call(context.Background(), "radio_now", nil); status != "ok" {
+		t.Fatalf("its read: %s %q", status, text)
+	}
+	if l.pack.byName["radio_now"].About != "music" {
+		t.Errorf("the tool's class: %q", l.pack.byName["radio_now"].About)
+	}
+}
