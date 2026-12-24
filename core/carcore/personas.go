@@ -133,10 +133,19 @@ func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
 	return withPlugins(strings.Replace(standinCharter, "{{character}}", strings.TrimSpace(ch), 1), h.plugins), nil
 }
 
+// onlyHerTools: what she can do in the car is what her tools do. Without it her model offers what an assistant
+// usually has: on a rig with the radio alone she offered "to tell you about the weather", which nothing in her charter
+// or in a plugin's part names (claudia's mission smoke-chat, 1 of 3; s-1b002603 steps/live-scenarios.md, row 6).
+// It names no such thing itself: a word here is a word she may say.
+const onlyHerTools = "# What you can do here\n\nBeyond talking with the person, you can do in the car what your tools do, and nothing else. " +
+	"With no tool you only talk. Never offer, suggest or promise a thing that no tool of yours does, not even as an example of what you could do. " +
+	"Asked what you can do, name only what your tools do. Asked for a thing that none of them does, say in a few words that nothing in the car does that yet."
+
 func withPlugins(system string, plugins func() string) string {
+	system = strings.TrimRight(system, "\n") + "\n\n" + onlyHerTools + "\n"
 	if plugins != nil {
 		if p := plugins(); p != "" { // with tools comes what every call of one carries: her gate's arguments (Acts)
-			return strings.TrimRight(system, "\n") + "\n\n" + prompts.Acts() + "\n\n" + p + "\n"
+			return system + "\n" + prompts.Acts() + "\n\n" + p + "\n"
 		}
 	}
 	return system

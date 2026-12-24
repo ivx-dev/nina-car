@@ -76,6 +76,22 @@ func TestAnInstalledPluginIsInHerPromptWithNoProcess(t *testing.T) {
 			if (acts >= 0) != (c.want != "") || acts > parts || strings.Count(got, "Acts: every call") > 1 {
 				t.Errorf("the gate's arguments are explained at %d, the plugins' parts begin at %d:\n%s", acts, parts, got)
 			}
+			// what she can do is what her tools do, said once, whatever is plugged in, and before the plugins' parts.
+			// And her whole system prompt names nothing that is not plugged in: with the radio alone, no weather
+			// (she offered it; claudia's mission smoke-chat)
+			only := strings.Index(got, "Never offer, suggest or promise a thing that no tool of yours does")
+			if only < 0 || strings.Count(got, "# What you can do here") != 1 || parts >= 0 && only > parts {
+				t.Errorf("what she can do is her tools': at %d, the plugins' parts at %d:\n%s", only, parts, got)
+			}
+			for _, word := range []string{"weather", "forecast", "news", "timer", "calendar", "navigation"} {
+				if strings.Contains(strings.ToLower(got), word) && !strings.Contains(strings.ToLower(c.want), word) {
+					// "timer" is in the protocol's examples (Live's text): known, and said in the specification (8.10)
+					if word == "timer" && c.want != "" {
+						continue
+					}
+					t.Errorf("her system prompt names %q, which is not plugged in:\n%s", word, got)
+				}
+			}
 			t.Logf("%d bytes", len(got))
 		})
 	}
