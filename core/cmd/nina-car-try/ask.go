@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // ask types a line to her as she is, with her own model, and prints what she calls and what she says, until she has
@@ -97,3 +98,42 @@ func act(sock, words string) error {
 	_, err = panelv1.NewPanelClient(cc).Do(ctx, &panelv1.Action{Action: what, Arg: arg}, grpc.WaitForReady(true))
 	return err
 }
+
+// watchCards prints, for d, every card of hers her panel tells (her event "card": its view as every screen draws it)
+// and every tool she calls, one JSON line each with the seconds since it began: what a view of hers would be told.
+func watchCards(sock string, d time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer cc.Close()
+	stream, err := panelv1.NewPanelClient(cc).Stream(ctx, grpc.WaitForReady(true))
+	if err != nil {
+		return fmt.Errorf("her panel at %s: %w", sock, err)
+	}
+	began := time.Now()
+	for {
+		e, err := stream.Recv()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		var what string
+		var b []byte
+		switch {
+		case e.GetCard() != nil:
+			what, b = "CARD", must(protojson.Marshal(e.GetCard()))
+		case e.GetTool() != nil:
+			what, b = "TOOL", must(protojson.Marshal(e.GetTool()))
+		default:
+			continue
+		}
+		fmt.Printf("%6.2fs %s %s\n", time.Since(began).Seconds(), what, b)
+	}
+}
+
+func must(b []byte, _ error) []byte { return b }

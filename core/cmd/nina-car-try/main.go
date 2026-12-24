@@ -7,6 +7,12 @@
 //	nina-car-try -home DIR -sock PATH        the try; exit 0 when the deed ended as -want says
 //	nina-car-try -sock PATH -ask "WORDS"     no stand-in: the words typed to her own model (it needs her key and the
 //	                                         network), and what she calls and says (ask.go)
+//	nina-car-try -sock PATH -watch 60s       her cards (her event "card") and the tools she calls, as her panel's
+//	                                         stream tells them, one JSON line each (ask.go)
+//	nina-car-try -sock PATH -do "ACTION ARG" one action of her panel: "choice_answer {"card":..,"generation":..,"option":"yes"}"
+//
+// A deed held for the person's yes: a call that gives no words of theirs (-args '{"evidence": ""}', a key -args gives
+// is kept) is the interpreter's reading alone, and her rules hold it and ask (her card); -want refused -says "Not done yet".
 //
 // Static with CGO_ENABLED=0, so that it runs in a guest as it is.
 package main
@@ -47,7 +53,15 @@ func main() {
 	words := flag.String("ask", "", "type these words to her own model, and print what she calls and says")
 	quiet := flag.Duration("quiet", 3*time.Second, "-ask: how long after her last words it ends")
 	do := flag.String("do", "", "one action of her panel, and nothing else: \"mic on\", \"new_conversation\"")
+	watch := flag.Duration("watch", 0, "print every card of hers on her panel's stream (her event \"card\") and every tool she calls, as JSON, for this long")
 	flag.Parse()
+	if *watch > 0 {
+		if err := watchCards(*sock, *watch); err != nil {
+			fmt.Println("FAIL", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *do != "" {
 		if err := act(*sock, *do); err != nil {
 			fmt.Println("FAIL", err)
