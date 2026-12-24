@@ -49,9 +49,20 @@ so she asks for it before her first word, and the music goes down while she spea
 
 ## Her rules in the car
 
-`-rules DIR` names where the image keeps her personality (nina-car-personality-plugin). Her core opens that image's
-director and asks it about every deed of a plugin. It has no world yet, so nothing of her own begins. With no `-rules`
-she talks, and no deed is done.
+`-rules DIR` names where the image keeps her personality (nina-car-personality-plugin). Her core opens its whole
+composition: her twelve members under the car's director, which is asked about every deed, a plugin's and her own.
+With no `-rules` she talks, and no deed is done.
+
+**Her world in the car** is the cabin's (`core/carcore/cabinworld`): the semantic world her members run on, with its
+schedule, so she keeps timers: set by voice, they ring, she says them, and one that still runs is there after a
+restart. The place her members read (present, absent) is the seats, as the Vehicle Observer says them; after a start
+it is not known until the observer answers, which is not the same as empty. Nothing of a seat enters her world's log,
+its snapshot or its hash. Of her own tools her voice has `home_timers`; not her music (the car's is its radio plugin),
+not `home_habits` (it does not repeat a plugin's deed yet) and not `home_read` (it reads a home).
+
+The image has to install the plugin's `domains/` whole (its members' manifests and the built image; of her ontology
+the one file `ontology/port/her.rows`). On a plugin installed with the image alone she starts on its director without
+a world, as before, and her log says so (`rules_director`, `"world":"none"`).
 
 **The car's state** is read from the platform's State Management (Theia's `StateMgmtCtl.GetState`; `core/carcore/carstate`):
 at the moment her core needs it, and twice a second to notice a change. Its `PARKED`, `READY` and `DRIVING` are her

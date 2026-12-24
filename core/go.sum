@@ -78,8 +78,6 @@ github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsRe
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083 h1:0JDcvP4R28p6+u8VIHCwYx7UwiHZ074INz3C397oc9s=
 github.com/maxhawkins/go-webrtcvad v0.0.0-20210121163624-be60036f3083/go.mod h1:YdrZ05xnooeP54y7m+/UvI23O1Td46PjWkLJu1VLObM=
-github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224032009-59d91a73027a h1:e6dMxf/Kx9fZzxLkoB19/L3YzPDz0F6fNDQLNbT+hbc=
-github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224032009-59d91a73027a/go.mod h1:pTTCs3CMPhCpLmhnYYnJY0IWm7JH6xAhZWhRdwu2b0M=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224065206-3fe31b622e5c h1:Z1w0YlvxZNogCbS9RyqOn52vnlXab7bNxtFKoWgRjZ4=
 github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224065206-3fe31b622e5c/go.mod h1:pTTCs3CMPhCpLmhnYYnJY0IWm7JH6xAhZWhRdwu2b0M=
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29 h1:u5LbLVK9vsav+vtjJq1PkexoDSRaPGvZztJfLJUyv3o=
@@ -88,16 +86,8 @@ github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261224054625-8491ecf67fe8 h1:a9EUr8vC2ZUGh/BNKegMVZwRLQhrEY8Juq3+eFpherM=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261224054625-8491ecf67fe8/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224060355-a0879a295fb0 h1:Z/+yqUeoacxL0rHh8MgoCRML1qpG6nXhVVGLtY29xJo=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224060355-a0879a295fb0/go.mod h1:OjqHybIN7KxKYNM4B18Uv2vJ3qhj2p+9bKzBLsTaT10=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224064005-d67a924efadc h1:6Kmarxl/yJVrDF87bke29AZNfddwukoVjRBhjJOc78A=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224064005-d67a924efadc/go.mod h1:OjqHybIN7KxKYNM4B18Uv2vJ3qhj2p+9bKzBLsTaT10=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224070753-b994eb5c8097 h1:E/ZypwunwXUG5cuootwEWF/a4IRU0qkG04eTD0UFy1k=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224070753-b994eb5c8097/go.mod h1:OjqHybIN7KxKYNM4B18Uv2vJ3qhj2p+9bKzBLsTaT10=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224072423-66016df71d82 h1:JBws5yZnc6H9cVPReilHEcNaR8s+stM6BALX/4gi8u4=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224072423-66016df71d82/go.mod h1:Tq/aXW5XBBiF3PCEsWyfCtBNuHSrm53pkzW0Q6Ow+tE=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224073250-6d734a7a66b7 h1:EnbUgfOGOh7DaW4GKQHtiXJpA6Jimhdmen7cZ7Xg+2Y=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224073250-6d734a7a66b7/go.mod h1:Tq/aXW5XBBiF3PCEsWyfCtBNuHSrm53pkzW0Q6Ow+tE=
+github.com/nina-ai-dev/nina-core v0.0.0-20261224083529-c33bfbb54689 h1:xWzVdGAOKoGmnT3kDqf5so+4xCw3Q6cGXC3GxZQCTfw=
+github.com/nina-ai-dev/nina-core v0.0.0-20261224083529-c33bfbb54689/go.mod h1:Tq/aXW5XBBiF3PCEsWyfCtBNuHSrm53pkzW0Q6Ow+tE=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5/go.mod h1:lkq4DzIS//kflT/Ccdx8uwUslIwE1RKsbOrssdpVc6Y=
 github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482 h1:JdLCqJmQWDop7cax58mDhq5Rf4cy/S3JWU3mylIFv0w=

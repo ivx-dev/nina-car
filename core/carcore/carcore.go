@@ -28,8 +28,10 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	nworld "github.com/nina-ai-dev/nina-core/world"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
+	"github.com/nina-ai-dev/nina-car/core/carcore/cabinworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
@@ -166,11 +168,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// it answers, and whenever its word is too old or says nothing of the car, the state is unknown, which her rules
 	// take as driving: a question is said, and no card is put on her screens.
 	watch := &carstate.Watch{Ask: askCar()}
-	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
+	// Who sits where, as the cabin's fold keeps it (cabin): her world's place is read from it, and a judging
+	// package's readings are answered from it.
+	fold := &cabin.Fold{}
 	// Her cards that ask (a question before a deed) go to every screen of her panel as its event "card", at each
 	// change of one (cards.go). Her dialogue, which has her panel, is opened after her core: told from then on.
 	var cards atomic.Pointer[func(core.CardView)]
-	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
@@ -180,9 +184,35 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			if tell := cards.Load(); tell != nil {
 				(*tell)(v)
 			}
-		}})
+		}}
+	// With her rules she has her world (the host plan's step 3): her personality's whole composition, the one image
+	// selectRules judged, runs on the cabin's semantic world (cabinworld), under its own director: her timers are
+	// set, ring and outlive a restart. Without rules: no world, no director, and her core does no deed, as before.
+	// A plugin installed with its image alone (no unit's manifest: an image from before this step) cannot be opened
+	// whole: she starts on its director alone, as she did, and her log says so (openDirector). TO GO when every
+	// image installs the plugin's domains whole.
+	composed := rules.Image != "" && shipsUnits(rules.Root)
+	if composed {
+		mapPath, err := cabinCatalog(conf.Root, rules.Root)
+		if err != nil {
+			L.Append(now(), "sys", "rules_none", "", "", map[string]any{"name": rules.Name, "err": err.Error()}, 1)
+			L.Close()
+			out.Close()
+			return nil, fmt.Errorf("she does not start on %s v-%s: %w", rules.Name, rules.Hash, err)
+		}
+		cabinworld.Register()
+		conf.NoHome, conf.Composed, conf.Map, conf.WorldBeat = false, true, mapPath, worldBeat
+		// of her ontology the plugin ships the one file her director's host reads (port/her.rows): named, not looked for
+		conf.Ontology = filepath.Join(rules.Root, "domains", "ontology")
+		conf.Domain = func(string) (nworld.Domain, error) { return cabinworld.New(fold.Look), nil }
+	}
+	k, err := core.Open(ctx, conf)
 	if err != nil {
 		out.Close()
+		if composed { // her composition was not taken: named, and no start without it
+			L.Append(now(), "sys", "rules_none", "", "", map[string]any{"name": rules.Name, "err": err.Error()}, 1)
+			return nil, fmt.Errorf("she does not start on %s v-%s: %w", rules.Name, rules.Hash, err)
+		}
 		return nil, fmt.Errorf("her core: %w", err)
 	}
 	// every state taken is in her log with its source and the source's own word; when the value her rules read moved,
@@ -193,7 +223,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			k.CarChanged()
 		}
 	}
-	if rules.Image != "" { // none given: no director, and her core does no deed
+	switch {
+	case composed: // her composition's own director is asked: a plugin's deed, and her own
+		L.Append(now(), "sys", "rules_director", "", "", map[string]any{"name": rules.Name, "image": rules.Hash,
+			"answers": "her own deeds and plugins'", "world": "cabin", "car_source": carstate.SourceSM}, 1)
+	case rules.Image != "": // the image alone, as an image before step 3 installs it: her director, and no world
 		if err := openDirector(L, k, rules); err != nil {
 			L.Close()
 			out.Close()
@@ -203,7 +237,6 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// What judges a class of deeds is loaded before any plugin attaches: a deed of a judged class never meets a
 	// moment without its judge. Its readings are answered here, from one look at the car's state and at the seats
 	// (carworld). One that is refused is in her log by name, and its classes are shut.
-	fold := &cabin.Fold{}
 	world := &carworld.World{Car: watch.Look, Cabin: fold.Look}
 	for _, dir := range o.BenchJudges {
 		name, err := carworld.Load(k, world, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, dir, "")
@@ -237,9 +270,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
-	// Her Timers card: a plugin to IVI Core whose node is here (timerscard.go). NOT REACHED IN THE CAR TODAY: her core
-	// is opened without a home (NoHome), and without one it keeps no timers (k.Timers is nil): nothing in the car can
-	// set one. The card comes with them.
+	// Her Timers card: a plugin to IVI Core whose node is here (timerscard.go). She keeps timers when she has her
+	// world (her rules given); without one k.Timers is nil and there is no card.
 	if agent != nil && k.Timers != nil {
 		serveTimers(agent, k.Timers.Items, L.Subscribe(64),
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
@@ -442,13 +474,26 @@ func panelOnGRPC(cfg *dialogue.Config, addr string) error {
 // notInTheCar: domains of hers that the car does not have. Music is a plugin's there: "play some jazz" is the radio's,
 // and her own music rules have no player (ivx-controller's working ruling, s-9421bfa0 step 4; the owner may change it:
 // this is its one place).
-var notInTheCar = map[string]bool{"music": true}
+//
+// Habits ("again", "the usual") is not offered either, yet: it repeats what she did by her own tools (a timer) and
+// not a plugin's deed. Tried with the real radio: after a play and a stop, "again" answers "Let me see what you did
+// last." and nothing follows. In a car "again" is the radio's nearly always, so the offer would lead nowhere where
+// it is most asked. Its member runs. Back in when her habits know a plugin's deed.
+var notInTheCar = map[string]bool{"music": true, "habits": true}
 
-// voiceTools: her core's tools and the installed plugins', declared to her voice (her core has none without a world: 5b).
+// notOfACabin: tools her core adds by itself that have nothing to read in a car. home_read reads a home as its own
+// model has it (rooms, devices, readings); the cabin's world has no line of that kind, and what the car is reaches
+// her through its plugins' own reading tools.
+var notOfACabin = map[string]bool{"home_read": true}
+
+// worldBeat: how often her world settles on its own clock (a timer falls due within it).
+const worldBeat = time.Second
+
+// voiceTools: her core's tools and the installed plugins', declared to her voice (her core has none without a world).
 func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent) dialogue.Tools {
 	var all []port.VoiceTool
 	for _, t := range k.HomeTools() {
-		if !notInTheCar[t.Domain] {
+		if !notInTheCar[t.Domain] && !notOfACabin[t.Name] {
 			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: t.Call})
 		}
 	}

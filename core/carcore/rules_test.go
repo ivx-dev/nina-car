@@ -98,8 +98,10 @@ func TestNoRulesGivenSheStartsAsBefore(t *testing.T) {
 	}
 }
 
-// shipped: the car's personality as its image installs it: the plugin's files, the composition's image, and of her
-// ontology the one file her director's host reads (rows false: without it).
+// shipped: the car's personality as its image installs it: the plugin's file and its domains whole (the units'
+// manifests, which her core reads when it opens the composition, and the built image), and of her ontology the one
+// file her director's host reads (rows false: without it). Her ontology itself is not shipped: it is a link in the
+// plugin's repository, and compiled into the image.
 func shipped(t *testing.T, rows bool) string {
 	t.Helper()
 	car := os.Getenv("CAR_PERSONALITY")
@@ -107,7 +109,17 @@ func shipped(t *testing.T, rows bool) string {
 		t.Skip("CAR_PERSONALITY not set")
 	}
 	d := filepath.Join(t.TempDir(), "nina-car-personality-plugin")
-	for _, p := range []string{"plugin.yaml", "domains/composition.yaml", "domains/image.golden", "domains/build", "domains/ontology/port/her.rows"} {
+	files := []string{"plugin.yaml", "domains/ontology/port/her.rows"}
+	es, err := os.ReadDir(filepath.Join(car, "domains"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if e.Name() != "ontology" {
+			files = append(files, "domains/"+e.Name())
+		}
+	}
+	for _, p := range files {
 		if !rows && strings.HasSuffix(p, "her.rows") {
 			continue
 		}

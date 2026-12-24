@@ -118,8 +118,11 @@ func TestAQuestionIsACardWhileTheCarStands(t *testing.T) {
 	if strings.Join(taken, " | ") != strings.Join(want, " | ") {
 		t.Errorf("her log of the car's state:\n%s\nwant\n%s", strings.Join(taken, " | "), strings.Join(want, " | "))
 	}
-	// her rules were asked again at each move of the value and at no other telling, with the source named
-	if got := strings.Join(asked, " "); got != "sm:parked sm:driving sm:started sm:state_unknown sm:parked sm:state_unknown sm:parked" {
+	// her rules were asked again at each move of the value and at no other telling, with the source named; and once
+	// more where they were busy when the question was put (her director routes for her first beats): that telling
+	// is owed and its answer nobody's, so they are asked again when they are free (nina-core, carLater)
+	const moves = "sm:parked sm:driving sm:started sm:state_unknown sm:parked sm:state_unknown sm:parked"
+	if got := strings.Join(asked, " "); got != moves && got != "sm:parked "+moves {
 		t.Errorf("her rules asked how a question is put: %s", got)
 	}
 }

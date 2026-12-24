@@ -6,13 +6,16 @@ package carcore
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
+	"github.com/nina-ai-dev/nina-core/core"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/cabinworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 )
@@ -74,16 +77,59 @@ func selectRules(L *nlog.Log, roots []string) (director.Found, error) {
 	return f, nil
 }
 
+// cabinCatalog makes her catalog under her home for the accepted plugin: its domains (a link to the plugin's own,
+// which the image ships and nobody writes) and the cabin's map → the map's path. A link left by another plugin's
+// version is put right; anything else in its place is not touched, and she does not start.
+func cabinCatalog(root, plugin string) (string, error) {
+	if err := os.MkdirAll(filepath.Join(root, "world"), 0o700); err != nil {
+		return "", err
+	}
+	want, link := filepath.Join(plugin, "domains"), filepath.Join(root, "domains")
+	switch fi, err := os.Lstat(link); {
+	case err != nil:
+		if err := os.Symlink(want, link); err != nil {
+			return "", err
+		}
+	case fi.Mode()&os.ModeSymlink == 0:
+		return "", fmt.Errorf("%s is not a link to her plugin's domains: left as it is", link)
+	default:
+		if to, _ := os.Readlink(link); to != want {
+			if err := os.Remove(link); err != nil {
+				return "", err
+			}
+			if err := os.Symlink(want, link); err != nil {
+				return "", err
+			}
+		}
+	}
+	m := filepath.Join(root, "world", cabinworld.MapFile)
+	if b, err := os.ReadFile(m); err != nil || string(b) != cabinworld.Map {
+		if err := os.WriteFile(m, []byte(cabinworld.Map), 0o600); err != nil {
+			return "", err
+		}
+	}
+	return m, nil
+}
+
+// shipsUnits: the plugin has its members' manifests beside its image: what her core reads to open the composition
+// whole. An image that installs the built image alone has none.
+func shipsUnits(plugin string) bool {
+	m, _ := filepath.Glob(filepath.Join(plugin, "domains", "*", "domain.yaml"))
+	return len(m) > 0
+}
+
 // openDirector opens the accepted image's director on her core: from then on a plugin's deed is asked of her rules.
 // Its one file beside the image is ontology/port/her.rows, which the car's image ships in the plugin (README, "Her
-// rules in the car"); without it she does not start, and the error names it. The rest of her rules (what she thinks
-// of by herself) needs the car's world, which is not built yet: said in her log, with what this director answers.
+// rules in the car"); without it she does not start, and the error names it. This is her start on a plugin
+// that ships its image without its units' manifests (an image built before the host plan's step 3): her director
+// alone, no world, none of her own tools. Said in her log, with what this director answers and why.
 func openDirector(L *nlog.Log, k *core.Core, f director.Found) error {
 	if err := k.OpenDirector(core.DirectorConfig{Image: f.Image, Ontology: filepath.Join(f.Root, "domains", "ontology")}); err != nil {
 		L.Append(now(), "sys", "rules_none", "", "", map[string]any{"name": f.Name, "err": err.Error()}, 1)
 		return fmt.Errorf("she does not start on %s v-%s: %w", f.Name, f.Hash, err)
 	}
 	L.Append(now(), "sys", "rules_director", "", "", map[string]any{"name": f.Name, "image": f.Hash, "answers": "plugins' deeds",
-		"world": "none", "car_source": carstate.SourceSM}, 1)
+		"world": "none", "why": "the plugin ships no unit's manifest (domains/<member>/domain.yaml): her director alone",
+		"car_source": carstate.SourceSM}, 1)
 	return nil
 }
