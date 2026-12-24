@@ -11,7 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
@@ -309,4 +311,128 @@ func TestGoingOfAClassItsRulesDoNotKeep(t *testing.T) {
 		}
 	}
 	t.Error("CONTROL: away, and her words do not say that it may come back")
+}
+
+// A plugin whose pack reads well and whose rules her core then refuses is told so by its Attach's answer, with a
+// sentence for a person: "yes" to one she cannot use stood as ready on the Plugins card (claudia's run 1b, s-9421bfa0).
+// Her worker loads after the answer is begun, so the answer waits a moment for it.
+func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
+	if os.Getenv("RADIO_ROOT") != "" {
+		t.Skip("the real radio's folder is given: the changed test plugin is not it")
+	}
+	other := filepath.Dir(changed(t, "nina/readings.yaml", "music: {phase: [RadioPhase_RADIO_PLAYING]}", "cooking: {phase: [RadioPhase_RADIO_PLAYING]}"))
+	l, h, _ := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, other)
+	if l != nil {
+		t.Fatal("the changed plugin was taken")
+	}
+	a := h.a
+	a.cfg.Plugins = []string{other}
+	p := a.plugins[1]
+	refused := func(name string, r *ivx.PluginAttached) {
+		t.Helper()
+		if r.Reason != ivx.PluginReason_PluginReason_PLUGIN_REFUSED || !strings.HasPrefix(r.Why, "Nina cannot use it: its rules were not taken (") ||
+			!strings.Contains(r.Why, "cooking") {
+			t.Errorf("%s: %v %q", name, r.Reason, r.Reason.String()+" "+r.Why)
+		}
+	}
+	fresh := func(up bool) { // as before a process of it attaches: no start of it here, nothing decided
+		a.mu.Lock()
+		p.up, p.cur, p.next, p.decided, p.refused = up, "", "", "", ""
+		a.mu.Unlock()
+	}
+	// the same process again (its node asks every 5 s while it is refused): by the load that was
+	r, _ := a.attach(attachOf(p, "1"))
+	refused("the process whose load was refused, again", r)
+
+	// a new process, her worker at work: the load is decided while the answer waits
+	fresh(true)
+	stop := make(chan struct{})
+	worked := make(chan struct{})
+	go func() {
+		defer close(worked)
+		for {
+			select {
+			case f := <-a.work:
+				f()
+			case <-stop:
+				return
+			}
+		}
+	}()
+	r, _ = a.attach(attachOf(p, "2"))
+	refused("a new process", r)
+	close(stop)
+	<-worked
+
+	// her worker does not get to it in time: yes as before, and the refusal at the node's next Attach
+	fresh(true)
+	began := time.Now()
+	if r, _ = a.attach(attachOf(p, "3")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || r.Why != "" || time.Since(began) < loadWait {
+		t.Errorf("a load not decided in time: %v %q after %v", r.Reason, r.Why, time.Since(began))
+	}
+	(<-a.work)()
+	r, _ = a.attach(attachOf(p, "3"))
+	refused("the same process after its load was decided", r)
+
+	// another process of it after that one: the refusal of the one before is not its answer; its own load decides
+	a.mu.Lock()
+	p.cur = "" // as when the address of the one before went
+	a.mu.Unlock()
+	if r, _ = a.attach(attachOf(p, "3b")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK {
+		t.Errorf("a new process answered by the load of the one before: %v %q", r.Reason, r.Why)
+	}
+	(<-a.work)()
+
+	// its address seen before it was known (installed while she runs): lateSeen brings the load, and the answer waits
+	fresh(false)
+	a.mu.Lock()
+	a.late = map[uint32]int{1: 1}
+	a.mu.Unlock()
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		a.mu.Lock()
+		a.addr(p, true) // as lateSeen does
+		a.mu.Unlock()
+		(<-a.work)()
+	}()
+	r, _ = a.attach(attachOf(p, "4"))
+	refused("a process whose address came before it was known", r)
+
+	// its address not seen at all yet: that cannot come while her answer is out, so the answer does not wait
+	fresh(false)
+	a.mu.Lock()
+	a.late = nil
+	a.mu.Unlock()
+	began = time.Now()
+	if r, _ = a.attach(attachOf(p, "5")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || time.Since(began) > loadWait/2 {
+		t.Errorf("an address not seen yet: %v after %v, want yes at once", r.Reason, time.Since(began))
+	}
+
+	// CONTROL: the plugin as it is: yes, with no sentence, as soon as its load is decided
+	_, h, why := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(changed(t, "", "", "")))
+	if why != "" {
+		t.Fatalf("CONTROL: the test plugin as it is, from a copy: %s", why)
+	}
+	a, p = h.a, h.a.plugins[1]
+	a.cfg.Plugins = []string{p.inst.Dir[:strings.LastIndex(p.inst.Dir, string(filepath.Separator))]}
+	if r, _ = a.attach(attachOf(p, "1")); r.Reason != ivx.PluginReason_PluginReason_PLUGIN_OK || r.Why != "" {
+		t.Errorf("CONTROL: %v %q", r.Reason, r.Why)
+	}
+}
+
+// The sentence an Attach's answer carries fits the field (159 bytes), is cut at a whole character and has no byte
+// that is no text: a longer or broken one would not be sent at all.
+func TestTheSentenceFitsItsField(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"short", "No plugin with this number is installed for Nina.", "No plugin with this number is installed for Nina."},
+		{"just fits", strings.Repeat("a", 159), strings.Repeat("a", 159)},
+		{"one too long", strings.Repeat("a", 160), strings.Repeat("a", 156) + "…"},
+		{"cut inside a letter of two bytes", strings.Repeat("a", 155) + "éééé", strings.Repeat("a", 155) + "…"},
+		{"a byte that is no text", "its file says \xff here", "its file says ? here"},
+	} {
+		got := said(c.in)
+		if got != c.want || len(got) > 159 || !utf8.ValidString(got) {
+			t.Errorf("%s: %q (%d bytes)", c.name, got, len(got))
+		}
+	}
 }

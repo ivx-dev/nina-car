@@ -66,6 +66,13 @@ jobs:
           "$RUNNER_TEMP/artheia/bin/pip" install -q "git+https://github.com/perotheia/artheia@main"
           PATH="$RUNNER_TEMP/artheia/bin:$PATH" core/carcore/port/gen.sh "$RUNNER_TEMP/msgs"
           diff -r "$RUNNER_TEMP/msgs" core/carcore/port/msgs
+      - name: no number of a plugin or a node is used twice (ivx's ledger and its check, on main)
+        # ivx-controller's order, s-c79583d8: a clash of numbers fails at the push, not when somebody reads. The test
+        # plugins here have numbers of the ledger too (from 65001 on).
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ivx-dev/ivx.git "$RUNNER_TEMP/ivx"
+          git -C "$RUNNER_TEMP/ivx" sparse-checkout set scripts manifests
+          "$RUNNER_TEMP/artheia/bin/python" "$RUNNER_TEMP/ivx/scripts/check_addresses.py" .
       - name: the car's real radio (ivx-hmi on main) is one she takes, and its deeds end right
         env:
           GOWORK: "off"

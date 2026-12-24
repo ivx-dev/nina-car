@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 
@@ -67,6 +68,7 @@ type Agent struct {
 	order   []uint32
 	loud    map[string]bool   // the plugins that sound
 	claimed map[uint32]string // each id's last attach as her log has it: the same one again is no new row
+	late    map[uint32]int    // ids whose address came before they were known: lateSeen looks for each (under mu)
 	work    chan func()       // loading and taking away, one after the other, outside the node's handlers
 }
 
@@ -83,6 +85,8 @@ type plugin struct {
 	live *life  // while its rules are loaded: it can be used
 	// refused: why its rules were not taken at the last load ("" taken, or not tried): it runs, and she cannot use it
 	refused string
+	// decided: the start whose load has ended, taken or refused ("" none yet): its Attach is answered by it
+	decided string
 }
 
 // New reads what is installed and makes her node. Run starts it.
@@ -218,7 +222,14 @@ func ExitCode(err error) int {
 // attach: a plugin's node says it is there. She answers at once and works after it: she never calls a plugin from
 // here, or both could wait for each other. What it says is a claim; the folder is the record's, never the peer's.
 func (a *Agent) attach(m *ivx.PluginAttach) (*ivx.PluginAttached, error) {
-	reason, why := a.judge(m)
+	reason, why, say := a.judge(m)
+	if reason == ivx.PluginReason_PluginReason_PLUGIN_OK {
+		// Its rules are loaded after this answer, by her worker, and her core may refuse them: a plugin told "yes"
+		// that she cannot use would stand as ready on the Plugins card. So the load is waited for, for a moment.
+		if refused := a.loaded(m.Plugin, m.Start); refused != "" {
+			reason, why, say = ivx.PluginReason_PluginReason_PLUGIN_REFUSED, refused, "Nina cannot use it: its rules were not taken ("+refused+")."
+		}
+	}
 	// A plugin she refuses says Attach again every 5 s for good (ivx-hmi common/Attach.cc): the same claim with the
 	// same answer is one row in her log, not one every 5 s (revisor, s-9421bfa0 step 4, finding 10c).
 	claim := strings.Join([]string{m.Name, m.Start, m.Version, m.Model, reason.String(), why}, "\x00")
@@ -231,17 +242,63 @@ func (a *Agent) attach(m *ivx.PluginAttach) (*ivx.PluginAttached, error) {
 	a.mu.Unlock()
 	if !again {
 		a.log("attach", map[string]any{"plugin": m.Name, "id": m.Plugin, "start": m.Start, "version": m.Version,
-			"model": m.Model, "reason": reason.String(), "why": why})
+			"model": m.Model, "reason": reason.String(), "why": why, "said": said(say)})
 	}
-	return &ivx.PluginAttached{Reason: reason}, nil
+	return &ivx.PluginAttached{Reason: reason, Why: said(say)}, nil
 }
 
-func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
+// loadWait: how long an Attach's answer waits for the load of the process that attaches. A plugin's node waits 500 ms
+// for her answer (ivx-hmi plugins/common/Attach.cc) and asks again after it; a load is some tens of milliseconds.
+var loadWait = 300 * time.Millisecond
+
+// loaded: why her core did not take the rules of the process that attaches, "" when it took them, or when that is not
+// known within loadWait: then the answer is yes as before, the refusal is in her log, and the node is told at its next
+// Attach. Nothing of a plugin is asked meanwhile (her load reads files and her own director), so neither waits for
+// the other. Waited for only when the load is on its way: asked for by this Attach or one before it, or about to be
+// by lateSeen; one that waits for an address her node has not yet been told of cannot come while this answer is out.
+func (a *Agent) loaded(id uint32, start string) string {
+	for end := time.Now().Add(loadWait); ; time.Sleep(2 * time.Millisecond) {
+		a.mu.Lock()
+		p := a.plugins[id]
+		if p == nil {
+			a.mu.Unlock()
+			return ""
+		}
+		decided, refused, coming := p.decided == start, p.refused, p.cur == start || (p.next == start && a.late[id] > 0)
+		a.mu.Unlock()
+		switch {
+		case decided:
+			return refused
+		case !coming || !time.Now().Before(end):
+			return ""
+		}
+	}
+}
+
+// said: one sentence for a person, as the answer's `why` holds it (PluginAttached.why, 159 bytes): cut at a whole
+// character, and no byte in it that is no text (the message would not be sent).
+func said(s string) string {
+	const most = 159
+	s = strings.ToValidUTF8(s, "?")
+	if len(s) <= most {
+		return s
+	}
+	n := most - len("…")
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
+}
+
+// judge: her answer to an Attach, why as her log says it, and the sentence for a person that the answer carries
+// when it is a no ("" with a yes).
+func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string, string) {
 	a.mu.Lock()
 	own := a.served[m.Plugin]
 	a.mu.Unlock()
 	if own != nil { // whoever says so is not that node: hers says Attach to IVI Core only
-		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, "the id is her own card's, " + own.Name
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, "the id is her own card's, " + own.Name,
+			"This plugin's number belongs to a card of Nina's own, " + own.Name + "."
 	}
 	found, why := ReadRecord(a.cfg.Plugins) // read anew: it may have been installed or updated while she runs
 	var inst *Installed
@@ -251,10 +308,15 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 		}
 	}
 	if inst == nil || m.Start == "" {
-		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, strings.Join(append([]string{"no plugin of this id is installed for her"}, why...), "; ")
+		say := "No plugin with this number is installed for Nina."
+		if inst != nil {
+			say = "Its process did not say which start of it this is."
+		}
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, strings.Join(append([]string{"no plugin of this id is installed for her"}, why...), "; "), say
 	}
 	if inst.Name != m.Name {
-		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, fmt.Sprintf("the id is %s's", inst.Name)
+		return ivx.PluginReason_PluginReason_PLUGIN_NO_SUCH, fmt.Sprintf("the id is %s's", inst.Name),
+			"This plugin's number is installed as another plugin, " + inst.Name + "."
 	}
 	a.mu.Lock()
 	p := a.plugins[inst.ID]
@@ -262,7 +324,7 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 	isNew := p == nil
 	p, err := a.know(*inst)
 	if err != nil {
-		return ivx.PluginReason_PluginReason_PLUGIN_REFUSED, err.Error()
+		return ivx.PluginReason_PluginReason_PLUGIN_REFUSED, err.Error(), "Nina cannot read its part for her: " + err.Error() + "."
 	}
 	bare := ""
 	switch {
@@ -272,7 +334,8 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 		// taken, and said. From form 2 on the node says the word that covers them, or does not attach.
 		bare = "its model's word does not cover bounds.options: a node built with other sizes would attach too"
 	default:
-		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Bound + " (messages alone: " + p.pack.Model + ")"
+		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Bound + " (messages alone: " + p.pack.Model + ")",
+			"Its process speaks other messages than its installed files say. It has to be built and installed again."
 	}
 	if isNew && a.cfg.Added != nil {
 		tools := a.toolsOf(p)
@@ -292,7 +355,7 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 	default: // its address, or the end of the one before it, is seen in a moment
 		p.next = m.Start
 	}
-	return ivx.PluginReason_PluginReason_PLUGIN_OK, bare
+	return ivx.PluginReason_PluginReason_PLUGIN_OK, bare, ""
 }
 
 // seen: a plugin's address came or went.
@@ -307,6 +370,10 @@ func (a *Agent) seen(at theia.Addr, up bool) {
 	if p == nil {
 		if up { // told when it attaches: then the record is read again
 			a.log("unknown", map[string]any{"id": at.Instance, "why": "a node is there that the record does not have"})
+			if a.late == nil {
+				a.late = map[uint32]int{}
+			}
+			a.late[id]++
 			go a.lateSeen(at)
 		}
 		return
@@ -317,9 +384,11 @@ func (a *Agent) seen(at theia.Addr, up bool) {
 // lateSeen: the address of a plugin that is installed while she runs is there before it attaches. Its attach waits for
 // the address to be seen (next), so it is seen again once the plugin is known.
 func (a *Agent) lateSeen(at theia.Addr) {
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+	id := at.Instance - a.node.Addr().Instance
+	defer func() { a.mu.Lock(); a.late[id]--; a.mu.Unlock() }()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(lateLook) {
 		a.mu.Lock()
-		if p := a.plugins[at.Instance-a.node.Addr().Instance]; p != nil {
+		if p := a.plugins[id]; p != nil {
 			a.addr(p, true)
 			a.mu.Unlock()
 			return
@@ -327,6 +396,10 @@ func (a *Agent) lateSeen(at theia.Addr) {
 		a.mu.Unlock()
 	}
 }
+
+// lateLook: how often lateSeen looks whether the plugin is known by now. Shorter than an Attach's answer waits for
+// the load (loadWait), so that the load it brings is seen by that answer.
+const lateLook = 20 * time.Millisecond
 
 // addr, with mu held.
 func (a *Agent) addr(p *plugin, up bool) {
@@ -391,13 +464,13 @@ func (a *Agent) load(p *plugin) {
 		if err != nil {
 			a.log("refused", map[string]any{"plugin": inst.Name, "why": err.Error()})
 			a.mu.Lock()
-			p.refused = err.Error()
+			p.refused, p.decided = err.Error(), start
 			a.mu.Unlock()
 			l.end()
 			return
 		}
 		a.mu.Lock()
-		p.live, p.refused = l, ""
+		p.live, p.refused, p.decided = l, "", start
 		a.mu.Unlock()
 		go l.follow()
 		a.log("loaded", map[string]any{"plugin": inst.Name, "version": inst.Version, "start": start, "form": pack.Form, "late": pack.Late})

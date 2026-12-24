@@ -8,8 +8,10 @@ func init() {
 	limits.Set(map[string]limits.Field{
 		"system_ivx_plugin.PluginAttach.model":   {Size: 16},
 		"system_ivx_plugin.PluginAttach.name":    {Size: 31},
+		"system_ivx_plugin.PluginAttach.nina":    {Size: 159},
 		"system_ivx_plugin.PluginAttach.start":   {Size: 15},
 		"system_ivx_plugin.PluginAttach.version": {Size: 23},
+		"system_ivx_plugin.PluginAttached.why":   {Size: 159},
 		"system_ivx_plugin.PluginStamp.start":    {Size: 15},
 	})
 }

@@ -81,10 +81,70 @@ func (PluginReason) EnumDescriptor() ([]byte, []int) {
 	return file_system_ivx_plugin_ivx_plugin_proto_rawDescGZIP(), []int{0}
 }
 
+type PluginLink int32
+
+const (
+	PluginLink_PluginLink_PLUGIN_LINK_UNKNOWN     PluginLink = 0
+	PluginLink_PluginLink_PLUGIN_LINK_WELL        PluginLink = 1
+	PluginLink_PluginLink_PLUGIN_LINK_UNSET       PluginLink = 2
+	PluginLink_PluginLink_PLUGIN_LINK_UNSIGNED    PluginLink = 3
+	PluginLink_PluginLink_PLUGIN_LINK_UNREACHABLE PluginLink = 4
+	PluginLink_PluginLink_PLUGIN_LINK_REFUSED     PluginLink = 5
+)
+
+// Enum value maps for PluginLink.
+var (
+	PluginLink_name = map[int32]string{
+		0: "PluginLink_PLUGIN_LINK_UNKNOWN",
+		1: "PluginLink_PLUGIN_LINK_WELL",
+		2: "PluginLink_PLUGIN_LINK_UNSET",
+		3: "PluginLink_PLUGIN_LINK_UNSIGNED",
+		4: "PluginLink_PLUGIN_LINK_UNREACHABLE",
+		5: "PluginLink_PLUGIN_LINK_REFUSED",
+	}
+	PluginLink_value = map[string]int32{
+		"PluginLink_PLUGIN_LINK_UNKNOWN":     0,
+		"PluginLink_PLUGIN_LINK_WELL":        1,
+		"PluginLink_PLUGIN_LINK_UNSET":       2,
+		"PluginLink_PLUGIN_LINK_UNSIGNED":    3,
+		"PluginLink_PLUGIN_LINK_UNREACHABLE": 4,
+		"PluginLink_PLUGIN_LINK_REFUSED":     5,
+	}
+)
+
+func (x PluginLink) Enum() *PluginLink {
+	p := new(PluginLink)
+	*p = x
+	return p
+}
+
+func (x PluginLink) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PluginLink) Descriptor() protoreflect.EnumDescriptor {
+	return file_system_ivx_plugin_ivx_plugin_proto_enumTypes[1].Descriptor()
+}
+
+func (PluginLink) Type() protoreflect.EnumType {
+	return &file_system_ivx_plugin_ivx_plugin_proto_enumTypes[1]
+}
+
+func (x PluginLink) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PluginLink.Descriptor instead.
+func (PluginLink) EnumDescriptor() ([]byte, []int) {
+	return file_system_ivx_plugin_ivx_plugin_proto_rawDescGZIP(), []int{1}
+}
+
 type PluginStamp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Start         string                 `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
 	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Active        bool                   `protobuf:"varint,3,opt,name=active,proto3" json:"active,omitempty"`
+	Link          PluginLink             `protobuf:"varint,4,opt,name=link,proto3,enum=system_ivx_plugin.PluginLink" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -133,6 +193,20 @@ func (x *PluginStamp) GetRevision() uint64 {
 	return 0
 }
 
+func (x *PluginStamp) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+func (x *PluginStamp) GetLink() PluginLink {
+	if x != nil {
+		return x.Link
+	}
+	return PluginLink_PluginLink_PLUGIN_LINK_UNKNOWN
+}
+
 type PluginAttach struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Plugin        uint32                 `protobuf:"varint,1,opt,name=plugin,proto3" json:"plugin,omitempty"`
@@ -140,6 +214,7 @@ type PluginAttach struct {
 	Start         string                 `protobuf:"bytes,3,opt,name=start,proto3" json:"start,omitempty"`
 	Version       string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
 	Model         string                 `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
+	Nina          string                 `protobuf:"bytes,6,opt,name=nina,proto3" json:"nina,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -209,9 +284,17 @@ func (x *PluginAttach) GetModel() string {
 	return ""
 }
 
+func (x *PluginAttach) GetNina() string {
+	if x != nil {
+		return x.Nina
+	}
+	return ""
+}
+
 type PluginAttached struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reason        PluginReason           `protobuf:"varint,1,opt,name=reason,proto3,enum=system_ivx_plugin.PluginReason" json:"reason,omitempty"`
+	Why           string                 `protobuf:"bytes,2,opt,name=why,proto3" json:"why,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -251,6 +334,13 @@ func (x *PluginAttached) GetReason() PluginReason {
 		return x.Reason
 	}
 	return PluginReason_PluginReason_PLUGIN_REASON_UNKNOWN
+}
+
+func (x *PluginAttached) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
 }
 
 type PluginChanged struct {
@@ -309,18 +399,22 @@ var File_system_ivx_plugin_ivx_plugin_proto protoreflect.FileDescriptor
 
 const file_system_ivx_plugin_ivx_plugin_proto_rawDesc = "" +
 	"\n" +
-	"\"system/ivx_plugin/ivx_plugin.proto\x12\x11system_ivx_plugin\"?\n" +
+	"\"system/ivx_plugin/ivx_plugin.proto\x12\x11system_ivx_plugin\"\x8a\x01\n" +
 	"\vPluginStamp\x12\x14\n" +
 	"\x05start\x18\x01 \x01(\tR\x05start\x12\x1a\n" +
-	"\brevision\x18\x02 \x01(\x04R\brevision\"\x80\x01\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x16\n" +
+	"\x06active\x18\x03 \x01(\bR\x06active\x121\n" +
+	"\x04link\x18\x04 \x01(\x0e2\x1d.system_ivx_plugin.PluginLinkR\x04link\"\x94\x01\n" +
 	"\fPluginAttach\x12\x16\n" +
 	"\x06plugin\x18\x01 \x01(\rR\x06plugin\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05start\x18\x03 \x01(\tR\x05start\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12\x14\n" +
-	"\x05model\x18\x05 \x01(\tR\x05model\"I\n" +
+	"\x05model\x18\x05 \x01(\tR\x05model\x12\x12\n" +
+	"\x04nina\x18\x06 \x01(\tR\x04nina\"[\n" +
 	"\x0ePluginAttached\x127\n" +
-	"\x06reason\x18\x01 \x01(\x0e2\x1f.system_ivx_plugin.PluginReasonR\x06reason\"]\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x1f.system_ivx_plugin.PluginReasonR\x06reason\x12\x10\n" +
+	"\x03why\x18\x02 \x01(\tR\x03why\"]\n" +
 	"\rPluginChanged\x12\x16\n" +
 	"\x06plugin\x18\x01 \x01(\rR\x06plugin\x124\n" +
 	"\x05stamp\x18\x02 \x01(\v2\x1e.system_ivx_plugin.PluginStampR\x05stamp*\xda\x01\n" +
@@ -330,7 +424,15 @@ const file_system_ivx_plugin_ivx_plugin_proto_rawDesc = "" +
 	"\x1bPluginReason_PLUGIN_REFUSED\x10\x02\x12\x1f\n" +
 	"\x1bPluginReason_PLUGIN_INVALID\x10\x03\x12\x1f\n" +
 	"\x1bPluginReason_PLUGIN_NO_SUCH\x10\x04\x12#\n" +
-	"\x1fPluginReason_PLUGIN_OTHER_MODEL\x10\x05b\x06proto3"
+	"\x1fPluginReason_PLUGIN_OTHER_MODEL\x10\x05*\xe4\x01\n" +
+	"\n" +
+	"PluginLink\x12\"\n" +
+	"\x1ePluginLink_PLUGIN_LINK_UNKNOWN\x10\x00\x12\x1f\n" +
+	"\x1bPluginLink_PLUGIN_LINK_WELL\x10\x01\x12 \n" +
+	"\x1cPluginLink_PLUGIN_LINK_UNSET\x10\x02\x12#\n" +
+	"\x1fPluginLink_PLUGIN_LINK_UNSIGNED\x10\x03\x12&\n" +
+	"\"PluginLink_PLUGIN_LINK_UNREACHABLE\x10\x04\x12\"\n" +
+	"\x1ePluginLink_PLUGIN_LINK_REFUSED\x10\x05b\x06proto3"
 
 var (
 	file_system_ivx_plugin_ivx_plugin_proto_rawDescOnce sync.Once
@@ -344,23 +446,25 @@ func file_system_ivx_plugin_ivx_plugin_proto_rawDescGZIP() []byte {
 	return file_system_ivx_plugin_ivx_plugin_proto_rawDescData
 }
 
-var file_system_ivx_plugin_ivx_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_system_ivx_plugin_ivx_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_system_ivx_plugin_ivx_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_system_ivx_plugin_ivx_plugin_proto_goTypes = []any{
 	(PluginReason)(0),      // 0: system_ivx_plugin.PluginReason
-	(*PluginStamp)(nil),    // 1: system_ivx_plugin.PluginStamp
-	(*PluginAttach)(nil),   // 2: system_ivx_plugin.PluginAttach
-	(*PluginAttached)(nil), // 3: system_ivx_plugin.PluginAttached
-	(*PluginChanged)(nil),  // 4: system_ivx_plugin.PluginChanged
+	(PluginLink)(0),        // 1: system_ivx_plugin.PluginLink
+	(*PluginStamp)(nil),    // 2: system_ivx_plugin.PluginStamp
+	(*PluginAttach)(nil),   // 3: system_ivx_plugin.PluginAttach
+	(*PluginAttached)(nil), // 4: system_ivx_plugin.PluginAttached
+	(*PluginChanged)(nil),  // 5: system_ivx_plugin.PluginChanged
 }
 var file_system_ivx_plugin_ivx_plugin_proto_depIdxs = []int32{
-	0, // 0: system_ivx_plugin.PluginAttached.reason:type_name -> system_ivx_plugin.PluginReason
-	1, // 1: system_ivx_plugin.PluginChanged.stamp:type_name -> system_ivx_plugin.PluginStamp
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: system_ivx_plugin.PluginStamp.link:type_name -> system_ivx_plugin.PluginLink
+	0, // 1: system_ivx_plugin.PluginAttached.reason:type_name -> system_ivx_plugin.PluginReason
+	2, // 2: system_ivx_plugin.PluginChanged.stamp:type_name -> system_ivx_plugin.PluginStamp
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_system_ivx_plugin_ivx_plugin_proto_init() }
@@ -373,7 +477,7 @@ func file_system_ivx_plugin_ivx_plugin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_system_ivx_plugin_ivx_plugin_proto_rawDesc), len(file_system_ivx_plugin_ivx_plugin_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,

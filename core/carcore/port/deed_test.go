@@ -560,6 +560,7 @@ func TestAnAttachThatIsRefused(t *testing.T) {
 	found, _ := ReadRecord([]string{"testdata"})
 	p, _ := a.know(found[0])
 	p.up = true
+	said := map[string]string{} // each case's sentence is its own: a person can tell them apart
 	for _, c := range []struct {
 		name string
 		to   func(m *attachMsg)
@@ -573,9 +574,15 @@ func TestAnAttachThatIsRefused(t *testing.T) {
 	} {
 		m := attachOf(p, "1")
 		c.to(m)
-		if r, _ := a.attach(m); !strings.HasSuffix(r.Reason.String(), c.want) {
+		r, _ := a.attach(m)
+		if !strings.HasSuffix(r.Reason.String(), c.want) {
 			t.Errorf("%s: %v", c.name, r.Reason)
 		}
+		// every no has one sentence for a person, and a yes has none
+		if ok := c.name == "CONTROL"; (r.Why == "") != ok || len(r.Why) > 159 || (!ok && !strings.HasSuffix(r.Why, ".")) || said[r.Why] != "" {
+			t.Errorf("%s: its sentence %q (also said for %q)", c.name, r.Why, said[r.Why])
+		}
+		said[r.Why] = c.name
 		if loaded := len(a.work) > 0; loaded != (c.name == "CONTROL") {
 			t.Errorf("%s: loaded %v", c.name, loaded)
 		}
