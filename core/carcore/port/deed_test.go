@@ -520,8 +520,24 @@ func TestTheModelsWordCoversTheSizes(t *testing.T) {
 	if r := say(built, "1"); !strings.HasSuffix(r, "PLUGIN_OK") || strings.Contains(why, "bounds.options") {
 		t.Errorf("CONTROL, built with the installed files: %s, %q", r, why)
 	}
+	// from form 2 on a node says the word that covers the sizes, or does not attach
+	if r := say(bare, "2"); !strings.HasSuffix(r, "OTHER_MODEL") {
+		t.Errorf("the word of the messages alone, of a pack of form 2: %s, %q", r, why)
+	}
+	// a pack of the form before the line: its node's old word is taken, and her log says what it does not cover
+	tools := filepath.Join(d, "nina/tools.yaml")
+	was, err := os.ReadFile(tools)
+	if err != nil || !strings.HasPrefix(string(was), "form: 2\n") {
+		t.Fatalf("the test plugin says no form: %v", err)
+	}
+	if err := os.WriteFile(tools, []byte(strings.TrimPrefix(string(was), "form: 2\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if r := say(bare, "2"); !strings.HasSuffix(r, "PLUGIN_OK") || !strings.Contains(why, "does not cover bounds.options") {
-		t.Errorf("the word of the messages alone: %s, %q", r, why)
+		t.Errorf("the word of the messages alone, of a pack that says no form: %s, %q", r, why)
+	}
+	if err := os.WriteFile(tools, was, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	// the installed sizes change (an update of the plugin's folder); the node still says the word it was built with
 	f := filepath.Join(d, "nina/bounds.options")

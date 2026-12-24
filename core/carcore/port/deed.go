@@ -369,6 +369,10 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		case part == nil:
 		case x.OK.of(part):
 			l.settle(d, &core.Carried{Status: "confirmed", Text: Words(part)})
+		case x.Overtaken != nil && x.Overtaken.of(part):
+			// somebody's own act came after hers (a hand on the dial, a stop on the screen): a newer deed, a person's.
+			// Hers ends as not known and nothing is said, as when her own newer deed takes its place
+			l.settle(d, &core.Carried{Status: "unknown", Text: "overtaken by somebody's own act: " + Words(part)})
 		case x.Unknown != nil && x.Unknown.of(part):
 			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
 			// not known, never failed, and she says once what is true

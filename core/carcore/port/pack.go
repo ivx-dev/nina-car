@@ -54,6 +54,10 @@ type Pack struct {
 	Verbs  map[string]*Tool // by the verb of its rules: the tool's name in capitals
 	Named  []string         // every verb of its rules (intent.yaml), a tool's or not
 	Things *Things          // the things it has, nil: it is one thing (a radio)
+	// Form: the form its tools.yaml says it is written in (0: it says none, the form before the line). Late: with no
+	// form said, the keys of a later form that it uses all the same.
+	Form int
+	Late []string
 	// About: the classes of hers its tools read, for a plugin that only reads (tools.yaml's about:). A plugin with rules
 	// has none here: its port says what its tools are about (is_a, does, reads), and one place says a thing.
 	About    []string
@@ -106,14 +110,28 @@ type fieldSays struct {
 	Description string `yaml:"description"`
 }
 
+// Form: the version of the form of a plugin's nina/ folder that she reads up to (tools.yaml's `form:`, one whole
+// number at its top; ivx-controller's ruling of 24 December on theia's proposal, with revisor's condition). A pack of
+// a higher form is refused before anything of it is read: "made for a newer Nina". It does not make her lenient: a key
+// she does not know is refused as before, and a key of a later form than the pack says is refused too. The number is
+// raised when a key is added that changes what a deed means or how it ends, or what a node must say; the
+// specification (8.11) keeps the list of what each number added.
+//
+//	1  the form before the line (a pack without `form:`)
+//	2  form:, about:, things: {field, key, kind}, thing:, sent.unknown, sent.overtaken; the node's word of its
+//	   model covers bounds.options
+const Form = 2
+
 // Sent: how the plugin's state settles a deed that was only sent. In OK it happened; in Unknown (nil: none) whether it
-// happened cannot be seen (the car did not report it in time; a hand took the dial); outside all three it did not.
+// happened cannot be seen (the car did not report it in time); in Overtaken (nil: none) somebody's own act came after
+// it (a hand on the dial, a stop on the screen, another's request): a newer deed, a person's, and hers ends as not
+// known with nothing said, as it does for her own newer deed; outside all four it did not.
 // Say names the state's field for what went wrong: set, she says it aloud. For a deed about a thing the fields are
 // the element's.
 type Sent struct {
-	While, OK, Unknown match
-	Within             time.Duration
-	Say                protoreflect.FieldDescriptor
+	While, OK, Unknown, Overtaken match
+	Within                        time.Duration
+	Say                           protoreflect.FieldDescriptor
 }
 
 // match: enum fields of the state and the values they may have, all of them.
@@ -136,6 +154,7 @@ type reading struct {
 }
 
 type toolsFile struct {
+	Form   int    `yaml:"form"`
 	About  string `yaml:"about"`
 	State  opFile `yaml:"state"`
 	Things *struct {
@@ -153,11 +172,12 @@ type toolsFile struct {
 		Thing       string               `yaml:"thing"`
 		About       string               `yaml:"about"`
 		Sent        *struct {
-			While    map[string][]string `yaml:"while"`
-			OK       map[string][]string `yaml:"ok"`
-			Unknown  map[string][]string `yaml:"unknown"`
-			WithinMS int                 `yaml:"within_ms"`
-			Say      string              `yaml:"say"`
+			While     map[string][]string `yaml:"while"`
+			OK        map[string][]string `yaml:"ok"`
+			Unknown   map[string][]string `yaml:"unknown"`
+			Overtaken map[string][]string `yaml:"overtaken"`
+			WithinMS  int                 `yaml:"within_ms"`
+			Say       string              `yaml:"say"`
 		} `yaml:"sent"`
 	} `yaml:"tools"`
 }
@@ -228,12 +248,46 @@ func ReadPack(dir string) (*Pack, error) {
 	if p.limits, err = readBounds(filepath.Join(dir, "bounds.options"), files); err != nil {
 		return nil, err
 	}
+	// Which form it is written in, before anything else of it is read: a pack of a newer form has keys she does not
+	// know, and her refusal says that, not what her yaml reader stumbled over.
+	var form struct {
+		Form *int `yaml:"form"`
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "tools.yaml")); err != nil {
+		return nil, err
+	} else if err := yaml.Unmarshal(b, &form); err == nil && form.Form != nil {
+		switch p.Form = *form.Form; {
+		case p.Form > Form:
+			return nil, fmt.Errorf("made for a newer Nina (form %d, she reads up to %d)", p.Form, Form)
+		case p.Form < 1:
+			return nil, fmt.Errorf("tools.yaml: form: %d is no form (a whole number from 1)", p.Form)
+		}
+	}
 	var t toolsFile
 	if err := strict(filepath.Join(dir, "tools.yaml"), &t); err != nil {
 		return nil, err
 	}
 	var why []error
 	no := func(f string, a ...any) { why = append(why, fmt.Errorf(f, a...)) }
+	// of: a key of form 2 in this pack. One that says form 1 is refused for it. One that says no form is taken
+	// until the plugins' generator writes the line (ivx-hmi), and Late says what it used: then it is refused too.
+	of := func(key, at string) {
+		if at != "" {
+			key = at + ": " + key
+		}
+		switch {
+		case p.Form == 1:
+			no("%s is of form 2, and the pack says form 1", key)
+		case p.Form == 0 && !slices.Contains(p.Late, key):
+			p.Late = append(p.Late, key)
+		}
+	}
+	if t.About != "" {
+		of("about", "")
+	}
+	if t.Things != nil {
+		of("things", "")
+	}
 	switch b, err := os.ReadFile(filepath.Join(dir, "prompt.md")); {
 	case err != nil:
 		no("%v", err)
@@ -357,6 +411,12 @@ func ReadPack(dir string) (*Pack, error) {
 		x.Read = only
 		// What class of hers it reads: said in this file only by a plugin that brings no rules (revisor's line, ruled
 		// on s-249cf2bd: at the top for all its tools, and on a tool that reads another class).
+		if y.About != "" {
+			of("about", x.Name)
+		}
+		if y.Thing != "" {
+			of("thing", x.Name)
+		}
 		if x.About = y.About; x.About == "" {
 			x.About = t.About
 		}
@@ -424,6 +484,11 @@ func ReadPack(dir string) (*Pack, error) {
 				Within: time.Duration(s.WithinMS) * time.Millisecond}
 			if s.Unknown != nil {
 				x.Sent.Unknown = matches(x.Name+": sent.unknown", on, s.Unknown)
+				of("sent.unknown", x.Name)
+			}
+			if s.Overtaken != nil {
+				x.Sent.Overtaken = matches(x.Name+": sent.overtaken", on, s.Overtaken)
+				of("sent.overtaken", x.Name)
 			}
 			if x.Read {
 				no("%s: it only reads, so nothing of it is sent", x.Name)

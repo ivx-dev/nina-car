@@ -1,4 +1,5 @@
 # A stand-in with things: each deed says which zone it is about, and is settled against that zone's part of the state.
+form: 2
 state: {request: AirNow, reply: AirState}
 things: {field: zones, key: name, kind: air_zone}
 tools:
@@ -14,7 +15,8 @@ tools:
     sent: &setting
       while: {set_phase: [AirPhase_AIR_ASKED]}
       ok: {set_phase: [AirPhase_AIR_CONFIRMED]}
-      unknown: {set_phase: [AirPhase_AIR_NOT_SEEN]}
+      unknown: {set_phase: [AirPhase_AIR_NOT_SEEN, AirPhase_AIR_NONE]}
+      overtaken: {set_phase: [AirPhase_AIR_OVERTAKEN]}
       within_ms: 3000
       say: problem
   - name: air_fan

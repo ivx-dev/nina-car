@@ -4,13 +4,15 @@ package system_test_air;
 
 import "system/ivx_plugin/ivx_plugin.proto";
 
-// What became of the last request on one setting: the capability gateway's own ends.
+// What became of the last request on one setting: the capability gateway's ends, and OVERTAKEN: somebody's own act (a
+// hand on the dial, another's request) came after it.
 enum AirPhase {
     AirPhase_AIR_NONE = 0;
     AirPhase_AIR_ASKED = 1;
     AirPhase_AIR_CONFIRMED = 2;
     AirPhase_AIR_REFUSED = 3;
     AirPhase_AIR_NOT_SEEN = 4;
+    AirPhase_AIR_OVERTAKEN = 5;
 }
 
 enum AirPower {

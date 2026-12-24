@@ -265,9 +265,11 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string) {
 		return ivx.PluginReason_PluginReason_PLUGIN_REFUSED, err.Error()
 	}
 	bare := ""
-	switch m.Model {
-	case p.pack.Bound: // its messages and their sizes are the installed ones
-	case p.pack.Model: // its messages are; of their sizes its build says nothing yet (finding 10b: taken, and said)
+	switch {
+	case m.Model == p.pack.Bound: // its messages and their sizes are the installed ones
+	case m.Model == p.pack.Model && p.pack.Form < 2:
+		// its messages are; of their sizes its build says nothing (finding 10b). A pack of the form before the line:
+		// taken, and said. From form 2 on the node says the word that covers them, or does not attach.
 		bare = "its model's word does not cover bounds.options: a node built with other sizes would attach too"
 	default:
 		return ivx.PluginReason_PluginReason_PLUGIN_OTHER_MODEL, "installed: " + p.pack.Bound + " (messages alone: " + p.pack.Model + ")"
@@ -398,7 +400,7 @@ func (a *Agent) load(p *plugin) {
 		p.live, p.refused = l, ""
 		a.mu.Unlock()
 		go l.follow()
-		a.log("loaded", map[string]any{"plugin": inst.Name, "version": inst.Version, "start": start})
+		a.log("loaded", map[string]any{"plugin": inst.Name, "version": inst.Version, "start": start, "form": pack.Form, "late": pack.Late})
 	})
 }
 

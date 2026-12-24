@@ -47,6 +47,9 @@ func check(dir string, write bool, prefix, car string) error {
 	if err != nil {
 		return err
 	}
+	if len(pack.Late) > 0 {
+		fmt.Fprintf(os.Stderr, "warning: nina/tools.yaml says no form and uses what is of form 2 (%s): write `form: 2` at its top; without the line such a pack will be refused\n", strings.Join(pack.Late, ", "))
+	}
 	prefix, err = pack.Prefix(prefix)
 	if err != nil {
 		return err

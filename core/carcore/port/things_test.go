@@ -418,3 +418,79 @@ func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
 		t.Errorf("a kind its port does not have: taken %v, %q", l != nil, why)
 	}
 }
+
+// The fourth list: somebody's own act came after her deed (a hand on the dial). It is a newer deed, a person's: hers
+// ends as not known at once and NOTHING is said, as when her own newer deed takes its place. CONTROL: not seen by the
+// car is not known too, and that she says.
+func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
+	n := newAir()
+	l, h := airLife(t, n)
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	n.put(n.set, "rear", "AIR_OVERTAKEN")
+	l.look()
+	got := h.ended(t, 1, 2*time.Second)
+	if !strings.HasPrefix(got[0], "unknown overtaken by somebody's own act") || !strings.Contains(got[0], `"name":"rear"`) {
+		t.Errorf("%q", got)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if a := h.aloud(); a != "" {
+		t.Errorf("she is told to say %q; a person's own act needs no word of hers", a)
+	}
+	if st, text := air(l, "air_set", "driver", map[string]any{"celsius": 22}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	n.put(n.set, "driver", "AIR_NOT_SEEN")
+	l.look()
+	h.ended(t, 2, 2*time.Second)
+	time.Sleep(100 * time.Millisecond)
+	if a := h.aloud(); !strings.Contains(a, "whether it happened is not known") {
+		t.Errorf("CONTROL, not seen by the car: %q", a)
+	}
+}
+
+// The form a pack is written in: one of a newer form than she reads is refused in plain words before anything of it
+// is read; one that says form 1 is refused for a key of form 2; one that says none is taken, and what it used of a
+// later form is kept to be said; a key she does not know is refused whatever form is said.
+func TestTheFormAPackIsWrittenIn(t *testing.T) {
+	variant := func(old, new string) (*Pack, error) {
+		d := filepath.Join(t.TempDir(), "test-air")
+		if out, err := exec.Command("cp", "-r", filepath.Join(airRoot, "test-air"), d).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		f := filepath.Join(d, "nina/tools.yaml")
+		b, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(b), old) {
+			t.Fatalf("tools.yaml has no %q (%v)", old, err)
+		}
+		if err := os.WriteFile(f, []byte(strings.Replace(string(b), old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return ReadPack(filepath.Join(d, "nina"))
+	}
+	if p, err := variant("form: 2\n", "form: 2\n"); err != nil || p.Form != 2 || len(p.Late) != 0 {
+		t.Fatalf("CONTROL, the stand-in as it is: %+v, %v", p, err)
+	}
+	// a newer form, with a key she has never heard of: the refusal is of the form, and no yaml error
+	if _, err := variant("form: 2\n", fmt.Sprintf("form: %d\nwhen_it_rains: {}\n", Form+1)); err == nil ||
+		err.Error() != fmt.Sprintf("made for a newer Nina (form %d, she reads up to %d)", Form+1, Form) {
+		t.Errorf("a newer form: %v", err)
+	}
+	if _, err := variant("form: 2\n", "form: 2\nwhen_it_rains: {}\n"); err == nil || !strings.Contains(err.Error(), "field when_it_rains not found") {
+		t.Errorf("a key she does not know, in a form she reads: %v", err)
+	}
+	_, err := variant("form: 2\n", "form: 1\n")
+	for _, want := range []string{"things is of form 2, and the pack says form 1", "air_set: thing is of form 2", "air_set: sent.unknown is of form 2", "air_set: sent.overtaken is of form 2"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("form 1 with what is of form 2: want %q in %v", want, err)
+		}
+	}
+	if _, err := variant("form: 2\n", "form: 0\n"); err == nil || !strings.Contains(err.Error(), "form: 0 is no form") {
+		t.Errorf("form 0: %v", err)
+	}
+	p, err := variant("form: 2\n", "")
+	if err != nil || p.Form != 0 || !slices.Contains(p.Late, "things") || !slices.Contains(p.Late, "air_set: thing") || !slices.Contains(p.Late, "air_fan: sent.unknown") {
+		t.Errorf("no form said: %v, form %d, late %q", err, p.Form, p.Late)
+	}
+}
