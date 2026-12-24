@@ -125,7 +125,7 @@ func TestTheStampsLinkInHerWords(t *testing.T) {
 		"PLUGIN_LINK_UNREACHABLE": "no answer: ", "PLUGIN_LINK_REFUSED": "refused: ",
 	} {
 		var got map[string]any
-		w := words(stampOf(link).ProtoReflect(), nil)
+		w := words(stampOf(link).ProtoReflect(), saidHow{})
 		if err := json.Unmarshal([]byte(w), &got); err != nil {
 			t.Fatalf("%s: %q: %v", link, w, err)
 		}
@@ -153,7 +153,7 @@ func TestAStateInWordsAndAtoms(t *testing.T) {
 	s.Mutable(d.ByName("stamp"))
 	set("phase", "RADIO_STOPPED")
 	set("problem", "RADIO_STATION_NO_SOUND")
-	if w := words(s, nil); w != `{"phase":"RADIO_STOPPED","problem":"RADIO_STATION_NO_SOUND"}` {
+	if w := words(s, saidHow{}); w != `{"phase":"RADIO_STOPPED","problem":"RADIO_STATION_NO_SOUND"}` {
 		t.Error(w)
 	}
 	if a := p.Atoms("RADIO_STOP", s); len(a) != 1 || a[0] != "quiet" {
@@ -192,18 +192,18 @@ func TestANumberThatIsZeroIsSaid(t *testing.T) {
 	}
 	step, ahead := file.Messages().ByName("Step"), file.Messages().ByName("Ahead")
 	s := dynamicpb.NewMessage(step)
-	if w := words(s, nil); w != `{"celsius":0,"hours":0}` {
+	if w := words(s, saidHow{}); w != `{"celsius":0,"hours":0}` {
 		t.Errorf("a step at 0 degrees: %s", w)
 	}
 	s.Set(step.Fields().ByName("celsius"), protoreflect.ValueOfFloat32(-3.5))
 	s.Set(step.Fields().ByName("words"), protoreflect.ValueOfString("snow"))
 	s.Mutable(step.Fields().ByName("rain")).List().Append(protoreflect.ValueOfFloat32(0))
-	if w := words(s, nil); w != `{"celsius":-3.5,"hours":0,"rain":[0],"words":"snow"}` { // CONTROL: what is set, as it was
+	if w := words(s, saidHow{}); w != `{"celsius":-3.5,"hours":0,"rain":[0],"words":"snow"}` { // CONTROL: what is set, as it was
 		t.Errorf("a step: %s", w)
 	}
 	a := dynamicpb.NewMessage(ahead)
 	a.Mutable(ahead.Fields().ByName("steps")).List().Append(protoreflect.ValueOfMessage(dynamicpb.NewMessage(step)))
-	if w := words(a, nil); w != `{"age_minutes":0,"steps":[{"celsius":0,"hours":0}]}` {
+	if w := words(a, saidHow{}); w != `{"age_minutes":0,"steps":[{"celsius":0,"hours":0}]}` {
 		t.Errorf("inside a list: %s", w)
 	}
 }

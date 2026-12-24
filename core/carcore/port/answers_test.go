@@ -22,6 +22,7 @@ func weatherLike(t *testing.T) (*protoregistry.Files, protoreflect.FileDescripto
 	t.Helper()
 	str, f32, f64, u32, msg := descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), descriptorpb.FieldDescriptorProto_TYPE_FLOAT.Enum(),
 		descriptorpb.FieldDescriptorProto_TYPE_DOUBLE.Enum(), descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum(), descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum()
+	yes := descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum()
 	one, many := descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum()
 	field := func(name string, n int32, k *descriptorpb.FieldDescriptorProto_Type, l *descriptorpb.FieldDescriptorProto_Label, of string) *descriptorpb.FieldDescriptorProto {
 		f := &descriptorpb.FieldDescriptorProto{Name: proto.String(name), Number: proto.Int32(n), Type: k, Label: l}
@@ -34,6 +35,9 @@ func weatherLike(t *testing.T) (*protoregistry.Files, protoreflect.FileDescripto
 		MessageType: []*descriptorpb.DescriptorProto{
 			{Name: proto.String("Day"), Field: []*descriptorpb.FieldDescriptorProto{
 				field("low", 1, f32, one, ""), field("high", 2, f64, one, ""), field("rain", 3, f32, one, "")}},
+			{Name: proto.String("Now"), Field: []*descriptorpb.FieldDescriptorProto{
+				field("invented", 1, yes, one, ""), field("stand_in", 2, yes, one, ""), field("words", 3, str, one, ""),
+				field("flags", 4, yes, many, ""), field("today", 5, msg, many, ".w.Day")}},
 			{Name: proto.String("Step"), Field: []*descriptorpb.FieldDescriptorProto{
 				field("celsius", 1, f32, one, ""), field("wind", 2, f32, one, ""), field("hours", 3, u32, one, ""),
 				field("words", 4, str, one, ""), field("rain", 5, f32, many, "")}},
@@ -115,12 +119,44 @@ func TestTheNumbersAPluginNamesAreSaidWholeAHalfUp(t *testing.T) {
 	// CONTROL: a pack with no answers.yaml, and one whose file is empty: the tenths, as before
 	for _, text := range []string{"-", "", "# nothing\n"} {
 		none := &Pack{}
-		if why := none.readAnswers(answers(t, text), files, "w"); len(why) != 0 || none.whole != nil {
-			t.Fatalf("answers.yaml %q: %v %v", text, why, none.whole)
+		if why := none.readAnswers(answers(t, text), files, "w"); len(why) != 0 || none.said.whole != nil || none.said.always != nil {
+			t.Fatalf("answers.yaml %q: %v %v", text, why, none.said)
 		}
 		if got, want := none.Words(aDay(2.5, 5.6, 1.2)), `{"high":5.6,"low":2.5,"rain":1.2}`; got != want {
 			t.Errorf("CONTROL, answers.yaml %q: %s, want %s", text, got, want)
 		}
+	}
+}
+
+// A YES-OR-NO A PLUGIN NAMES IS SAID WHEN IT IS NO, TOO (claudia's count, 25 December 2026: a real forecast called
+// invented in 2 of 10, because the prompt's rule turned on a key that is missing when it is false): "invented": false
+// is there, and true when it is true. A yes-or-no it does not name is left out when it is no, as before. CONTROL: a
+// pack that names none leaves both out.
+func TestAYesOrNoAPluginNamesIsSaidWhenItIsNo(t *testing.T) {
+	files, file := weatherLike(t)
+	p := &Pack{}
+	if why := p.readAnswers(answers(t, "always:\n  Now: [invented]\nwhole:\n  Day: [high]\n"), files, "w"); len(why) != 0 {
+		t.Fatal(why)
+	}
+	now, day := file.Messages().ByName("Now"), file.Messages().ByName("Day")
+	n := dynamicpb.NewMessage(now)
+	if got, want := p.Words(n), `{"invented":false}`; got != want {
+		t.Errorf("real weather: %s, want %s", got, want)
+	}
+	d := dynamicpb.NewMessage(day)
+	d.Set(day.Fields().ByName("high"), protoreflect.ValueOfFloat64(5.5))
+	n.Mutable(now.Fields().ByName("today")).List().Append(protoreflect.ValueOfMessage(d))
+	n.Set(now.Fields().ByName("stand_in"), protoreflect.ValueOfBool(true))
+	if got, want := p.Words(n), `{"invented":false,"stand_in":true,"today":[{"high":6,"low":0,"rain":0}]}`; got != want {
+		t.Errorf("real weather of a stand-in place: %s, want %s", got, want)
+	}
+	n.Set(now.Fields().ByName("invented"), protoreflect.ValueOfBool(true))
+	n.Clear(now.Fields().ByName("stand_in"))
+	if got, want := p.Words(n), `{"invented":true,"today":[{"high":6,"low":0,"rain":0}]}`; got != want {
+		t.Errorf("invented weather: %s, want %s", got, want)
+	}
+	if got, want := (&Pack{}).Words(dynamicpb.NewMessage(now)), `{}`; got != want {
+		t.Errorf("CONTROL, a pack that names none: %s, want %s", got, want)
 	}
 }
 
@@ -133,6 +169,8 @@ func TestAnswersAreReadStrictly(t *testing.T) {
 		"whole:\n  Day: [low, hi]\n":                         {`answers.yaml: whole: Day has no float field "hi"`},
 		"whole:\n  Step: [hours, words]\n  Ahead: [steps]\n": {`Step has no float field "hours"`, `Step has no float field "words"`, `Ahead has no float field "steps"`},
 		"halves:\n  Day: [low]\n":                            {"answers.yaml", "halves"},
+		"always:\n  Now: [words, flags, today]\n":            {`answers.yaml: always: Now has no yes-or-no field "words"`, `Now has no yes-or-no field "flags"`, `Now has no yes-or-no field "today"`},
+		"always:\n  Dusk: [invented]\n":                      {"answers.yaml: always: the model has no message Dusk"},
 		"whole: [Day]\n":                                     {"answers.yaml"},
 	} {
 		p := &Pack{}
@@ -167,7 +205,7 @@ func TestAPluginsPackIsReadWithItsAnswers(t *testing.T) {
 	if _, err := ReadPack(with("whole:\n  RadioState: [degrees]\n")); err == nil || !strings.Contains(err.Error(), `answers.yaml: whole: RadioState has no float field "degrees"`) {
 		t.Errorf("a pack whose answers.yaml names what the model has not: %v", err)
 	}
-	if p, err := ReadPack(with("whole: {}\n")); err != nil || p.whole != nil {
+	if p, err := ReadPack(with("whole: {}\nalways: {}\n")); err != nil || p.said.whole != nil || p.said.always != nil {
 		t.Errorf("a pack whose answers.yaml names nothing: %v", err)
 	}
 }

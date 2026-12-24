@@ -69,8 +69,9 @@ type Pack struct {
 	// Her director is told at each change, whoever caused it (deed.go: took; revisor's finding 4).
 	going  map[string]match
 	byName map[string]*Tool
-	// whole: answers.yaml's whole: the numbers of its answers that are said whole, by message and field (Words)
-	whole  whole
+	// said: answers.yaml's whole: and always: (Words): the numbers of its answers that are said whole, and the
+	// yes-or-noes that are said when they are no, by message and field
+	said   saidHow
 	limits map[string]limits.Field
 }
 
@@ -974,14 +975,25 @@ func (p *Pack) Sounds(state protoreflect.Message) bool {
 	return p.sounds != nil && p.sounds.of(state)
 }
 
-// whole: the numbers that are said whole, by their message and field.
-type whole map[protoreflect.FullName]map[protoreflect.Name]bool
+// fields: fields of messages, by their message and name.
+type fields map[protoreflect.FullName]map[protoreflect.Name]bool
 
-// answers.yaml (optional, beside tools.yaml): what her port does with the numbers of this plugin's answers before
-// her model reads them. One key:
+// saidHow: what a pack's answers.yaml says of how its answers are said.
+type saidHow struct{ whole, always fields }
+
+// answers.yaml (optional, beside tools.yaml): what her port does with the fields of this plugin's answers before
+// her model reads them. Two keys, each a message of the plugin's model and fields of it:
 //
-//	whole:                    # said whole: rounded, a half up
-//	  WeatherDay: [low, high] # a message of the plugin's model: its fields, each a float or a double (or a list)
+//	whole:                    # numbers said whole: rounded, a half up
+//	  WeatherDay: [low, high] # each a float or a double (or a list of them)
+//	always:                   # a yes-or-no that is said when it is no, too
+//	  WeatherState: [invented] # each a bool
+//
+// always: a bool that is false is not on the wire and was left out of what she reads, so a rule of the plugin's
+// prompt that turns on it ("invented": true) asked her model to notice that a key is MISSING from a long answer, and
+// it called a real forecast invented in 2 of 10 (claudia's count, 25 December 2026). A field named here is there
+// each time, true or false, and the prompt's rule reads what is there. Not every bool of every plugin: that would
+// change what her model reads of all of them at once; the plugin names the ones a rule turns on.
 //
 // Why: a model handed "high": 5.6 and told to answer in whole degrees makes a whole number its own way, and she said
 // "a high of five" beside a card that showed 6 (ivx-image, 25 December 2026); a card rounds a half up (JavaScript's
@@ -991,7 +1003,8 @@ type whole map[protoreflect.FullName]map[protoreflect.Name]bool
 // ignores it"), and the pack's form is not raised: it changes neither what a deed means nor what a node says. Read
 // strictly: a message or a field the model has not, or one that is no float, and the pack is refused in words.
 type answersFile struct {
-	Whole map[string][]string `yaml:"whole"`
+	Whole  map[string][]string `yaml:"whole"`
+	Always map[string][]string `yaml:"always"`
 }
 
 func (p *Pack) readAnswers(file string, files interface {
@@ -1005,32 +1018,42 @@ func (p *Pack) readAnswers(file string, files interface {
 	if err != nil {
 		return []error{err}
 	}
-	for _, name := range slices.Sorted(maps.Keys(y.Whole)) {
-		full := name
-		if !strings.Contains(full, ".") {
-			full = own + "." + full
-		}
-		d, _ := files.FindDescriptorByName(protoreflect.FullName(full))
-		m, _ := d.(protoreflect.MessageDescriptor)
-		if m == nil {
-			why = append(why, fmt.Errorf("answers.yaml: whole: the model has no message %s", name))
-			continue
-		}
-		for _, field := range y.Whole[name] {
-			f := m.Fields().ByName(protoreflect.Name(field))
-			if f == nil || f.IsMap() || f.Kind() != protoreflect.FloatKind && f.Kind() != protoreflect.DoubleKind {
-				why = append(why, fmt.Errorf("answers.yaml: whole: %s has no float field %q", name, field))
+	read := func(key string, named map[string][]string, kind string, fits func(protoreflect.FieldDescriptor) bool) fields {
+		var out fields
+		for _, name := range slices.Sorted(maps.Keys(named)) {
+			full := name
+			if !strings.Contains(full, ".") {
+				full = own + "." + full
+			}
+			d, _ := files.FindDescriptorByName(protoreflect.FullName(full))
+			m, _ := d.(protoreflect.MessageDescriptor)
+			if m == nil {
+				why = append(why, fmt.Errorf("answers.yaml: %s: the model has no message %s", key, name))
 				continue
 			}
-			if p.whole == nil {
-				p.whole = whole{}
+			for _, field := range named[name] {
+				f := m.Fields().ByName(protoreflect.Name(field))
+				if f == nil || f.IsMap() || !fits(f) {
+					why = append(why, fmt.Errorf("answers.yaml: %s: %s has no %s field %q", key, name, kind, field))
+					continue
+				}
+				if out == nil {
+					out = fields{}
+				}
+				if out[m.FullName()] == nil {
+					out[m.FullName()] = map[protoreflect.Name]bool{}
+				}
+				out[m.FullName()][f.Name()] = true
 			}
-			if p.whole[m.FullName()] == nil {
-				p.whole[m.FullName()] = map[protoreflect.Name]bool{}
-			}
-			p.whole[m.FullName()][f.Name()] = true
 		}
+		return out
 	}
+	p.said.whole = read("whole", y.Whole, "float", func(f protoreflect.FieldDescriptor) bool {
+		return f.Kind() == protoreflect.FloatKind || f.Kind() == protoreflect.DoubleKind
+	})
+	p.said.always = read("always", y.Always, "yes-or-no", func(f protoreflect.FieldDescriptor) bool {
+		return f.Kind() == protoreflect.BoolKind && !f.IsList() && !f.HasPresence()
+	})
 	return why
 }
 
@@ -1041,11 +1064,11 @@ func (p *Pack) readAnswers(file string, files interface {
 // Of the stamp one thing is hers to read: how the plugin's own service or account does (PluginStamp.link), when that
 // is news. It stands where the stamp stood, under "service", in words she can say (linkWords).
 //
-// The numbers its answers.yaml names are said whole. It is the pack's and no function of the package, so that nothing
-// of a plugin reaches her model past its pack.
-func (p *Pack) Words(m protoreflect.Message) string { return words(m, p.whole) }
+// The numbers its answers.yaml names are said whole, and the yes-or-noes it names are said when they are no. It is
+// the pack's and no function of the package, so that nothing of a plugin reaches her model past its pack.
+func (p *Pack) Words(m protoreflect.Message) string { return words(m, p.said) }
 
-func words(m protoreflect.Message, w whole) string {
+func words(m protoreflect.Message, w saidHow) string {
 	b, err := json.Marshal(plain(m, w))
 	if err != nil {
 		return "{}"
@@ -1056,9 +1079,9 @@ func words(m protoreflect.Message, w whole) string {
 	return string(b)
 }
 
-func plain(m protoreflect.Message, w whole) map[string]any {
+func plain(m protoreflect.Message, w saidHow) map[string]any {
 	out := map[string]any{}
-	round := w[m.Descriptor().FullName()]
+	round, always := w.whole[m.Descriptor().FullName()], w.always[m.Descriptor().FullName()]
 	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		if f.Message() != nil && f.Message().FullName() == stampType {
 			if w := linkWords(v.Message()); w != "" {
@@ -1097,7 +1120,7 @@ func plain(m protoreflect.Message, w whole) map[string]any {
 	})
 	for fs, i := m.Descriptor().Fields(), 0; i < fs.Len(); i++ {
 		f := fs.Get(i)
-		if _, said := out[string(f.Name())]; said || f.IsList() || f.IsMap() || f.HasPresence() || !number(f.Kind()) {
+		if _, said := out[string(f.Name())]; said || f.IsList() || f.IsMap() || f.HasPresence() || !number(f.Kind()) && !always[f.Name()] {
 			continue
 		}
 		out[string(f.Name())] = m.Get(f).Interface()
