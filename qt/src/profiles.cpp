@@ -23,7 +23,13 @@ QString Profiles::dataHome() {
   const QString x = qEnvironmentVariable("XDG_DATA_HOME");
   return x.isEmpty() ? QDir::homePath() + "/.local/share" : x;
 }
-QString Profiles::root() { return dataHome() + "/nina-qt/profiles"; }
+QString Profiles::configHome() {
+  const QString x = qEnvironmentVariable("XDG_CONFIG_HOME");
+  return x.isEmpty() ? QDir::homePath() + "/.config" : x;
+}
+// the user, 2026-12-24: "move store dir for nina-qt in ~/.config/nina-qt": a new place, so the profiles made before
+// (under the data home) are left as they are and not listed; the launchers stay in the data home, where GNOME reads them
+QString Profiles::root() { return configHome() + "/nina-qt/profiles"; }
 QString Profiles::dir(const QString &id) { return root() + "/" + id; }
 QString Profiles::runtime() {
   QString r = qEnvironmentVariable("XDG_RUNTIME_DIR");

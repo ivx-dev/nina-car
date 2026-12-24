@@ -282,8 +282,8 @@ Item {
             text: "Set her up"
             Layout.alignment: Qt.AlignHCenter
             focusPolicy: Qt.StrongFocus
-            Keys.onReturnPressed: Presenter.openSetup()
-            onClicked: Presenter.openSetup()
+            Keys.onReturnPressed: Presenter.askSetup()
+            onClicked: Presenter.askSetup()
             leftPadding: 18; rightPadding: 18; topPadding: 9; bottomPadding: 9
             contentItem: Label { text: setup.text; color: "white"; font.weight: Font.Medium }
             background: Rectangle { radius: height / 2; color: setup.down ? Theme.press : Theme.accent; FocusRing { r: setup.height / 2 } }

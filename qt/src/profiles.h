@@ -1,6 +1,6 @@
 // profiles.h: her profiles (the user, 2026-12-21: "each user profile get separate data ... like right now i have few
 // chrome profiles"; nina-live docs/design/qt-view.md step 7b). A profile is a folder, her core's HOME (nina-local
-// -home DIR: her config, keys, Google token, log, plugins), under $XDG_DATA_HOME/nina-qt/profiles/<id>/, with
+// -home DIR: her config, keys, Google token, log, plugins), under $XDG_CONFIG_HOME/nina-qt/profiles/<id>/ (~/.config), with
 // profile.json {id, account}; its socket is stable, <runtime>/nina-qt/<id>.sock (one core per profile: a second window
 // attaches); its launcher in GNOME, $XDG_DATA_HOME/applications/nina-<id>.desktop ("Nina — <account>", "Nina — new"
 // until her Google account is linked in her setup). The picker (no --profile) lists them and adds one: a new id, its
@@ -31,7 +31,8 @@ public:
   static void setInstance(Profiles *p) { s_instance = p; }
 
   static QString dataHome();                      // $XDG_DATA_HOME, else ~/.local/share
-  static QString root();                          // <data home>/nina-qt/profiles
+  static QString configHome();                    // $XDG_CONFIG_HOME, else ~/.config
+  static QString root();                          // <config home>/nina-qt/profiles
   static QString dir(const QString &id);
   static QString runtime();                       // $XDG_RUNTIME_DIR/nina-qt (0700)
   static QString socketFor(const QString &id);    // <runtime>/<id>.sock

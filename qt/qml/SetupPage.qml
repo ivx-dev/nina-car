@@ -1,5 +1,5 @@
 // SetupPage: her Google setup in her own window (GoogleSetup: the steps, each checked before the next): the person's
-// services, Google's sign-in in the browser, what Google allowed, her projects and keys made in the person's account
+// services, Google's sign-in (in her window with Qt WebEngine, else in the browser), what Google allowed, her projects and keys made in the person's account
 // on their yes, each key checked, and her core started again with them. Over her face like her other pages.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -15,6 +15,17 @@ Flickable {
     readonly property string step: GoogleSetup.step
     signal leave() // done: back to her face (her core starting again with her keys)
     Item { objectName: "setup-step"; readonly property string text: sp.step } // the probe's: the step it is at
+    interactive: !web.active
+    // Google's page in her window (GoogleSetup.inWindow), over this page while it is shown
+    Loader {
+        id: web
+        z: 10
+        x: 0; y: sp.contentY; width: sp.width; height: sp.height
+        active: GoogleSetup.inWindow && GoogleSetup.shown !== ""
+        source: active ? Qt.resolvedUrl("SignInView.qml") : ""
+        Connections { target: web.item; ignoreUnknownSignals: true
+                      function onBack() { if (GoogleSetup.step === "signin" && GoogleSetup.busy) GoogleSetup.cancel(); else GoogleSetup.closePage(); } }
+    }
 
     component Act: Button { // her orange button (EButton's look), or a ghost one
         id: b
@@ -66,7 +77,7 @@ Flickable {
             visible: sp.step === "choose" && GoogleSetup.available
             Layout.fillWidth: true
             spacing: Theme.gap
-            Note { text: "Choose what Nina may use. You sign in at Google in your browser: Nina never sees your password. She then makes her own projects and keys in your account, so their use counts on your free quota, not anyone else's."; color: Theme.text2; font.pixelSize: Theme.font - 1 }
+            Note { text: "Choose what Nina may use. You sign in at Google" + (GoogleSetup.inWindow ? ", on its own page here" : " in your browser") + ": Nina never sees your password. She then makes her own projects and keys in your account, so their use counts on your free quota, not anyone else's."; color: Theme.text2; font.pixelSize: Theme.font - 1 }
             Repeater {
                 model: GoogleSetup.services
                 RowLayout {
@@ -96,7 +107,8 @@ Flickable {
             Layout.fillWidth: true
             spacing: Theme.gap
             Label { objectName: "setup-waiting"; visible: GoogleSetup.busy; Layout.fillWidth: true; wrapMode: Text.Wrap
-                    text: "Google's sign-in is open in your browser. Choose your account there and allow what Nina asks."
+                    text: GoogleSetup.inWindow ? "Google's sign-in: choose your account and allow what Nina asks."
+                                               : "Google's sign-in is open in your browser. Choose your account there and allow what Nina asks."
                     color: Theme.text; font.pixelSize: Theme.font }
             RowLayout {
                 spacing: Theme.gap
@@ -152,9 +164,16 @@ Flickable {
             model: GoogleSetup.lines
             Label { required property string modelData; text: "✓ " + modelData; color: Theme.text2; font.pixelSize: Theme.small; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
-        Label { objectName: "setup-problem"; visible: GoogleSetup.problem !== ""; text: GoogleSetup.problem; color: Theme.err
-                font.pixelSize: Theme.small; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        // a refusal's link (Google's "Enable it by visiting https://…"): pressed, opened where her setup opens Google's
+        // pages (her window, else the browser); then Try again (the owner, 2026-12-24: "we need this URI clickable")
+        Label { objectName: "setup-problem"; visible: GoogleSetup.problem !== ""; color: Theme.err
+                text: GoogleSetup.problem.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                          .replace(/https:\/\/[^\s"'<>]+[^\s"'<>.,;:)]/g, u => "<a href=\"" + u + "\" style=\"color:#ffffff\">" + u + "</a>")
+                textFormat: Text.StyledText; linkColor: Theme.text
+                onLinkActivated: link => GoogleSetup.openLink(link)
+                font.pixelSize: Theme.small; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere
+                HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor } }
         Note { objectName: "setup-hint"; visible: GoogleSetup.hint !== ""; text: GoogleSetup.hint; color: Theme.text2 }
-        Act { objectName: "setup-from-start"; visible: sp.step !== "choose" && !GoogleSetup.busy && sp.step !== "done"; ghost: true; text: "Start over"; onClicked: GoogleSetup.open() }
+        Act { objectName: "setup-from-start"; visible: sp.step !== "choose" && !GoogleSetup.busy && sp.step !== "done"; ghost: true; text: "Start over"; onClicked: GoogleSetup.open(true) }
     }
 }

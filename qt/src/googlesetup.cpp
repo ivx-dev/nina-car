@@ -140,11 +140,13 @@ QString GoogleSetup::plan() const {
 
 void GoogleSetup::go(const QString &step) {
   step_ = step;
+  if (step != "signin") shown_.clear(); // Google's page done with: her setup's step again
   emit changed();
 }
 
 void GoogleSetup::fail(const QString &problem, const QString &hint, bool terms) {
   busy_ = false;
+  if (step_ == "signin") shown_.clear(); // the sign-in refused: its words on her setup's page, not under Google's
   problem_ = problem;
   hint_ = hint;
   terms_ = terms;
@@ -153,6 +155,7 @@ void GoogleSetup::fail(const QString &problem, const QString &hint, bool terms) 
 
 void GoogleSetup::browse(const QString &url) {
   emit opened(url);
+  if (inWindow_) { shown_ = url; emit changed(); return; } // her window shows it: no browser (a car has none)
   if (qEnvironmentVariableIsSet("NINA_QT_OPEN_LOG")) qInfo("open: %s", qPrintable(url)); // a spec's: no browser
   else QDesktopServices::openUrl(QUrl(url));
 }
@@ -163,13 +166,15 @@ void GoogleSetup::keepChoice() {
   if (!GoogleFiles::writeSecret(files_.choice(), kept + "\n", &err)) qWarning("google setup: %s", qPrintable(err));
 }
 
-void GoogleSetup::open() {
+void GoogleSetup::open(bool fromStart) {
   cancel();
   problem_.clear();
   hint_.clear();
   terms_ = false;
   lines_.clear();
   missing_.clear();
+  const GoogleToken t = GoogleToken::read(files_.token());
+  if (!fromStart && t.ok()) { account_ = t.account; go("projects"); return; } // signed in before: what it makes, then Make
   go("choose");
 }
 
@@ -196,7 +201,29 @@ void GoogleSetup::openPage() {
   if (signin_->running() && !signin_->page().isEmpty()) browse(signin_->page().toString());
 }
 
+void GoogleSetup::openLink(const QString &url) {
+  const QUrl u(url);
+  if (u.scheme() != "https" || !(u.host() == "google.com" || u.host().endsWith(".google.com"))) return; // Google's own pages only
+  browse(u.toString());
+}
+
+void GoogleSetup::useBrowser() {
+  if (!inWindow_ || !browserKnown_) return;
+  const QString url = shown_;
+  inWindow_ = false;
+  shown_.clear();
+  emit changed();
+  if (!url.isEmpty()) browse(url); // the same page, the same sign-in waiting on her loopback
+}
+
+void GoogleSetup::closePage() {
+  if (shown_.isEmpty()) return;
+  shown_.clear();
+  emit changed();
+}
+
 void GoogleSetup::cancel() {
+  shown_.clear();
   signin_->cancel();
   stop_ = true;
   if (busy_) { busy_ = false; problem_ = "stopped"; hint_.clear(); emit changed(); }

@@ -63,8 +63,17 @@ GoogleError GoogleError::of(const GoogleReply &r) {
   return e;
 }
 
+// the person's project cannot carry the call's quota yet: Google refused x-goog-user-project (USER_PROJECT_DENIED), its
+// owner's serviceusage.services.use has not propagated ("Caller does not have required permission to use project X"), or
+// its Service Usage API is not on (SERVICE_DISABLED: "Service Usage API has not been used in project X before or it is
+// disabled"; the owner's setup, 2026-12-24, stopped there): the call goes again on the sign-in client's quota, as
+// nina-live's setup does (setup/google/projects.go UserProjectRefused)
 bool GoogleError::userProjectRefused() const {
-  return reason == "USER_PROJECT_DENIED" || (status == 403 && message.contains("x-goog-user-project"));
+  if (reason == "USER_PROJECT_DENIED") return true;
+  if (status != 403) return false;
+  return message.contains("x-goog-user-project") || message.contains("serviceusage.services.use") ||
+         (reason == "SERVICE_DISABLED" && message.contains("serviceusage", Qt::CaseInsensitive)) ||
+         message.contains("Service Usage API has not been used");
 }
 
 bool GoogleError::settling() const {

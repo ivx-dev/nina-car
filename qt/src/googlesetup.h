@@ -48,6 +48,9 @@ class GoogleSetup : public QObject {
   Q_PROPERTY(QString hint READ hint NOTIFY changed)               // what to do about it
   Q_PROPERTY(bool terms READ terms NOTIFY changed)                // the refusal: Google Cloud's terms not accepted
   Q_PROPERTY(QString page READ page NOTIFY changed)               // Google's sign-in page open ("": none)
+  Q_PROPERTY(bool inWindow READ inWindow NOTIFY changed)          // Google's pages shown in her window (a web view), not a browser
+  Q_PROPERTY(QString shown READ shown NOTIFY changed)             // inWindow: the page her window shows now ("": none)
+  Q_PROPERTY(bool browserKnown READ browserKnown NOTIFY changed)  // a system browser to switch to (a desktop's; a car: none)
 
 public:
   static constexpr const char *NinaClientID = "398407533654-m2ajchvqjrk3ff8la1sekdlup4f9smg7.apps.googleusercontent.com";
@@ -62,6 +65,13 @@ public:
   void setBases(const GoogleBases &b) { bases_ = b; }
   void setWaits(const QList<int> &waits, int poll) { waits_ = waits; poll_ = poll; } // a test's: no real waits
   void setClientId(const QString &id) { clientId_ = id; } // a test's client
+  // the user, 2026-12-24: "on the Nina car we don't have browser, so Nina Qt should use the OAuth way"; "can use web
+  // view rendering anytime in Qt application. We already have it in the car image": Google's pages in her own window
+  void setInWindow(bool on) { inWindow_ = on; emit changed(); }
+  bool inWindow() const { return inWindow_; }
+  QString shown() const { return shown_; }
+  void setBrowserKnown(bool on) { browserKnown_ = on; emit changed(); }
+  bool browserKnown() const { return browserKnown_; }
 
   bool available() const;
   QString why() const;
@@ -80,7 +90,9 @@ public:
   QStringList chosen() const { return chosen_; }
   QStringList scopesAsked() const; // the chosen services' permissions, Google Cloud's and the account's
 
-  Q_INVOKABLE void open();                 // the setup from its start (its choice as kept)
+  // the setup: at its projects when a sign-in is kept in the profile (no sign-in again: the owner, 2026-12-24, "two-
+  // factor and take too long"), else from its start (its choice as kept); FROMSTART: from its start always (Start over)
+  Q_INVOKABLE void open(bool fromStart = false);
   Q_INVOKABLE void choose(const QString &id, bool on);
   Q_INVOKABLE void signIn();
   Q_INVOKABLE void openPage();             // Google's sign-in page again (a tab closed)
@@ -89,6 +101,9 @@ public:
   Q_INVOKABLE void make();                 // the projects and keys: the person's yes
   Q_INVOKABLE void openTerms();            // Google Cloud's page, its terms to accept
   Q_INVOKABLE void restartHer();           // done: her core again, with her keys
+  Q_INVOKABLE void closePage();            // the page her window shows, closed (the person's Back)
+  Q_INVOKABLE void openLink(const QString &url); // a link in a refusal (Google's https only): where her setup opens pages
+  Q_INVOKABLE void useBrowser();           // Google's pages in the system's browser from now (Google turned the view away)
 
 signals:
   void changed();
@@ -111,6 +126,9 @@ private:
   QList<int> waits_{2000, 5000, 10000, 20000, 30000};
   int poll_ = 1000;
   QString clientId_ = NinaClientID;
+  bool inWindow_ = false;
+  bool browserKnown_ = true;
+  QString shown_;
   QNetworkAccessManager *nam_;
   GoogleSignIn *signin_;
   QThread *worker_ = nullptr;

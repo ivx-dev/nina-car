@@ -46,6 +46,7 @@ public:
   QList<QUrlQuery> tokenForms;
   int creates = 0, keyCreates = 0, enable403 = 0, gemini400 = 0, n = 100;
   bool tos = false;
+  bool usageOff = false; // the person's new project: its Service Usage API not on (the owner's setup, 2026-12-24)
   QMap<QString, QJsonObject> projects;
   QMap<QString, QStringList> enabled;
   QMap<QString, QList<QJsonObject>> keys;
@@ -155,6 +156,13 @@ public:
     if (p.startsWith("/serviceusage/v1/projects/") && p.endsWith("/services:batchEnable")) {
       if (enable403 > 0) { --enable403; *status = 403; return err(403, "PERMISSION_DENIED", "project not ready yet"); }
       const QString id = p.section('/', 4, 4);
+      if (usageOff && h.contains("x-goog-user-project")) {
+        *status = 403;
+        return err(403, "PERMISSION_DENIED", "Service Usage API has not been used in project " + id + " before or it is disabled. "
+                   "Enable it by visiting https://console.developers.google.com/apis/api/serviceusage.googleapis.com/overview?project=" +
+                   id + " then retry.", QJsonArray{QJsonObject{{"@type", "type.googleapis.com/google.rpc.ErrorInfo"},
+                                                               {"reason", "SERVICE_DISABLED"}, {"domain", "googleapis.com"}}});
+      }
       for (const QJsonValue &v : in.value("serviceIds").toArray()) enabled[id] << v.toString();
       return op("acf", QJsonObject{});
     }
@@ -407,6 +415,25 @@ private slots:
   }
 
   // the Cloud terms not accepted (every new account): refused at once, said as such, nothing tried again
+  // her new project's Service Usage API not on: Google refuses the call on its quota (403 SERVICE_DISABLED), and the
+  // same call goes again on the sign-in client's, as nina-live's setup does: nothing for the person to enable
+  void aProjectsServiceUsageNotOnYet() {
+    FakeGoogle g;
+    g.usageOff = true;
+    QNetworkAccessManager nam;
+    GoogleCloud c(&nam, GoogleBases::fake(g.base()));
+    c.waits = {0, 0, 0};
+    c.poll = 0;
+    ProvisionAsk a;
+    a.accessToken = Access;
+    a.tasksApis = {"calendar-json.googleapis.com"};
+    Provisioned p;
+    GoogleError e;
+    QVERIFY2(c.run(a, &p, &e), qPrintable(e.words()));
+    QVERIFY(g.enabled.value(p.voiceProject).contains("generativelanguage.googleapis.com"));
+    QVERIFY(g.enabled.value(p.tasksProject).contains("calendar-json.googleapis.com"));
+  }
+
   void theCloudTermsRefusedAtOnce() {
     FakeGoogle g;
     g.tos = true;
@@ -544,6 +571,87 @@ private slots:
     QVERIFY(s.problem().contains("Google Cloud"));
     s.goOn(); // CONTROL: no going on without it
     QCOMPARE(s.step(), QString("check"));
+  }
+
+  // in her window (a car: no browser): Google's page is what her window shows, the sign-in ends as in a browser, and
+  // the page is gone when it ends; Stop takes it away too
+  void inHerWindowNoBrowser() {
+    FakeGoogle g;
+    QTemporaryDir home;
+    QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
+    GoogleSetup s(nullptr);
+    s.setClientId(ClientId);
+    s.setBases(GoogleBases::fake(g.base()));
+    s.setWaits({0, 0, 0}, 0);
+    s.setHome(home.path());
+    s.setInWindow(true);
+    QString shownAtOpen;
+    const auto person = connect(&s, &GoogleSetup::opened, this, [&](const QString &u) { shownAtOpen = s.shown(); if (u.startsWith(g.base())) drive(g, QUrl(u)); });
+    s.signIn();
+    QTRY_COMPARE_WITH_TIMEOUT(s.step(), QString("projects"), 5000);
+    QVERIFY(shownAtOpen.isEmpty()); // opened is said first: what is shown follows it
+    QVERIFY(s.shown().isEmpty());   // signed in: her setup's step again, Google's page gone
+    disconnect(person);             // now nobody signs in: the page stays shown
+    s.signIn();
+    QCOMPARE(s.step(), QString("signin"));
+    QVERIFY2(s.shown().startsWith(g.base()), qPrintable(s.shown())); // the page her window shows, no browser opened
+    QCOMPARE(s.shown(), s.page());
+    const QString page = s.shown();
+    QStringList opened;
+    connect(&s, &GoogleSetup::opened, this, [&](const QString &u) { opened << u; });
+    s.useBrowser(); // Google turned the view away: the same page in the browser, the same sign-in waiting
+    QVERIFY(!s.inWindow());
+    QVERIFY(s.shown().isEmpty());
+    QCOMPARE(opened, QStringList{page});
+    QCOMPARE(s.step(), QString("signin"));
+    QVERIFY(s.busy());
+    s.cancel();
+    QVERIFY(s.shown().isEmpty());
+  }
+
+  // a refusal's link (Google's "Enable it by visiting https://…"): pressed, Google's own page is shown where her setup
+  // shows pages (her window here); another site's, or one not https, is not opened
+  void aRefusalsLinkOpensGooglesPage() {
+    QTemporaryDir home;
+    QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
+    GoogleSetup s(nullptr);
+    s.setClientId(ClientId);
+    s.setHome(home.path());
+    s.setInWindow(true);
+    s.openLink("https://example.org/enable");
+    QVERIFY(s.shown().isEmpty());
+    s.openLink("http://console.developers.google.com/apis/api/serviceusage.googleapis.com/overview?project=p");
+    QVERIFY(s.shown().isEmpty());
+    const QString enable = "https://console.developers.google.com/apis/api/serviceusage.googleapis.com/overview?project=nina-voice-x";
+    s.openLink(enable);
+    QCOMPARE(s.shown(), enable);
+    s.closePage();
+    QVERIFY(s.shown().isEmpty());
+  }
+
+  // a sign-in kept in the profile: her setup opens at its projects (Make), no sign-in again; Start over: its start
+  void aKeptSignInOpensAtItsProjects() {
+    QTemporaryDir home;
+    QVERIFY(GoogleFiles::writeSecret(home.path() + "/nina/nina-signin-desktop.json", clientJson()));
+    GoogleToken t;
+    t.clientId = ClientId; t.clientSecret = Secret; t.refreshToken = Refresh; t.account = "ada@example.org";
+    QVERIFY(GoogleFiles::writeSecret(home.path() + "/.config/nina/google-token.json", t.json()));
+    GoogleSetup s(nullptr);
+    s.setClientId(ClientId);
+    s.setHome(home.path());
+    s.open();
+    QCOMPARE(s.step(), QString("projects"));
+    QCOMPARE(s.account(), QString("ada@example.org"));
+    QVERIFY(s.plan().contains("ada@example.org"));
+    s.open(true);
+    QCOMPARE(s.step(), QString("choose"));
+    QTemporaryDir none; // no sign-in kept: its start
+    QVERIFY(GoogleFiles::writeSecret(none.path() + "/nina/nina-signin-desktop.json", clientJson()));
+    GoogleSetup n(nullptr);
+    n.setClientId(ClientId);
+    n.setHome(none.path());
+    n.open();
+    QCOMPARE(n.step(), QString("choose"));
   }
 
   void notAvailableWithoutItsClient() {

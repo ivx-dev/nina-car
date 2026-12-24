@@ -35,6 +35,7 @@ class TstProfiles : public QObject {
 private slots:
   void initTestCase() {
     qputenv("XDG_DATA_HOME", home_.filePath("data").toUtf8());
+    qputenv("XDG_CONFIG_HOME", home_.filePath("config").toUtf8());
     qputenv("XDG_RUNTIME_DIR", home_.filePath("run").toUtf8());
     QDir().mkpath(home_.filePath("run"));
   }
@@ -48,7 +49,7 @@ private slots:
     const QString id = chosen.at(0).at(0).toString();
     QVERIFY(chosen.at(0).at(1).toBool()); // fresh: her setup opened
     QVERIFY(Profiles::validId(id));
-    QCOMPARE(Profiles::dir(id), home_.filePath("data") + "/nina-qt/profiles/" + id);
+    QCOMPARE(Profiles::dir(id), home_.filePath("config") + "/nina-qt/profiles/" + id);
     QCOMPARE(QFileInfo(Profiles::dir(id)).permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions{});
     QCOMPARE(QJsonDocument::fromJson(read(Profiles::dir(id) + "/profile.json").toUtf8()).object().value("id").toString(), id);
     const QString l = read(home_.filePath("data") + "/applications/nina-" + id + ".desktop");

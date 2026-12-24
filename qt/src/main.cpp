@@ -18,6 +18,9 @@
 // is nina-<id> (its GNOME launcher's StartupWMClass): its windows grouped apart.
 #include "fakeport.h"
 #include "icons.h"
+#ifdef NINA_QT_WEBENGINE
+#include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#endif
 #include "presenter.h"
 #include "instance.h"
 #include "senses.h"
@@ -82,6 +85,9 @@ int main(int argc, char **argv) {
   format.setGreenBufferSize(8);
   format.setBlueBufferSize(8);
   QSurfaceFormat::setDefaultFormat(format);
+#ifdef NINA_QT_WEBENGINE
+  QtWebEngineQuick::initialize(); // Google's pages in her window: before the application, as WebEngine asks
+#endif
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName("nina");
   QGuiApplication::setDesktopFileName("nina"); // the Wayland app_id
@@ -173,6 +179,9 @@ int main(int argc, char **argv) {
     auto *setup = new GoogleSetup(&app);
     setup->setHome(Profiles::dir(id));
     GoogleSetup::setInstance(setup);
+#ifdef NINA_QT_WEBENGINE
+    setup->setInWindow(qEnvironmentVariable("NINA_QT_SIGNIN") != "browser"); // Google's pages in her window (a car has no browser); NINA_QT_SIGNIN=browser: the browser
+#endif
     QObject::connect(setup, &GoogleSetup::restartWanted, core, [core] { core->restart(); });
 #endif
     if (!view(new GrpcPort("unix://" + sock, cl.value("token"), &app), id, fresh)) return false;
