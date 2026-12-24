@@ -79,6 +79,11 @@ func TestAnInstalledPluginIsInHerPromptWithNoProcess(t *testing.T) {
 			// what she can do is what her tools do, said once, whatever is plugged in, and before the plugins' parts.
 			// And her whole system prompt names nothing that is not plugged in: with the radio alone, no weather
 			// (she offered it; claudia's mission smoke-chat)
+			// a remark is a statement, said once where her acts are explained, and only when she has tools to call
+			if remark := strings.Index(got, "is a statement: it asks for nothing"); (remark >= 0) != (c.want != "") ||
+				remark >= 0 && (remark < acts || remark > parts) || strings.Count(got, "Call that tool only after they say yes") > 1 {
+				t.Errorf("what a remark is: at %d, her acts at %d, the plugins' parts at %d:\n%s", remark, acts, parts, got)
+			}
 			only := strings.Index(got, "Never offer, suggest or promise a thing that no tool of yours does")
 			if only < 0 || strings.Count(got, "# What you can do here") != 1 || parts >= 0 && only > parts {
 				t.Errorf("what she can do is her tools': at %d, the plugins' parts at %d:\n%s", only, parts, got)

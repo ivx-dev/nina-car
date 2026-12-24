@@ -141,11 +141,20 @@ const onlyHerTools = "# What you can do here\n\nBeyond talking with the person, 
 	"With no tool you only talk. Never offer, suggest or promise a thing that no tool of yours does, not even as an example of what you could do. " +
 	"Asked what you can do, name only what your tools do. Asked for a thing that none of them does, say in a few words that nothing in the car does that yet."
 
+// aRemark: a remark about the car or the way is a statement, and she asks before she acts on one. The protocol's text
+// says of a statement "start, set or change nothing they did not ask for"; her model still named a remark a request
+// and quoted it, so nothing held it: the radio began unasked for "It is so quiet in here." (claudia, her real model:
+// 1 of 20 on 24 December, 1 of 11 before). ivx-controller's order on s-9421bfa0: one sentence, counted on the same
+// twenty, and out again if it costs the radio's 40 of 40. Its examples are not the counted sentences, and name
+// nothing a plugin does. NOT COUNTED YET.
+const aRemark = "A remark about how it is in the car or on the way (\"this is a long road\", \"not much going on in here\") is a statement: " +
+	"it asks for nothing. Answer it in words; you may offer one thing that a tool of yours does. Call that tool only after they say yes to your offer."
+
 func withPlugins(system string, plugins func() string) string {
 	system = strings.TrimRight(system, "\n") + "\n\n" + onlyHerTools + "\n"
 	if plugins != nil {
 		if p := plugins(); p != "" { // with tools comes what every call of one carries: her gate's arguments (Acts)
-			return system + "\n" + prompts.Acts() + "\n\n" + p + "\n"
+			return system + "\n" + prompts.Acts() + "\n" + aRemark + "\n\n" + p + "\n"
 		}
 	}
 	return system
