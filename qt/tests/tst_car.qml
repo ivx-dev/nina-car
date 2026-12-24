@@ -693,6 +693,36 @@ TestCase {
         fake.push({ replyDone: { said: "Groove Salad is starting." } });
         tryVerify(() => chat.atYEnd, 3000, "answered: the newest at the bottom again");
     }
+    // her real core with the real radio (s-6cc9d47a): the card comes, then her reply ("All right.") after it; the open
+    // card is not the newest line, and its question is still what the person sees first
+    function test_32_herReplyAfterAnOpenCardLeavesItsQuestionShown() {
+        fresh();
+        fake.push({ card: q("open") });
+        fake.push({ replyDone: { said: "All right." } });
+        tryVerify(() => drawn("confirm-r-7"));
+        const chat = findChild(car, "chat");
+        const qn = () => findChild(drawn("confirm-r-7"), "question");
+        const inside = (what) => { wait(500); const y = qn().mapToItem(chat, 0, 0).y;
+                                   verify(y >= 0 && y + qn().height <= chat.height, what + ": the question inside her chat's part: " + y); };
+        inside("her reply after it");
+        verify(!chat.atYEnd, "her reply under it, scrolled to");
+        // the person scrolls down to her reply: left there; a new line: the question again
+        chat.positionViewAtEnd(); chat.movementEnded();
+        verify(!chat.follow, "scrolled down by the person");
+        wait(300);
+        verify(chat.atYEnd, "not taken back by itself");
+        fake.push({ replyDone: { said: "Shall I?" } });
+        inside("a new line");
+        // answered: nothing is asked; the newest at the bottom, and how it was answered is seen (it fades by that line)
+        fake.push({ card: q("answered", { chosen: "yes", by: "tapped" }) });
+        tryVerify(() => chat.atYEnd, 3000, "answered: the newest at the bottom again");
+        wait(300);
+        const st = findChild(drawn("confirm-r-7"), "state");
+        verify(st.visible && st.mapToItem(chat, 0, 0).y + st.height <= chat.height, "its state inside her chat's part");
+        let it = drawn("confirm-r-7"); while (it && it.parent !== chat.contentItem) it = it.parent;
+        verify(it.y - chat.contentY < 0, "its top above her chat's part: " + (it.y - chat.contentY));
+        verify(it.opacity > 0.5, "and it is seen: " + it.opacity); // two of her lines after it: in the fade, as they are
+    }
     // her real core's recording of a confirm's events (nina-controller, s-6cc9d47a steps/question-card-events.jsonl):
     // each line as her panel tells it, the view after it
     function test_31_herRealCoresRecordingOfACard() {

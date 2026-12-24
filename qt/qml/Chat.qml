@@ -16,24 +16,39 @@ ListView {
     readonly property real s: 1
     spacing: live ? 8 * s : 6
     boundsBehavior: Flickable.StopAtBounds
-    // short: its lines at the bottom of its part
-    topMargin: Math.max(0, height - contentHeight)
+    // short: its lines at the bottom of its part (set a moment after, not bound: placing the view at an open card
+    // makes the delegates that change contentHeight, and a bound margin loops on it)
+    function margin() { topMargin = Math.max(0, height - contentHeight); }
+    Component.onCompleted: margin()
     readonly property real fade: height * (live ? 0.35 : 0.5) // older lines fade out over the top of it
     // follow: kept at the newest as lines come and take their size, unless the person scrolled up to read
     property bool follow: true
-    // asking: the newest line is an open card of hers taller than this part (the car's 164 px hold no question with
-    // three 48 px options): its top is shown, the question first, its options scrolled to from there
-    readonly property bool asking: count > 0 && model[count - 1] && model[count - 1].who === "card" && model[count - 1].card.state === "open"
+    // asked: the newest open card of hers (-1: none). It need not be the newest line: her reply comes after it (her
+    // real core, s-6cc9d47a). From its top to the newest line more than this part holds (the car's 164 px hold no
+    // question with three 48 px options): its top is shown, the question first, what came after it scrolled to
+    readonly property int asked: {
+        for (let i = count - 1; i >= 0; i--)
+            if (model[i] && model[i].who === "card" && model[i].card.state === "open") return i;
+        return -1;
+    }
+    function pinned() { // the open card whose top is shown, or -1: the newest line is
+        if (asked < 0) return -1;
+        const it = itemAtIndex(asked);
+        return !it || originY + contentHeight - it.y > height ? asked : -1; // not drawn: far above, lines after it
+    }
     function newest() {
         if (!follow) return; // the person scrolled meanwhile: a call queued before it does not take them back
-        const it = asking ? itemAtIndex(count - 1) : null;
-        if (it && it.height > height) positionViewAtIndex(count - 1, ListView.Beginning);
+        const k = pinned();
+        if (k >= 0) positionViewAtIndex(k, ListView.Beginning);
         else positionViewAtEnd();
     }
-    onMovementEnded: follow = atYEnd || (asking && itemAtIndex(count - 1) && contentY >= itemAtIndex(count - 1).y - 1)
+    onMovementEnded: {
+        const k = pinned(), it = k >= 0 ? itemAtIndex(k) : null;
+        follow = it ? Math.abs(contentY - it.y) < 1 : atYEnd;
+    }
     onCountChanged: { follow = true; Qt.callLater(newest); }
-    onContentHeightChanged: if (follow) Qt.callLater(newest)
-    onHeightChanged: if (follow) Qt.callLater(newest)
+    onContentHeightChanged: { Qt.callLater(margin); if (follow) Qt.callLater(newest); }
+    onHeightChanged: { Qt.callLater(margin); if (follow) Qt.callLater(newest); }
 
     // styled: the person's words as Live draws them (nina-card.js bubble()): the utterances as the endpointer split
     // them, a thin cut between two; words still forming fainter and slanted (.seg.live: opacity .62, italic)
@@ -102,9 +117,12 @@ ListView {
         // under the fade (the top half of its part): fainter the higher
         // Live: an open bubble .92, an aside's .55 (.b.live, .user.aside)
         readonly property real own: modelData.aside ? 0.55 : modelData.live ? 0.92 : 1
-        // an open card is not faded: it is still asked
-        opacity: isCard && modelData.card.state === "open" ? 1 : own * (chat.live ? Math.max(0, Math.min(1, (y - chat.contentY + height * 0.5) / chat.fade))
-                                  : Math.max(0.12, Math.min(1, (y - chat.contentY + height * 0.6) / chat.fade)))
+        // an open card is not faded: it is still asked. A closed one fades by its last line, how it was answered (taller
+        // than the fade, by its top it was gone the moment it was answered: her real core, s-6cc9d47a)
+        readonly property real tall: isCard ? Math.min(height, 40 * (chat.live ? chat.s : 1)) : height // what is measured
+        readonly property real measured: y + height - tall
+        opacity: isCard && modelData.card.state === "open" ? 1 : own * (chat.live ? Math.max(0, Math.min(1, (measured - chat.contentY + tall * 0.5) / chat.fade))
+                                  : Math.max(0.12, Math.min(1, (measured - chat.contentY + tall * 0.6) / chat.fade)))
         Rectangle {
             id: bubble
             visible: !line.isCard
