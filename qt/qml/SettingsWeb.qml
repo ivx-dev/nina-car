@@ -1,7 +1,7 @@
 // SettingsWeb: her settings as Live's own page in her window (Presenter.settingsPage: her panel's side.html?page=settings),
 // in a build with Qt WebEngine. The owner (2026-12-24): her settings page has Plugins, Who is here today, Nina, Sound
 // bubble and Her models, as the cards on Live's host, a web view and no Qt port of them; a plugin's own settings card
-// (Google services's) stays. So the page is Live's, unchanged, its cards answered by her panel (/api/state, /api/do);
+// (Google services's) stays; Android's is not this window's. So the page is Live's, unchanged, its cards answered by her panel (/api/state, /api/do);
 // only what is not on his list is left out of sight here: Live's tabs to her other pages, her Setup card (her window
 // has its own setup), the narration's settings and the backups.
 import QtQuick
@@ -13,8 +13,12 @@ Rectangle {
     color: Theme.page
     // the cards kept, by their elements' names; a plugin's card is marked data-plugin by Live's page
     readonly property var cards: ["nina-plugins-card", "nina-persona-card", "nina-settings-card", "nina-bubble-card", "nina-models-card"]
+    // plugins whose cards are not this window's: Nina Qt runs on Linux (a desktop, AGL), Android's card is the phone's
+    // (the owner, 2026-12-24)
+    readonly property var notHere: ["nina-android"]
     readonly property string css: "nav{display:none!important}" +
-        "section.page[data-path=settings]>:not(" + cards.join("):not(") + "):not([data-plugin]){display:none!important}"
+        "section.page[data-path=settings]>:not(" + cards.join("):not(") + "):not([data-plugin]){display:none!important}" +
+        notHere.map(n => "section.page[data-path=settings]>[data-plugin=\"" + n + "\"]{display:none!important}").join("")
     WebEngineProfile { id: kept; offTheRecord: true } // nothing of the page kept in her profile or another's
     WebEngineView {
         id: web
