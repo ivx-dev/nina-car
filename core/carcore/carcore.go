@@ -56,6 +56,9 @@ type Options struct {
 	Pages string
 	// Events: her events also written here (JSONL; nil: only to her events file)
 	Events io.Writer
+	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
+	// 0: EventsBound, the car's. A test's is small.
+	EventsBound int64
 	// Personas: the persona packages installed for the car (each a package's folder, or a folder of them): who may
 	// stand in for her, the owner's choice (personas.go). None: Nina alone
 	Personas []string
@@ -105,7 +108,7 @@ type Car struct {
 	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
 	gate  *port.Gate       // her dialogue gate around every tool
 	ears  *sound.Sound
-	out   *os.File
+	out   io.Closer       // her events' file (bounded.go)
 	car   *carstate.Watch // the car's state, from the platform's State Management
 	seats *cabin.Watch    // who sits where, from the Vehicle Observer
 	world *carworld.World // the car's world as a judging package's readings are answered from it
@@ -157,7 +160,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
-	out, err := os.OpenFile(EventsPath(o.Home), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	bound := o.EventsBound
+	if bound <= 0 {
+		bound = EventsBound
+	}
+	out, err := openBounded(EventsPath(o.Home), bound)
 	if err != nil {
 		return nil, err
 	}
