@@ -185,6 +185,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
+	// Her Timers card: a plugin to IVI Core whose node is here (timerscard.go). NOT REACHED IN THE CAR TODAY: her core
+	// is opened without a home (NoHome), and without one it keeps no timers (k.Timers is nil): nothing in the car can
+	// set one. The card comes with them.
+	if agent != nil && k.Timers != nil {
+		serveTimers(agent, k.Timers.Items, L.Subscribe(64),
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
 	if err != nil {
 		out.Close()

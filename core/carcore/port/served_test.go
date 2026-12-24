@@ -210,3 +210,48 @@ func TestNobodyAttachesAsHerOwnCard(t *testing.T) {
 		t.Errorf("an Attach under her own card's id: %v", r.Reason)
 	}
 }
+
+// What a served card tells goes to a group that Theia's supervisor keeps. Without the supervisor nothing can be told:
+// her log says so once, she asks again, and the node answers its reads all the same.
+func TestWithoutTheSupervisorACardIsReadAndNotTold(t *testing.T) {
+	needTipc(t)
+	wait0, again0 := tellsWait, tellsAgain
+	tellsWait, tellsAgain = 150*time.Millisecond, 150*time.Millisecond
+	t.Cleanup(func() { tellsWait, tellsAgain = wait0, again0 })
+	base := 7300 + uint32(os.Getpid()%500)*20 + 400000
+	a, logged := herProcess(t, base)
+	node := a.Serve(Served{ID: 12, Name: "timers", Version: "0.1.0", Model: "00aa"})
+	theia.OnCall(node, func(m *ivx.PluginChanged) (*ivx.PluginChanged, error) {
+		return &ivx.PluginChanged{Plugin: m.Plugin + 1}, nil
+	})
+	Tells[*ivx.PluginStamp](a, node)
+	ran := make(chan struct{})
+	a.Go("beside", func(ctx context.Context) error { close(ran); <-ctx.Done(); return nil })
+	run(t, a.proc, a.node)
+	wait(t, ran, 5*time.Second, "what runs beside her nodes")
+
+	time.Sleep(1200 * time.Millisecond) // several rounds of asking
+	said := 0
+	for _, l := range logged() {
+		if strings.HasPrefix(l, "plugin_served_tells plugin=timers") {
+			said++
+			if !strings.Contains(l, "supervisor") {
+				t.Errorf("her log does not say whom she waits for: %q", l)
+			}
+		}
+	}
+	if said != 1 {
+		t.Errorf("said %d times that nothing is told yet, want once: %v", said, logged())
+	}
+	// the group has no member she knows of: a state told meanwhile goes to nobody, and that is no failure of hers
+	if err := node.Broadcast(&ivx.PluginStamp{Start: "s", Revision: 1}); err != nil {
+		t.Errorf("a state told meanwhile: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ref := theia.NewRef("timers", node.Addr())
+	defer ref.Close()
+	if rep, err := theia.Call[*ivx.PluginChanged](ctx, ref, &ivx.PluginChanged{Plugin: 1}); err != nil || rep.Plugin != 2 {
+		t.Errorf("its read meanwhile: %v %v", rep, err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	theia "github.com/perotheia/theia/go"
+	"google.golang.org/protobuf/proto"
 
 	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
 )
@@ -20,6 +21,9 @@ const (
 	attachAgain   = time.Second
 	attachRefused = 5 * time.Second
 )
+
+// How long she waits for the supervisor's answer about a group, and until she asks again (a test has them shorter).
+var tellsWait, tellsAgain = 2 * time.Second, 5 * time.Second
 
 // Served is one of her own cards as the car has it: a plugin to IVI Core as any other, whose node is in her process
 // (the owner, 24 December 2026: "Nina owns presenter, but IVI Core gets the views. Basically same mechanism as in
@@ -61,6 +65,36 @@ func (a *Agent) Serve(s Served) *theia.Node {
 	})
 	return v.node
 }
+
+// Tells lets a served card's node tell T to whoever listens, which is its view: a broadcast to T's group
+// (theia.Node.Broadcast). Before Run. Theia's supervisor keeps the groups: until it has answered she knows no member,
+// what is told goes to nobody, and a view has the state by its read when it reaches the node. Said once in her log
+// when it does not answer.
+func Tells[T proto.Message](a *Agent, n *theia.Node) {
+	a.proc.Go(n.Name()+"_tells", func(ctx context.Context) error {
+		for said := false; ; {
+			c, cancel := context.WithTimeout(ctx, tellsWait)
+			err := theia.Watch[T](c, n)
+			cancel()
+			if err == nil {
+				a.log("served_tells", map[string]any{"plugin": n.Name(), "tells": true})
+				return nil
+			}
+			if !said {
+				said = true
+				a.log("served_tells", map[string]any{"plugin": n.Name(), "tells": false, "why": err.Error()})
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(tellsAgain):
+			}
+		}
+	})
+}
+
+// Go runs fn beside her nodes: it ends when her process does (the context). Before Run.
+func (a *Agent) Go(name string, fn func(context.Context) error) { a.proc.Go(name, fn) }
 
 // Start names this start of her process to a served card's view: the first field of its stamps.
 func (a *Agent) Start(id uint32) string {
