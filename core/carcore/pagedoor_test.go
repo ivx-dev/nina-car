@@ -178,7 +178,7 @@ func TestWithNoIVICoreHerAgendaIsAnsweredAtHerOwnDoor(t *testing.T) {
 		t.Fatalf("her pages' door: %v %v", fi, err)
 	}
 	day := time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
-	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return day }, func(string, map[string]any) {})
+	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return day }, func(string, map[string]any) {}, nil)
 
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -275,7 +275,7 @@ func TestWithNoIVICoreWhatIsComingIsToldAgainWhenItChanges(t *testing.T) {
 	kept := []timers.Item{{Number: 1, Text: "the eggs", At: at(1900)}}
 	items := func() []timers.Item { mu.Lock(); defer mu.Unlock(); return append([]timers.Item(nil), kept...) }
 	evs := make(chan nlog.Event, 4)
-	serveAgenda(ctx, nil, door, items, evs, func() time.Time { return at(1000) }, func(string, map[string]any) {})
+	serveAgenda(ctx, nil, door, items, evs, func() time.Time { return at(1000) }, func(string, map[string]any) {}, nil)
 
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {

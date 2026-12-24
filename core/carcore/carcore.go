@@ -305,8 +305,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		if agendaServes {
 			a = agent
 		}
+		// The calendar of the account the car carries, where its sign-in is in her home (calendar.go): read only.
 		serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) },
+			newGoogleCalendar(filepath.Join(o.Home, ".config", "nina", "google-token.json")))
 	}
 	// "What I am doing and why" (narrationcard.go): her trace as a card, served where the car has it installed (a
 	// plugin of IVI Core that says served_by: nina). It needs no world: it reads her log.
