@@ -356,6 +356,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// pages. Without it her core's notes reached nobody in a car (claudia, 24 December 2026: a ring right to the
 	// second that no one heard).
 	k.SetVoice(d)
+	// What she has to tell and her voice cannot say (no key, no network) is kept in words for the person (nina-core
+	// view and core/unsaid.go: her log's row, her panel's event "unsaid", Core.Unsaid): whether her mind is reached
+	// is her dialogue's status, which her core does not know. Shown by nobody in a car yet.
+	k.View.Reached = func() bool { return d.Status().Unreachable == "" }
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	// her panel's actions her dialogue does not know: a press on one of her cards, and who is here (the owner's)
 	tellCards, press := askedCards(d, k)
