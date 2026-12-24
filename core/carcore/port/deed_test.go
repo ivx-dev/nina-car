@@ -100,6 +100,7 @@ type herSide struct {
 	sounds []bool
 	k      *core.Core
 	log    *nlog.Log
+	a      *Agent
 }
 
 // radioLife is the test plugin loaded into a core with the car's real director, its node a fake.
@@ -156,6 +157,7 @@ func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*li
 			root = r
 		}
 	}
+	h.a = a
 	found, not := ReadRecord([]string{root})
 	if len(found) != 1 {
 		t.Fatal(root, not)
@@ -437,6 +439,33 @@ func TestARestartInEitherOrder(t *testing.T) {
 		if p.cur != "2" || p.next != "" || len(a.work) != 3 { // load, unload, load
 			t.Errorf("attach first %v: cur %q next %q, %d pieces of work", attachFirst, p.cur, p.next, len(a.work))
 		}
+	}
+}
+
+// A plugin she refuses says Attach again every 5 s for good: the same claim with the same answer is one row in her
+// log, and another claim is another row (revisor's finding 10c).
+func TestARefusedAttachSaidAgainIsOneRow(t *testing.T) {
+	var rows []string
+	a := &Agent{work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{},
+		cfg: Config{Plugins: []string{"testdata"}, Log: func(kind string, d map[string]any) {
+			if kind == "plugin_attach" {
+				rows = append(rows, fmt.Sprint(d["start"], " ", d["reason"]))
+			}
+		}}}
+	m := &attachMsg{Plugin: 7, Name: "cabin", Start: "s1", Version: "0.1.0", Model: "0000000000000000"}
+	for i := 0; i < 3; i++ {
+		if rep, err := a.attach(m); err != nil || !strings.Contains(rep.Reason.String(), "NO_SUCH") {
+			t.Fatalf("%v %v", rep, err)
+		}
+	}
+	if len(rows) != 1 {
+		t.Errorf("the same refused claim three times: %d rows: %v", len(rows), rows)
+	}
+	m.Start = "s2" // another process of it
+	a.attach(m)
+	a.attach(m)
+	if len(rows) != 2 || !strings.HasPrefix(rows[1], "s2 ") {
+		t.Errorf("CONTROL: another claim is another row: %v", rows)
 	}
 }
 

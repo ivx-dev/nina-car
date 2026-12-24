@@ -268,7 +268,31 @@ func TestGoingOfAClassItsRulesDoNotKeep(t *testing.T) {
 	if err := h.k.PackageGoing("web-radio", "music", false); err == nil || !strings.Contains(err.Error(), "no package") {
 		t.Errorf("its rules stayed in her director: %v", err)
 	}
-	if l, _, why := radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(changed(t, "", "", ""))); l == nil {
-		t.Errorf("CONTROL: the test plugin as it is, from a copy: %s", why)
+	// It runs, and she did not take it: her words for a tool of it say that, and not that it is away and may come
+	// back by itself (revisor's finding 10a).
+	for _, tool := range []string{"radio_now", "radio_play"} {
+		st, text := h.a.Call(context.Background(), tool, map[string]any{"station": "Radio Paradise"})
+		if st != "refused" || !strings.Contains(text, "was not taken when it was loaded") || !strings.Contains(text, "cooking") ||
+			strings.Contains(text, "may come back") {
+			t.Errorf("%s of a plugin whose rules were refused: %s %q", tool, st, text)
+		}
 	}
+	l, h, why = radioLifeAt(t, &fakeNode{phase: "RADIO_STOPPED"}, nil, filepath.Dir(changed(t, "", "", "")))
+	if l == nil {
+		t.Fatalf("CONTROL: the test plugin as it is, from a copy: %s", why)
+	}
+	h.a.mu.Lock()
+	h.a.addr(h.a.plugins[1], false) // CONTROL: its process away: the words for that
+	h.a.mu.Unlock()
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		select {
+		case f := <-h.a.work:
+			f()
+		default:
+		}
+		if _, text := h.a.Call(context.Background(), "radio_now", nil); strings.Contains(text, "may come back by itself") {
+			return
+		}
+	}
+	t.Error("CONTROL: away, and her words do not say that it may come back")
 }

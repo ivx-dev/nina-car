@@ -65,8 +65,9 @@ type Agent struct {
 	served  map[uint32]*served // her own cards' nodes, in this process: no plugins to her
 	byTool  map[string]*plugin
 	order   []uint32
-	loud    map[string]bool // the plugins that sound
-	work    chan func()     // loading and taking away, one after the other, outside the node's handlers
+	loud    map[string]bool   // the plugins that sound
+	claimed map[uint32]string // each id's last attach as her log has it: the same one again is no new row
+	work    chan func()       // loading and taking away, one after the other, outside the node's handlers
 }
 
 // plugin is one of the record. Its tools stay hers while its process is away: a restart changes nothing she was told.
@@ -80,6 +81,8 @@ type plugin struct {
 	cur  string // the start that attached here, "" none
 	next string // one that attached while the one before was not yet seen to go
 	live *life  // while its rules are loaded: it can be used
+	// refused: why its rules were not taken at the last load ("" taken, or not tried): it runs, and she cannot use it
+	refused string
 }
 
 // New reads what is installed and makes her node. Run starts it.
@@ -216,8 +219,20 @@ func ExitCode(err error) int {
 // here, or both could wait for each other. What it says is a claim; the folder is the record's, never the peer's.
 func (a *Agent) attach(m *ivx.PluginAttach) (*ivx.PluginAttached, error) {
 	reason, why := a.judge(m)
-	a.log("attach", map[string]any{"plugin": m.Name, "id": m.Plugin, "start": m.Start, "version": m.Version,
-		"model": m.Model, "reason": reason.String(), "why": why})
+	// A plugin she refuses says Attach again every 5 s for good (ivx-hmi common/Attach.cc): the same claim with the
+	// same answer is one row in her log, not one every 5 s (revisor, s-9421bfa0 step 4, finding 10c).
+	claim := strings.Join([]string{m.Name, m.Start, m.Version, m.Model, reason.String(), why}, "\x00")
+	a.mu.Lock()
+	again := a.claimed[m.Plugin] == claim
+	if a.claimed == nil {
+		a.claimed = map[uint32]string{}
+	}
+	a.claimed[m.Plugin] = claim
+	a.mu.Unlock()
+	if !again {
+		a.log("attach", map[string]any{"plugin": m.Name, "id": m.Plugin, "start": m.Start, "version": m.Version,
+			"model": m.Model, "reason": reason.String(), "why": why})
+	}
 	return &ivx.PluginAttached{Reason: reason}, nil
 }
 
@@ -357,11 +372,14 @@ func (a *Agent) load(p *plugin) {
 		}
 		if err != nil {
 			a.log("refused", map[string]any{"plugin": inst.Name, "why": err.Error()})
+			a.mu.Lock()
+			p.refused = err.Error()
+			a.mu.Unlock()
 			l.end()
 			return
 		}
 		a.mu.Lock()
-		p.live = l
+		p.live, p.refused = l, ""
 		a.mu.Unlock()
 		go l.follow()
 		a.log("loaded", map[string]any{"plugin": inst.Name, "version": inst.Version, "start": start})
@@ -446,13 +464,17 @@ func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (sta
 	a.mu.Lock()
 	p := a.byTool[tool]
 	var l *life
+	refused := ""
 	if p != nil {
-		l = p.live
+		l, refused = p.live, p.refused
 	}
 	a.mu.Unlock()
 	switch {
 	case p == nil:
 		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool)
+	case l == nil && refused != "": // it runs, and her part of it was not taken: the words for one that is away would be false
+		return "refused", fmt.Sprintf("Not done: %s is installed and running, but its part for you was not taken when it was loaded (%s). "+
+			"It will not come right by itself: it has to be installed again. Say so; do not try another way.", p.inst.Title, refused)
 	case l == nil:
 		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it may come back by itself, but do not promise it. Say so; do not try another way.", p.inst.Title)
 	}
