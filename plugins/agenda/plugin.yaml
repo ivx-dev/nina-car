@@ -1,0 +1,16 @@
+name: agenda
+id: 13                     # ivx manifests/addresses.yaml: the instance of its nodes
+version: 0.1.0             # Nina says the same
+category: information
+targets: [ivx]
+needs: [ivx-view/2, web-view/1]
+served_by: nina            # its node is in her process: the plugin has a view and no process
+view:
+  title: Agenda
+  icon: agenda
+  scene: agenda
+  focus: 90% 45%
+  library: libAgendaView.so
+  web: true                # Nina Live's own list: web/
+  order: 55
+  presentations: [{id: full, kind: full}, {id: card, kind: card, compact: true}]

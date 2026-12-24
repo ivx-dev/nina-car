@@ -138,7 +138,9 @@ An image installs these of the plugin, and nothing else of `domains/` is read:
 
 ## Her port to the plugins
 
-`-plugins DIR` names the folder of the image's plugins, on IVX `/usr/share/ivx/plugins`. Those installed on the device,
+`-plugins DIR` names the folder of the image's plugins, on IVX `/usr/share/ivx/plugins`. On a desk it is
+this repository's `plugins/`: her own four alone (settings, agenda, narration, timers), copies of ivx-hmi's that
+`ci/her_plugins.sh` compares; the car's image takes them from ivx-hmi. Those installed on the device,
 in `/var/lib/ivx/plugins` (`-installed-plugins`), are read only where `/etc/ivx/platform.yaml` (`-platform`) allows it, by
 IVI Core's own rule (`port/platform.go`). Each plugin is a process of its own with
 a Theia node, and Theia's supervisor starts it, as it starts her. It attaches to her node `NinaAgent` (TIPC type

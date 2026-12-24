@@ -109,6 +109,11 @@ jobs:
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/ivx-dev/ivx.git "$RUNNER_TEMP/ivx"
           git -C "$RUNNER_TEMP/ivx" sparse-checkout set scripts manifests
           "$RUNNER_TEMP/artheia/bin/python" "$RUNNER_TEMP/ivx/scripts/check_addresses.py" .
+      - name: her four plugins' folders (plugins/) are ivx-hmi's, byte for byte
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'   # another repository's main: the long run
+        run: |
+          git clone -q --depth 1 https://github.com/ivx-dev/ivx-hmi.git "$RUNNER_TEMP/ivx-hmi"
+          ci/her_plugins.sh check "$RUNNER_TEMP/ivx-hmi"
       - name: the car's real radio (ivx-hmi on main) is one she takes, and its deeds end right
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'   # another repository's main: the long run
         env:
