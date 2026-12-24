@@ -6,6 +6,11 @@ person did: no logic of hers. The parts that go to the car: her card frame and c
 element), a plugin's card from its data (`qml/PluginCard.qml`), her settings (`qml/PrefsCard.qml`), her pages
 (`qml/HomePage.qml`, `qml/SettingsPage.qml`).
 
+Her settings in a desktop window built with Qt WebEngine are Live's own page in a web view (`qml/SettingsWeb.qml`, her
+panel's `side.html?page=settings`; the owner, 2026-12-24): the cards Plugins, Who is here today, Nina, Sound bubble and
+Her models as on Live's host, and each plugin's own settings card (Google services's), answered by her core; her
+Setup, narration and backups cards and Live's tabs left out of sight. `NINA_QT_SETTINGS=qt`: her Qt cards instead.
+
     PATH=/path/to/qt6/tools/bin:$PATH cmake -S qt -B qt/build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6
     cmake --build qt/build && ctest --test-dir qt/build
     qt/build/nina-qt --core PATH/nina-local [--prepare PATH/run.sh]   her profiles: a picker, Add

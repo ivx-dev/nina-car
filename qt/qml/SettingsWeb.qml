@@ -1,0 +1,37 @@
+// SettingsWeb: her settings as Live's own page in her window (Presenter.settingsPage: her panel's side.html?page=settings),
+// in a build with Qt WebEngine. The owner (2026-12-24): her settings page has Plugins, Who is here today, Nina, Sound
+// bubble and Her models, as the cards on Live's host, a web view and no Qt port of them; a plugin's own settings card
+// (Google services's) stays. So the page is Live's, unchanged, its cards answered by her panel (/api/state, /api/do);
+// only what is not on his list is left out of sight here: Live's tabs to her other pages, her Setup card (her window
+// has its own setup), the narration's settings and the backups.
+import QtQuick
+import QtWebEngine
+
+Rectangle {
+    id: v
+    objectName: "settings-web"
+    color: Theme.page
+    // the cards kept, by their elements' names; a plugin's card is marked data-plugin by Live's page
+    readonly property var cards: ["nina-plugins-card", "nina-persona-card", "nina-settings-card", "nina-bubble-card", "nina-models-card"]
+    readonly property string css: "nav{display:none!important}" +
+        "section.page[data-path=settings]>:not(" + cards.join("):not(") + "):not([data-plugin]){display:none!important}"
+    WebEngineProfile { id: kept; offTheRecord: true } // nothing of the page kept in her profile or another's
+    WebEngineView {
+        id: web
+        objectName: "settings-web-view"
+        anchors.fill: parent
+        profile: kept
+        backgroundColor: Theme.page
+        url: Presenter.settingsPage
+        userScripts.collection: [{
+            name: "nina-qt-settings",
+            injectionPoint: WebEngineScript.DocumentCreation,
+            worldId: WebEngineScript.MainWorld,
+            // at its creation the page has no element yet: a sheet adopted by the document is there before its first card
+            sourceCode: "(() => { const s = new CSSStyleSheet(); s.replaceSync(" + JSON.stringify(v.css) +
+                        "); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; })();"
+        }]
+        // a link of a card's that opens a window of its own (a marketplace's page): the system's browser, not here
+        onNewWindowRequested: req => Qt.openUrlExternally(req.requestedUrl)
+    }
+}

@@ -188,6 +188,9 @@ int main(int argc, char **argv) {
 #ifdef NINA_QT_GOOGLE
     p->setNativeSetup(setup->available()); // no client in the profile: her panel's page, as before
 #endif
+#ifdef NINA_QT_WEBENGINE
+    p->setWebPages(qEnvironmentVariable("NINA_QT_SETTINGS") != "qt"); // her settings: Live's cards in her window; NINA_QT_SETTINGS=qt: her Qt cards
+#endif
     QObject::connect(core, &Core::ready, p, [pr = p] { pr->setFault(""); pr->start(); });
     QObject::connect(core, &Core::failed, p, [pr = p](const QString &w) { qWarning("nina-qt: %s", qPrintable(w)); pr->setFault(w); });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &Core::stop);

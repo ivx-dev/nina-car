@@ -15,7 +15,15 @@ Rectangle {
         anchors { fill: parent; topMargin: pv.topInset; bottomMargin: 64 }
         currentIndex: pv.page === "settings" ? 1 : pv.page === "setup" ? 2 : 0
         HomePage {}
-        SettingsPage {}
+        Item { // her settings: Live's own cards in a web view where her window has one (Presenter.settingsPage), else her Qt cards
+            SettingsPage { anchors.fill: parent; visible: !web.active }
+            Loader {
+                id: web
+                anchors.fill: parent
+                active: pv.page === "settings" && Presenter.settingsPage.toString() !== ""
+                source: active ? Qt.resolvedUrl("SettingsWeb.qml") : ""
+            }
+        }
         Loader { // her Google setup (a profile's window with Qt NetworkAuth: the desktop's build)
             id: setup
             active: pv.page === "setup"

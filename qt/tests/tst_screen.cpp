@@ -67,6 +67,25 @@ private slots:
     port.drop(); port.start(); // a later restart: not her setup's
     QCOMPARE(done.count(), 1);
   }
+  // her settings page (the owner, 2026-12-24): Live's page from her panel's web in her window's web view, only where
+  // the window has one (setWebPages); her Qt cards otherwise. CONTROL: no web view, or her web not known: none
+  void settingsPageIsLivesWhereThereIsAWebView() {
+    FakePort port;
+    Presenter p(&port, QUrl());
+    QSignalSpy told(&p, &Presenter::stateChanged);
+    p.setWebPages(true);
+    QVERIFY(told.count() > 0);
+    QCOMPARE(p.settingsPage(), QUrl()); // her web not known yet
+    port.setState(QJsonObject{{"facts", QJsonObject{{"panel", QJsonObject{{"web", "127.0.0.1:41241"}}}}}});
+    port.start();
+    QCOMPARE(p.settingsPage(), QUrl("http://127.0.0.1:41241/nina/side.html?page=settings&app=qt"));
+    p.setWebPages(false);
+    QCOMPARE(p.settingsPage(), QUrl()); // CONTROL: no web view: her Qt cards
+    p.setWebPages(true);
+    port.setState(QJsonObject{{"facts", QJsonObject{{"panel", QJsonObject{{"web", "unix:/run/x.sock"}}}}}});
+    port.drop(); port.start();
+    QCOMPARE(p.settingsPage(), QUrl()); // a socket is no page's address
+  }
   // aside (another profile's window in front): told to her core, and again when she starts again (not kept there)
   void asideToldAndToldAgain() {
     FakePort port;

@@ -581,6 +581,14 @@ void Presenter::askSetup() {
   openSetup();                                       // else her panel's page, in the browser
 }
 
+// settingsPage: Live's settings page, her panel's (side.html?page=settings), in her window's web view; its cards her
+// panel's own answer (/api/state, /api/do): the same cards as on Live's host, nothing of them ported to Qt
+QUrl Presenter::settingsPage() const {
+  const QString web = panel_.value("web").toString();
+  if (!webPages_ || web.isEmpty() || web.startsWith("unix:")) return {};
+  return QUrl((web.contains("://") ? web : "http://" + web) + "/nina/side.html?page=settings&app=qt");
+}
+
 void Presenter::openSetup() {
   const QString web = panel_.value("web").toString();
   if (web.isEmpty() || web.startsWith("unix:")) { emit refused("her panel's web address is not known yet"); return; }
