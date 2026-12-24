@@ -123,7 +123,7 @@ func TestAnUnquotedRequestWaitsForTheYes(t *testing.T) {
 		return call("radio_play", map[string]any{"station": "Radio Paradise", "act": "request", dialoguegate.SaidTo: dialoguegate.AddressedHer})
 	}
 	k.HeardFrom("driver")
-	if r := unquoted(); n.made("RadioPlay") != 0 || len(k.Asking()) != 1 || !strings.Contains(fmt.Sprint(r["text"]), "Ask the person") {
+	if r := unquoted(); n.made("RadioPlay") != 0 || len(k.Asking()) != 1 || !strings.Contains(fmt.Sprint(r["text"]), "exactly this and nothing else: \"May I begin the music") {
 		t.Fatalf("held: %v, %d calls, asking %v\n%s", r, n.made("RadioPlay"), k.Asking(), verdicts())
 	}
 	if answered, became := k.ConfirmSays(core.ViaRoom, "Yes."); !answered || n.made("RadioPlay") != 1 || len(k.Asking()) != 0 {

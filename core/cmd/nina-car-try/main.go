@@ -12,7 +12,8 @@
 //	nina-car-try -sock PATH -do "ACTION ARG" one action of her panel: "choice_answer {"card":..,"generation":..,"option":"yes"}"
 //
 // A deed held for the person's yes: a call that gives no words of theirs (-args '{"evidence": ""}', a key -args gives
-// is kept) is the interpreter's reading alone, and her rules hold it and ask (her card); -want refused -says "Not done yet".
+// is kept) is the interpreter's reading alone, and her rules hold it and ask (her card); -want refused -says "Held for the person's yes"
+// (until nina-core cbdf60a the answer began "Not done yet", and she said that to the person).
 //
 // Static with CGO_ENABLED=0, so that it runs in a guest as it is.
 package main
