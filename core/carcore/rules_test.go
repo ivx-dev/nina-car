@@ -160,8 +160,7 @@ func judged(k *core.Core, deed, class string) (bool, string) {
 }
 
 // The real car image: she starts on it, and a plugin's deed is asked of its director; Live's, when it is given too
-// (LIVE_PERSONALITY), is refused by name. Her log says what her director answers, and that nothing tells the car's
-// state.
+// (LIVE_PERSONALITY), is refused by name. Her log says what her director answers, and where the car's state is read.
 func TestTheRealImagesAtHerStart(t *testing.T) {
 	home, rules := startHome(t), []string{shipped(t, true)}
 	live := os.Getenv("LIVE_PERSONALITY")
@@ -177,7 +176,7 @@ func TestTheRealImagesAtHerStart(t *testing.T) {
 		}
 	})
 	s := strings.Join(said(t, home), "\n")
-	for _, want := range []string{`rules_accepted {"director":"car"`, `"name":"personality"`, "rules_director", `"car_source":"not connected"`, `"car_state":"state_unknown"`} {
+	for _, want := range []string{`rules_accepted {"director":"car"`, `"name":"personality"`, "rules_director", `"car_source":"sm"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("her log has no %s:\n%s", want, s)
 		}

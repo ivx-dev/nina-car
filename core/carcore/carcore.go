@@ -28,6 +28,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
@@ -79,6 +80,7 @@ type Car struct {
 	gate *port.Gate  // her dialogue gate around every tool
 	ears *sound.Sound
 	out  *os.File
+	car  *carstate.Watch // the car's state, from the platform's State Management
 }
 
 // Paths of what she keeps, under her home.
@@ -147,12 +149,24 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
+	// The car's state as her rules read it: the platform's State Management, asked by a watch of hers (carstate). Until
+	// it answers, and whenever its word is too old or says nothing of the car, the state is unknown, which her rules
+	// take as driving: a question is said, and no card is put on her screens.
+	watch := &carstate.Watch{Ask: askCar()}
 	// 5b: no world and no catalog yet (NoHome; her temperament comes with the car's catalog, 5c)
 	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
-		Car: carState, CarSource: carSource, Seats: UnsensedSeats()})
+		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats()})
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her core: %w", err)
+	}
+	// every state taken is in her log with its source and the source's own word; when the value her rules read moved,
+	// they are asked again how an open question is put (a card comes back when the car stands, and leaves on the road)
+	watch.Changed = func(state, word, why string, moved bool) {
+		L.Append(now(), "sys", "car_state", "", "", map[string]any{"state": state, "source": carstate.SourceSM, "word": word, "why": why}, 1)
+		if moved {
+			k.CarChanged()
+		}
 	}
 	if rules.Image != "" { // none given: no director, and her core does no deed
 		if err := openDirector(L, k, rules); err != nil {
@@ -219,7 +233,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	d.OnAction = who.Action // her panel's actions her dialogue does not know: who is here (the owner's)
 	who.start()
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
@@ -229,11 +243,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	return car, nil
 }
 
-// carState: the car's state as her rules read it. Nothing tells it yet (the Vehicle Observer will, s-e069938d), so it
-// is unknown, which her rules take as driving: a question is said, and no card is put on her screens.
-func carState() string { return core.CarUnknown }
-
-const carSource = "not connected"
+// askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
+// configuration and no environment selects another source, so a product cannot read a stand-in's word.)
+var askCar = carstate.AskSM
 
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
 // while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
@@ -280,6 +292,7 @@ func (c *Car) Run(ctx context.Context) error {
 		return err
 	}
 	go c.K.Run(ctx, time.Second)
+	go c.car.Run(ctx) // the car's state, asked at her start and from then on
 	if c.ears != nil {
 		heard := make(chan struct{})
 		go func() { c.ears.Run(ctx); close(heard) }()

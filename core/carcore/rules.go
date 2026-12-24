@@ -13,6 +13,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 )
 
@@ -83,6 +84,6 @@ func openDirector(L *nlog.Log, k *core.Core, f director.Found) error {
 		return fmt.Errorf("she does not start on %s v-%s: %w", f.Name, f.Hash, err)
 	}
 	L.Append(now(), "sys", "rules_director", "", "", map[string]any{"name": f.Name, "image": f.Hash, "answers": "plugins' deeds",
-		"world": "none", "car_state": core.CarUnknown, "car_source": carSource}, 1)
+		"world": "none", "car_source": carstate.SourceSM}, 1)
 	return nil
 }

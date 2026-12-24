@@ -50,9 +50,16 @@ so she asks for it before her first word, and the music goes down while she spea
 ## Her rules in the car
 
 `-rules DIR` names where the image keeps her personality (nina-car-personality-plugin). Her core opens that image's
-director and asks it about every deed of a plugin. It has no world yet, so nothing of her own begins, and nothing tells
-it the car's state: it is taken as unknown, which her rules treat as driving. With no `-rules` she talks, and no deed
-is done.
+director and asks it about every deed of a plugin. It has no world yet, so nothing of her own begins. With no `-rules`
+she talks, and no deed is done.
+
+**The car's state** is read from the platform's State Management (Theia's `StateMgmtCtl.GetState`; `core/carcore/carstate`):
+at the moment her core needs it, and twice a second to notice a change. Its `PARKED`, `READY` and `DRIVING` are her
+rules' parked, started and driving; every other word of it (the machine's own: `RUNNING`, `DEGRADED`, ...), a word
+older than 2 s by her own clock, and nobody answering are unknown, which her rules treat as driving. So a question of
+hers is a card on her screens while the car stands, and is only said on the road and wherever nobody tells the state
+(a desk without the platform). Her log has every state taken, with its source and the source's own word (`sys`
+`car_state`). She calls no other operation of State Management, and no option selects another source.
 
 An image installs these of the plugin, and nothing else of `domains/` is read:
 
