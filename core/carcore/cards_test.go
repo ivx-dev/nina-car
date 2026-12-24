@@ -18,7 +18,7 @@ import (
 )
 
 // HER QUESTION IS A CARD ON HER PANEL IN THE CAR, over her real gRPC panel with the car's real rules: asked while the
-// car is parked, a view gets the card typed (the question, yes, no and always, when it lapses); a press of yes answers
+// car is parked, a view gets the card typed (the question, yes and no and no standing yes, when it lapses); a press of yes answers
 // it as a voice's yes does (the held deed's answer is called, the card comes back answered, by a tap); a press for a
 // card that is closed is refused with its words. A question open when the car drives off is withdrawn from her
 // screens and stays open; when the car stands it opens again as the same card. A view that opens later gets the
@@ -99,7 +99,10 @@ func TestHerQuestionIsACardOnHerPanel(t *testing.T) {
 	for _, o := range a.GetOptions() {
 		ids, labels = append(ids, o.GetId()), append(labels, o.GetLabel())
 	}
-	if strings.Join(ids, " ") != "yes no always" || strings.Join(labels, " | ") != "Yes, this once | No | Always for this" {
+	// In the car a question is answered yes or no: the standing yes ("Always for this") is not offered (ivx-controller
+	// on revisor's advice, s-6cc9d47a: every screen and every turn is the owner's today, so whoever reaches the glass
+	// would give a lasting permission in the owner's name; it comes in when the owner rules whose role a touch carries).
+	if strings.Join(ids, " ") != "yes no" || strings.Join(labels, " | ") != "Yes, this once | No" {
 		t.Errorf("its options: %v %v", ids, labels)
 	}
 	// a press for another generation is refused with its words, and the card stays
@@ -110,8 +113,15 @@ func TestHerQuestionIsACardOnHerPanel(t *testing.T) {
 	if err := press(a, "perhaps"); status.Code(err) != codes.InvalidArgument {
 		t.Errorf("a press of no option of the card: %v", err)
 	}
+	// the standing yes is no option here, tapped or said: a press of it is refused, and the word alone answers nothing
+	if err := press(a, "always"); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("a press of always: %v", err)
+	}
+	if car.K.ConfirmFrom(core.ViaRoom, "always") {
+		t.Error("'always' said in the car was taken as an answer")
+	}
 	if len(car.K.Asking()) != 1 || len(answers) != 0 {
-		t.Fatalf("after two presses not taken: open %v, answered %d", car.K.Asking(), len(answers))
+		t.Fatalf("after three presses and a word not taken: open %v, answered %d", car.K.Asking(), len(answers))
 	}
 	// 2: a press of yes
 	if err := press(a, "yes"); err != nil {

@@ -66,6 +66,11 @@ that asks at every change of it as her panel's event `card` (panel.proto's `Aske
 replaced, withdrawn), kept with her conversation, and a press comes back as the action `choice_answer`. A press is
 the same yes a voice gives. When the car drives off the card is withdrawn and the question stays open in words; when
 the car stands it opens again as the same card. Every screen is the owner's today: no seat gives a role yet.
+**So a question is answered yes or no in the car, and nothing else:** the standing yes ("Always for this" on Nina
+Live's card, "always" said) is not offered, not named to her model and not taken, tapped or said, because whoever
+reaches the glass would give a lasting permission in the owner's name. "Always" said alone answers nothing; "yes,
+always" is a yes for this once. It is her core's word of the deployment (`NoStandingYes`), set here, and comes in
+when the owner rules whose role a touch carries.
 
 **Who sits where** she asks the Vehicle Observer about once a second (`CabinSeating.SeatsGet`; `core/carcore/cabin`),
 and keeps the stays: one unbroken stretch of somebody in a seat, with a number of her own that is never given twice. A

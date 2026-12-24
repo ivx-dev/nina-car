@@ -169,6 +169,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	var cards atomic.Pointer[func(core.CardView)]
 	k, err := core.Open(ctx, core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: "-",
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
+		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
+		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
+		NoStandingYes: true,
 		OnCard: func(v core.CardView) {
 			if tell := cards.Load(); tell != nil {
 				(*tell)(v)
