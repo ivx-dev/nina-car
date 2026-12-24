@@ -84,14 +84,8 @@ github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125
 github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29/go.mod h1:CFKunGmiQQXrPqZeI/z7Fl+APW8fImg8ul/TU6al9+Q=
 github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=
 github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261224130732-94e9ea1e7fa3 h1:TkcJSyGZakK4U+nF3EatYf3F4ZeaJ4csis8slNKtGAQ=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261224130732-94e9ea1e7fa3/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261224155923-914a3527ce48 h1:/YJwwQQabO8QAiaZg9dVGtRCiQW+CY7IqLikSi1tGKc=
-github.com/nina-ai-dev/fsttm-live v0.0.0-20261224155923-914a3527ce48/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224095208-910649affec7 h1:9Sah59fmeEGwyTqp0kP2rXod5lkThZAi9b/nEAHWzGY=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224095208-910649affec7/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224211114-2cee59189afb h1:2iblffwqXh5AtdR/sjX1MgptNFRmUtekWrlim6mjH0k=
-github.com/nina-ai-dev/nina-core v0.0.0-20261224211114-2cee59189afb/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261224232842-df4484f04565 h1:qXQHkLM96Ukgxy6AKgxdjBdo09X4h7nmn3XS5NmJF44=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261224232842-df4484f04565/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261224225846-61a46e84aa1b h1:Y/3W1nUX+8x1rvQeClTOd8+1kXOkh2J30+pJJACWdHk=
 github.com/nina-ai-dev/nina-core v0.0.0-20261224225846-61a46e84aa1b/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
