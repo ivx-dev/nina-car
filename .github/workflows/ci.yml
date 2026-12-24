@@ -14,7 +14,7 @@ env:
   QT_VERSION: "6.12.1"
   # the fsttm-live revision qt/proto/panel.proto is a copy of (checked equal with -DFSTTM_LIVE_DIR); nina-car-tests
   # reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
-  FSTTM_LIVE_REF: 86d67f2b9c34c0fdaf36c30bfe6e34d4cd4f58e3
+  FSTTM_LIVE_REF: 8491ecf67fe8b9dc32ae1d132f20f679d8e398c5
   QT_QPA_PLATFORM: offscreen
   # metis-lang's runtime (libmetis_rt, cgo) her core links: nina-core CI's pin
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f
