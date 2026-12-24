@@ -43,6 +43,9 @@ jobs:
         with: {repository: nina-ai-dev/nina-narratives, ref: '${{ env.PIN_NARRATIVES }}', path: deps/nina-narratives}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-personality-plugin, ref: '${{ env.PIN_LIVE_PERSONALITY }}', path: deps/nina-personality-plugin}
+      # the five listed personas, for the packer's test of them (NINA_PLUGINS): it was skipped here for want of this
+      - uses: actions/checkout@v4
+        with: {repository: nina-ai-dev/nina-plugins, ref: main, path: deps/nina-plugins}
       - uses: actions/setup-go@v5
         with: {go-version-file: core/go.mod, cache-dependency-path: core/go.sum}
       - name: libmetis_rt
@@ -55,15 +58,23 @@ jobs:
           CGO_LDFLAGS: -L${{ github.workspace }}/deps/metis-lang/runtime/build -Wl,-rpath,${{ github.workspace }}/deps/metis-lang/runtime/build
           CAR_PERSONALITY: ${{ github.workspace }}/deps/nina-car-personality-plugin
           LIVE_PERSONALITY: ${{ github.workspace }}/deps/nina-personality-plugin
+          NINA_PLUGINS: ${{ github.workspace }}/deps/nina-plugins
         run: |
-          # her served nodes' tests bind real ones; without the kernel's TIPC they are skipped, and that is said
-          sudo modprobe tipc || echo "::warning::no TIPC on this runner: the tests of her served nodes are skipped"
-          go vet -tags grpc,nosherpa ./... && go test -count=1 -tags grpc,nosherpa ./...
+          # her served nodes' tests bind real ones; without the kernel's TIPC they skip themselves, and the next step
+          # fails for it: none of them is on the list
+          sudo modprobe tipc || echo "::warning::no TIPC on this runner: the tests of her served nodes skip themselves"
+          go vet -tags grpc,nosherpa ./...
+          rc=0; go test -json -count=1 -tags grpc,nosherpa ./... > "$RUNNER_TEMP/tests.json" || rc=$?
+          python3 ../ci/skips.py show "$RUNNER_TEMP/tests.json"
+          test "$rc" = 0
           # the test build (the tag bench: -judge names a judging package's folder, -hold a class asked first) compiles, and a product has neither flag
           go vet -tags grpc,nosherpa,bench ./cmd/nina-car-core
           go build -tags grpc,nosherpa -o /tmp/nina-car-core.product ./cmd/nina-car-core
           if /tmp/nina-car-core.product -judge /nowhere -home /nowhere 2>&1 | grep -q 'flag provided but not defined: -judge'; then echo "PASS a product has no -judge"; else echo "FAIL a product takes -judge"; exit 1; fi
           if /tmp/nina-car-core.product -hold music -home /nowhere 2>&1 | grep -q 'flag provided but not defined: -hold'; then echo "PASS a product has no -hold"; else echo "FAIL a product takes -hold"; exit 1; fi
+      - name: a test that is skipped is named (the count of passed, every skip against ci/skips.txt)
+        if: success() || failure()
+        run: python3 ci/skips.py check ci/skips.txt "$RUNNER_TEMP/tests.json"
       - name: the shared messages are what ivx's file generates (ivx and artheia on main)
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q protobuf-compiler

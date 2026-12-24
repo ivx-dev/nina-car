@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 )
@@ -247,8 +248,8 @@ func TestAStateThatCannotBeSeenEndsADeedAsNotKnown(t *testing.T) {
 // A thing the plugin does not have, or none said: nothing is called; she is given the things it has, and told not
 // to choose one. One it does not have is refused before anybody is asked. With none said, a deed of a judged class
 // (the stand-in's is one, in a car) is put to its judge first, who may name the thing; named by nobody, the call
-// refuses it with the same words, as a deed that did not work. The refusal at once for a class nobody judges has
-// no test here any more: a car has no plugin with things whose class is not judged.
+// refuses it with the same words, as a deed that did not work. The refusal at once for a class nobody judges:
+// TestWithNoThingSaidADeedOfAClassNobodyJudgesIsRefusedAtOnce.
 func TestAThingThePluginDoesNotHave(t *testing.T) {
 	n := newAir()
 	l, _ := freeAir(t, n)
@@ -266,6 +267,61 @@ func TestAThingThePluginDoesNotHave(t *testing.T) {
 	}
 	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" || n.made("AirSet rear") != 1 {
 		t.Errorf("CONTROL, a thing it has: %s %q, %d calls", st, text, n.made("AirSet rear"))
+	}
+}
+
+// unjudgedAir: the stand-in with things as a copy whose things are of a class nobody judges (music, where the
+// stand-in's own is heating): the one row of its built rules that says the class, and the sum of what was built.
+func unjudgedAir(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	if out, err := exec.Command("cp", "-r", filepath.Join(airRoot, "test-air"), root).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	build := filepath.Join(root, "test-air", "nina", "rules", "build")
+	rows, err := os.ReadFile(filepath.Join(build, "port.rows"))
+	const was, now = "h *air_zone heating\n", "h *air_zone music\n"
+	if err != nil || strings.Count(string(rows), was) != 1 {
+		t.Fatalf("the stand-in's rows do not say its class once (%v)", err)
+	}
+	if err := os.WriteFile(filepath.Join(build, "port.rows"), []byte(strings.Replace(string(rows), was, now, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := ontolink.Digest(ontolink.Package{Name: "test_air", Dir: build, Image: filepath.Join(build, "image")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(build, "sha256"), []byte(sum+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// A plugin with things of a class that nobody judges (music), in a car with no judge loaded: the bar shuts the
+// classes her rules name and no other, so its deed on a thing goes on; and with no thing said the deed is refused at
+// once, before anybody is asked and before the call ("refused", where a judged class is put to its judge and
+// refused at the call as "failed": TestAThingThePluginDoesNotHave), with the things it has and "do not choose one".
+func TestWithNoThingSaidADeedOfAClassNobodyJudgesIsRefusedAtOnce(t *testing.T) {
+	n := newAir()
+	l, h, why := lifeWith(t, n.ask, &core.Seats{Roles: map[string]string{"": core.Owner}}, unjudgedAir(t))
+	if l == nil {
+		t.Fatalf("the stand-in of a class nobody judges is not taken: %s", why)
+	}
+	st, text := air(l, "air_set", "", map[string]any{"celsius": 22})
+	if st != "refused" || !strings.Contains(text, `which of Test Air's it is about, and none was said. It has: driver, passenger, rear.`) || !strings.Contains(text, "do not choose one") {
+		t.Errorf("no thing said: %s %q", st, text)
+	}
+	if n.made("AirSet") != 0 {
+		t.Errorf("AirSet called %d times with no thing said", n.made("AirSet"))
+	}
+	h.log.Read(context.Background(), 0, func(e nlog.Event) error {
+		if e.Kind == "package-judged" {
+			t.Errorf("a class nobody judges was put to a judge: %s", e.Data)
+		}
+		return nil
+	}, "ontology")
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" || n.made("AirSet rear") != 1 {
+		t.Errorf("CONTROL, a thing it has, no judge loaded: %s %q, %d calls", st, text, n.made("AirSet rear"))
 	}
 }
 

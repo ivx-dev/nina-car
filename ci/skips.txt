@@ -1,0 +1,14 @@
+# Every test that skips itself in CI, by name: why, and where it does run (ci/skips.py check, after the tests).
+# A skipped test that is not here fails the run, and so does a line here whose test ran: take it out then.
+#
+# package-path TestName | why it is skipped in CI | where it does run
+#
+# The five below are her wire with Theia's real supervisor and the car's real radio as two more processes. Both are
+# built by Bazel from ivx-hmi, which this run does not have: PORT_SUPERVISOR and PORT_PLUGIN are not set. They are
+# NOT run by ivx-hmi's scripts/with-nina, which runs ivx-hmi's own cases and none of these by name.
+
+github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveDeeds | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
+github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveCrashes | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
+github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveSheIsFirst | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
+github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveAnotherModel | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
+github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveInstalledLater | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
