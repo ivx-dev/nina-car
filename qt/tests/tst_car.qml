@@ -562,16 +562,22 @@ TestCase {
         fake.push({ surprises: {} });
         tryVerify(() => !shown("car-flag"));
     }
-    function test_26_herNoteOnlyWhenHerVoiceIsOff() {
+    // A note is her core's line to her model, never drawn on her panel, her voice on or off (in a guest a person read
+    // 'A timer or an alarm the person set has rung: "tea". Tell them now, in a few words.' in italics when the tea
+    // rang: 24 December 2026). CONTROL: what she then says of it is drawn, as any reply of hers.
+    function test_26_aNoteToHerModelIsNeverDrawn() {
         fresh();
-        const notes = () => Presenter.conversation.filter(l => l.who === "note").map(l => l.text);
-        fake.push({ prefs: { voice: true } });
-        fake.push({ turn: { note: true, text: "NOTE (timer): The tea is ready." } });
-        wait(200);
-        verify(notes().indexOf("The tea is ready.") < 0, "CONTROL: her voice on, she says it herself");
-        fake.push({ prefs: { voice: false } });
-        fake.push({ turn: { note: true, text: "NOTE (timer): The eggs are ready." } });
-        tryVerify(() => notes().slice(-1)[0] === "The eggs are ready.");
+        const drawn = () => Presenter.conversation.map(l => l.who + ": " + l.text);
+        const instruction = 'A timer or an alarm the person set has rung: "tea". Tell them now, in a few words.';
+        for (const voice of [true, false]) {
+            fake.push({ prefs: { voice: voice } });
+            fake.push({ turn: { note: true, text: "NOTE (urgent): " + instruction } });
+            fake.push({ said: { text: "Your tea is ready." } });
+            fake.push({ replyDone: { said: "Your tea is ready." } });
+            tryVerify(() => drawn().slice(-1)[0] === "nina: Your tea is ready.", 5000, "CONTROL, her own words of it, voice " + voice + ": " + drawn().slice(-2));
+            verify(!drawn().some(l => l.indexOf("has rung") >= 0 || l.indexOf("Tell them") >= 0 || l.indexOf("note: ") === 0),
+                   "her voice " + (voice ? "on" : "off") + ": the line to her model is drawn: " + JSON.stringify(drawn()));
+        }
         fake.push({ prefs: { voice: true } });
     }
 

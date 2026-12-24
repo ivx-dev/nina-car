@@ -183,9 +183,11 @@ void Presenter::takeEvent(const QJsonObject &e) {
   else if (takeHearing(e)) {}
   else if (e.contains("turn")) { // Live's case "turn"
     const QJsonObject tn = e.value("turn").toObject();
-    if (tn.value("note").toBool()) { // a note (a task's result): she says it herself next, so the raw note only when her voice is off
-      static const QRegularExpression head(QStringLiteral("^NOTE \\(\\w+\\): "));
-      if (prefs_.contains("voice") && !prefs_.value("voice").toBool()) add("note", tn.value("text").toString().remove(head));
+    if (tn.value("note").toBool()) {
+      // A note is her core's line to her model ('A timer or an alarm the person set has rung: "tea". Tell them now, in a
+      // few words.'): it is never drawn. She tells it herself next, aloud or, her voice off, as her written reply. (Live's
+      // panel draws the raw note while her voice is off, from the days a note was a task's result; in a car a person
+      // read the instruction to her model in italics when the tea rang: ivx-image's guest, 24 December 2026.)
     } else {
       static const QRegularExpression youWere(QStringLiteral("^\\((You were|You are)[^)]*\\)\n"));
       const QString t = tn.value("text").toString().remove(youWere).trimmed();
