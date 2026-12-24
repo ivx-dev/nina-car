@@ -1,0 +1,4 @@
+readings:
+  tool: air_readings
+  verbs:
+    AIR_OFF: [[running], [idle]]

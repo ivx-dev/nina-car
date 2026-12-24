@@ -1,0 +1,10 @@
+system_ivx_plugin.PluginAttach.model   max_size:17
+system_ivx_plugin.PluginAttach.name   max_size:32
+system_ivx_plugin.PluginAttach.start   max_size:16
+system_ivx_plugin.PluginAttach.version   max_size:24
+system_ivx_plugin.PluginStamp.start   max_size:16
+system_test_air.AirFan.zone   max_size:16
+system_test_air.AirOff.zone   max_size:16
+system_test_air.AirSet.zone   max_size:16
+system_test_air.AirState.zones   max_count:8
+system_test_air.AirZone.name   max_size:16

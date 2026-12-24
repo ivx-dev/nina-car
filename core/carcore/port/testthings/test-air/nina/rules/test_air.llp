@@ -1,0 +1,21 @@
+catalog test_air 1.
+provenance text "design: a stand-in with things on Nina's ontology (s-9421bfa0 step 6); a test" "2026-12-24".
+layers (dyn).
+stages (serve).
+namespace test_air produce (dyn).
+type verb {set fan off}.
+pred cmd(verb) : test_air.
+pred running : test_air.                 % readings of the zone asked about, one of the two, before an off
+pred idle : test_air.
+pred done(verb) : test_air.
+pred refused(verb) : test_air.
+stage serve {
+  %% The zone's temperature is set.
+  set [dyn] : cmd(set) -o done(set).
+  %% The zone's fan is set.
+  fan [dyn] : cmd(fan) -o done(fan).
+  %% The zone's air goes off.
+  off [dyn] : cmd(off) * $running -o done(off).
+  %% That zone's air is off already.
+  off_none [dyn] : cmd(off) * $idle -o refused(off).
+}

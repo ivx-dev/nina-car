@@ -1,0 +1,6 @@
+display: the air
+line: "air: a stand-in with three zones"
+voice: line
+program: test_air.llp
+clock: {beats: 1}
+world: {in: [], out: [cmd, running, idle]}

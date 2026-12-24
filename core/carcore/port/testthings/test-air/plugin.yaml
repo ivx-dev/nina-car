@@ -1,0 +1,5 @@
+name: test-air
+id: 9
+version: 0.1.0
+targets: [ivx]
+view: {title: Test Air}

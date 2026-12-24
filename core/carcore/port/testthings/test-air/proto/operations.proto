@@ -1,0 +1,12 @@
+// In the form plugins/generate (ivx-hmi) makes from a model. NO_SIDE_EFFECTS: it only reads.
+syntax = "proto3";
+package system_test_air;
+
+import "system/test_air/test_air.proto";
+
+service AirControl {
+    rpc Now(AirNow) returns (AirState) { option idempotency_level = NO_SIDE_EFFECTS; }
+    rpc Set(AirSet) returns (AirAnswer);
+    rpc Fan(AirFan) returns (AirAnswer);
+    rpc Off(AirOff) returns (AirAnswer);
+}

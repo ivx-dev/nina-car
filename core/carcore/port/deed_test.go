@@ -120,6 +120,18 @@ func radioLifeWith(t *testing.T, n *fakeNode, seats *core.Seats) (*life, *herSid
 // take it, and why is what her log says.
 func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*life, *herSide, string) {
 	t.Helper()
+	if root == "" {
+		root = "testdata"
+		if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
+			root = r
+		}
+	}
+	return lifeWith(t, n.ask, seats, root)
+}
+
+// lifeWith: the one plugin of root, loaded into her core with the car's director, its node answered by ask.
+func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message) error, seats *core.Seats, root string) (*life, *herSide, string) {
+	t.Helper()
 	car := os.Getenv("CAR_PERSONALITY")
 	if car == "" {
 		t.Skip("CAR_PERSONALITY not set")
@@ -142,7 +154,7 @@ func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*li
 	}
 	h := &herSide{k: k, log: L}
 	why := ""
-	a := &Agent{ask: n.ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
+	a := &Agent{ask: ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
 		Sounds: func(on bool) { h.mu.Lock(); h.sounds = append(h.sounds, on); h.mu.Unlock() },
 		Log: func(kind string, d map[string]any) {
 			if kind == "plugin_refused" {
@@ -151,12 +163,6 @@ func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*li
 		},
 		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
 		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
-	if root == "" {
-		root = "testdata"
-		if r := os.Getenv("RADIO_ROOT"); r != "" { // the real radio's folder (radio.sh)
-			root = r
-		}
-	}
 	h.a = a
 	found, not := ReadRecord([]string{root})
 	if len(found) != 1 {
@@ -263,26 +269,26 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 func TestAnOldStateSettlesNothing(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_PLAYING", after: "RADIO_PLAYING"}
 	l, _ := radioLife(t, n)
-	later := l.wait(l.pack.byName["radio_play"])
+	later := l.wait(l.pack.byName["radio_play"], "")
 	l.mu.Lock()
-	old := l.open.after
+	old := l.open[""].after
 	l.mu.Unlock()
 	playing := dynamicpb.NewMessage(l.pack.State.Reply)
 	f := l.pack.State.Reply.Fields().ByName("phase")
 	playing.Set(f, valueOf(enumValue(f.Enum(), "RADIO_PLAYING")))
 	l.mu.Lock()
-	open := l.open
-	l.open = &pending{tool: open.tool, later: make(chan core.Carried, 1), after: old + 1000, timer: time.NewTimer(time.Hour)}
+	open := l.open[""]
+	l.open[""] = &pending{tool: open.tool, later: make(chan core.Carried, 1), after: old + 1000, timer: time.NewTimer(time.Hour)}
 	l.mu.Unlock()
 	l.took(old+1000, playing, nil)
 	l.mu.Lock()
-	if l.open == nil {
+	if l.open[""] == nil {
 		t.Error("settled by a look begun before the answer")
 	}
 	l.mu.Unlock()
 	l.took(old+1001, playing, nil) // CONTROL
 	l.mu.Lock()
-	if l.open != nil {
+	if l.open[""] != nil {
 		t.Error("CONTROL: not settled by a look begun after it")
 	}
 	l.mu.Unlock()

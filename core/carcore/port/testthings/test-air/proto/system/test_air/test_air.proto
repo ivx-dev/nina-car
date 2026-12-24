@@ -1,0 +1,63 @@
+// A stand-in's model, written by hand in the form `artheia gen-proto-package` gives the car's plugins.
+syntax = "proto3";
+package system_test_air;
+
+import "system/ivx_plugin/ivx_plugin.proto";
+
+// What became of the last request on one setting: the capability gateway's own ends.
+enum AirPhase {
+    AirPhase_AIR_NONE = 0;
+    AirPhase_AIR_ASKED = 1;
+    AirPhase_AIR_CONFIRMED = 2;
+    AirPhase_AIR_REFUSED = 3;
+    AirPhase_AIR_NOT_SEEN = 4;
+}
+
+enum AirPower {
+    AirPower_AIR_POWER_UNKNOWN = 0;
+    AirPower_AIR_ON = 1;
+    AirPower_AIR_OFF = 2;
+}
+
+enum AirProblem {
+    AirProblem_AIR_PROBLEM_NONE = 0;
+    AirProblem_AIR_READ_ONLY = 1;
+}
+
+message AirZone {
+    string name = 1;
+    AirPower power = 2;
+    int32 set_celsius = 3;
+    AirPhase set_phase = 4;
+    int32 fan_percent = 5;
+    AirPhase fan_phase = 6;
+    AirProblem problem = 7;
+}
+
+message AirState {
+    system_ivx_plugin.PluginStamp stamp = 1;
+    repeated AirZone zones = 2;
+}
+
+message AirAnswer {
+    system_ivx_plugin.PluginReason reason = 1;
+    AirState state = 2;
+}
+
+message AirNow {
+    // empty body
+}
+
+message AirSet {
+    string zone = 1;
+    int32 celsius = 2;
+}
+
+message AirFan {
+    string zone = 1;
+    int32 percent = 2;
+}
+
+message AirOff {
+    string zone = 1;
+}

@@ -1,0 +1,5 @@
+system_test_air.AirZone.name   max_size:16
+system_test_air.AirState.zones   max_count:8
+system_test_air.AirSet.zone   max_size:16
+system_test_air.AirFan.zone   max_size:16
+system_test_air.AirOff.zone   max_size:16

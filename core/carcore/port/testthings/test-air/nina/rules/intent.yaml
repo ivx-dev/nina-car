@@ -1,0 +1,12 @@
+verbs:
+  - {verb: AIR_SET, meaning: "set a zone's temperature (zone, celsius)"}
+  - {verb: AIR_FAN, meaning: "set a zone's fan (zone, percent)"}
+  - {verb: AIR_OFF, meaning: "turn a zone's air off (zone)"}
+slots:
+  zone: string
+  celsius: string
+  percent: string
+map:
+  - {verb: AIR_SET, atom: "cmd(set)", act: set}
+  - {verb: AIR_FAN, atom: "cmd(fan)", act: fan}
+  - {verb: AIR_OFF, atom: "cmd(off)", act: off}

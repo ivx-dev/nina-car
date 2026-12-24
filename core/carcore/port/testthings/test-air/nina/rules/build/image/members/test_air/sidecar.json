@@ -1,0 +1,205 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "test_air",
+ "key": "d7a93d25b6c833278ff8b823915028d27c99bb884d4394be9a4856c6b7e846e7",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "serve"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 3,
+   "name": "set",
+   "rule": "set",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The zone's temperature is set."
+  },
+  {
+   "i": 1,
+   "canon": 0,
+   "name": "fan",
+   "rule": "fan",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The zone's fan is set."
+  },
+  {
+   "i": 2,
+   "canon": 1,
+   "name": "off",
+   "rule": "off",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "The zone's air goes off."
+  },
+  {
+   "i": 3,
+   "canon": 2,
+   "name": "off_none",
+   "rule": "off_none",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "That zone's air is off already."
+  }
+ ],
+ "cards": [
+  {
+   "name": "test_air",
+   "text": "design: a stand-in with things on Nina's ontology (s-9421bfa0 step 6); a test",
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "verb"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "test_air",
+   "relation": "served",
+   "text": "design: a stand-in with things on Nina's ontology (s-9421bfa0 step 6); a test",
+   "clauses": [
+    {
+     "name": "set",
+     "stage": "serve",
+     "doc": "The zone's temperature is set.",
+     "premises": [
+      {
+       "atom": "cmd(set)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(set)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "fan",
+     "stage": "serve",
+     "doc": "The zone's fan is set.",
+     "premises": [
+      {
+       "atom": "cmd(fan)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(fan)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "off",
+     "stage": "serve",
+     "doc": "The zone's air goes off.",
+     "premises": [
+      {
+       "atom": "cmd(off)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "running",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(off)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "off_none",
+     "stage": "serve",
+     "doc": "That zone's air is off already.",
+     "premises": [
+      {
+       "atom": "cmd(off)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "idle",
+       "n": 1,
+       "kept": true
+      }
+     ],
+     "effects": [
+      {
+       "atom": "refused(off)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "cmd",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "running",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "idle",
+     "doc": "",
+     "args": []
+    },
+    {
+     "name": "done",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "refused",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "cmd",
+     "running",
+     "idle",
+     "done",
+     "refused"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

@@ -1,0 +1,38 @@
+{
+  "format": "metis-image/1",
+  "name": "test_air",
+  "composition_key": null,
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "one_member": true,
+  "planner": null,
+  "director": null,
+  "members": [
+    {
+      "name": "test_air",
+      "role": "package",
+      "bundle": "members/test_air",
+      "bundle_key": "ced45a6ae3f1",
+      "wire_key": "d7a93d25b6c833278ff8b823915028d27c99bb884d4394be9a4856c6b7e846e7",
+      "source_key": "59263d35440d25f0189086c4050d095861adc2f946d17b1cee02d89bc6d88c9e",
+      "program": "test_air.llp",
+      "extensions": [],
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "display": "the air",
+      "line": "air: a stand-in with three zones",
+      "voice": "line"
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}

@@ -1,0 +1,46 @@
+# A stand-in with things: each deed says which zone it is about, and is settled against that zone's part of the state.
+state: {request: AirNow, reply: AirState}
+things: {field: zones, key: name}
+tools:
+  - name: air_set
+    request: AirSet
+    reply: AirAnswer
+    description: Set the temperature of one zone, in degrees Celsius.
+    thing: zone
+    fields:
+      zone: {required: true, description: "which zone: driver, passenger or rear"}
+      celsius: {required: true, description: "degrees Celsius"}
+    deadline_ms: 1000
+    sent: &setting
+      while: {set_phase: [AirPhase_AIR_ASKED]}
+      ok: {set_phase: [AirPhase_AIR_CONFIRMED]}
+      unknown: {set_phase: [AirPhase_AIR_NOT_SEEN]}
+      within_ms: 3000
+      say: problem
+  - name: air_fan
+    request: AirFan
+    reply: AirAnswer
+    description: Set the fan of one zone, in percent.
+    thing: zone
+    fields:
+      zone: {required: true, description: "which zone: driver, passenger or rear"}
+      percent: {required: true, description: "0 to 100"}
+    deadline_ms: 1000
+    sent:
+      while: {fan_phase: [AirPhase_AIR_ASKED]}
+      ok: {fan_phase: [AirPhase_AIR_CONFIRMED]}
+      unknown: {fan_phase: [AirPhase_AIR_NOT_SEEN]}
+      within_ms: 3000
+  - name: air_off
+    request: AirOff
+    reply: AirAnswer
+    description: Turn the air of one zone off.
+    thing: zone
+    fields:
+      zone: {required: true, description: "which zone: driver, passenger or rear"}
+    deadline_ms: 1000
+  - name: air_now
+    request: AirNow
+    reply: AirState
+    description: What the air of each zone is set to, and what became of the last request on it.
+    deadline_ms: 500

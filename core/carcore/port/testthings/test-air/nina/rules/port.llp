@@ -1,0 +1,15 @@
+catalog test_air_port 1.
+include "ontology/port/terms.llp".
+type air_zone < individual open.
+is_a(X, heating) :- X : air_zone.
+type air_verb < offered {air_set air_fan air_off}.
+does(air_set, set, X) :- X : air_zone.
+does(air_fan, set, X) :- X : air_zone.
+does(air_off, end, X) :- X : air_zone.
+persons(air_set).
+persons(air_fan).
+persons(air_off).
+type air_command < command {set fan off}.
+runs(air_set, set).
+runs(air_fan, fan).
+runs(air_off, off).

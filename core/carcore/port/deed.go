@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,14 +42,19 @@ type life struct {
 
 	mu    sync.Mutex
 	over  bool
-	looks uint64   // looks begun
-	quiet uint64   // a look up to this one began before her last deed's answer: it says nothing of what goes on
-	open  *pending // the deed of its that is only sent: a plugin has one state, so the newest deed is what it shows
+	looks uint64 // looks begun
+	quiet uint64 // a look up to this one began before her last deed's answer: it says nothing of what goes on
+	// open: its deeds that are only sent. A plugin that is one thing has one (key ""): it has one state, so the newest
+	// deed is what that shows. A plugin with things has one for a thing and the fields its `ok` is read from: "warmer in
+	// the back" and "cooler in front", or the back's temperature and its fan, stand side by side.
+	open map[string]*pending
 }
 
 // pending is a deed that was sent and is not settled.
 type pending struct {
 	tool  *Tool
+	key   string // in life.open
+	thing string // which thing it is about, "" the plugin as a whole
 	later chan core.Carried
 	after uint64 // only a look begun after the plugin's answer says anything about it
 	due   bool   // its time is over: the next look decides
@@ -78,7 +85,7 @@ func (l *life) end() {
 		return
 	}
 	l.over = true
-	l.settle(nil)
+	l.settleAll("", nil)
 	l.mu.Unlock()
 	l.close()
 	l.shut()
@@ -91,6 +98,22 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	if t == nil {
 		return "refused", "Not done: the plugin was updated and does not have this any more. Say so."
 	}
+	thing := ""
+	if t.Thing != nil && !t.Read { // which thing: one the plugin has now, or nobody is asked (revisor, cabin-deeds 3)
+		thing = l.pack.ThingOf(t, args)
+		s, err := l.state(ctx)
+		if err != nil {
+			return "failed", fmt.Sprintf("Not done: %s did not answer. Say so.", l.inst.Title)
+		}
+		if l.pack.Element(s, thing) == nil {
+			has := strings.Join(l.pack.ThingKeys(s), ", ")
+			if thing == "" {
+				return "refused", fmt.Sprintf("Not done: this needs %q, which of %s's it is about, and none was said. It has: %s. "+
+					"Ask the person which is meant; do not choose one.", t.Thing.Name(), l.inst.Title, has)
+			}
+			return "refused", fmt.Sprintf("Not done: %s has no %q. It has: %s. Say so, or ask which is meant; do not choose one.", l.inst.Title, thing, has)
+		}
+	}
 	req, err := l.pack.Request(t, args)
 	if err != nil {
 		return "error", fmt.Sprintf("Not done, the call does not fit: %v.", err)
@@ -102,9 +125,12 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 		}
 		with := map[string]any{"intent": verbOf(l.pack, t)}
 		for k, v := range args {
-			if k != "intent" {
+			if k != "intent" && k != "device" {
 				with[k] = v
 			}
+		}
+		if thing != "" {
+			with["device"] = thing // her link's word for which of a plugin's things (ontolink: the frame's device)
 		}
 		return card.Call(ctx, with)
 	}
@@ -153,6 +179,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	if err != nil {
 		return core.Carried{Status: "failed", Text: err.Error()}, nil // nothing was sent
 	}
+	thing := l.pack.ThingOf(t, args)
 	rep := dynamicpb.NewMessage(t.Op.Reply)
 	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
 	defer cancel()
@@ -160,7 +187,7 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": Words(req.ProtoReflect()), "answer": Words(rep), "error": says(err)})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && t.Sent != nil { // it runs, and may have taken it: its state will tell
-			return core.Carried{Later: l.wait(t)}, err
+			return core.Carried{Later: l.wait(t, thing)}, err
 		}
 		return core.Carried{}, err
 	}
@@ -170,13 +197,15 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		return core.Carried{Status: "failed", Text: Words(rep)}, nil
 	case t.Sent == nil:
 		l.mu.Lock()
-		l.settle(nil) // displaced by a newer deed: what became of it is not known. Never "failed": it may have happened
+		// displaced by a newer deed: what became of it is not known. Never "failed": it may have happened. A deed
+		// with no `sent` does not say which setting it touched: of a plugin with things, the open ones of its thing
+		l.settleAll(thing, nil)
 		l.quiet = l.looks
 		l.mu.Unlock()
 		l.look()
 		return core.Carried{Status: "confirmed", Text: Words(rep)}, nil
 	}
-	return core.Carried{Status: "sent", Text: Words(rep), Later: l.wait(t)}, nil
+	return core.Carried{Status: "sent", Text: Words(rep), Later: l.wait(t, thing)}, nil
 }
 
 func says(err error) string {
@@ -188,43 +217,65 @@ func says(err error) string {
 
 // wait keeps a deed until the plugin's state settles it. One look follows at once: the state may have changed between
 // the plugin's answer and now, and its event would have come too early.
-func (l *life) wait(t *Tool) <-chan core.Carried {
+func (l *life) wait(t *Tool, thing string) <-chan core.Carried {
 	later := make(chan core.Carried, 1)
+	key := ""
+	if t.Thing != nil { // a thing, and the fields its ok is read from: the setting
+		var fields []string
+		for f := range t.Sent.OK {
+			fields = append(fields, string(f.Name()))
+		}
+		slices.Sort(fields)
+		key = thing + "\x00" + strings.Join(fields, ",")
+	}
 	l.mu.Lock()
-	l.settle(nil) // displaced by a newer deed: what became of it is not known. Never "failed": it may have happened
+	// displaced by a newer deed on the same setting: what became of it is not known. Never "failed": it may have
+	// happened (revisor, s-9421bfa0 step 4, finding 5: it was told her director as failed, "another deed took its
+	// place", and with a plugin of two things, the cabin's two zones, the first had happened)
+	l.settle(l.open[key], nil)
 	if l.over {
 		close(later)
 		l.mu.Unlock()
 		return later
 	}
 	l.quiet = l.looks
-	d := &pending{tool: t, later: later, after: l.looks}
+	d := &pending{tool: t, key: key, thing: thing, later: later, after: l.looks}
 	d.timer = time.AfterFunc(t.Sent.Within, func() {
 		l.mu.Lock()
 		d.due = true
 		l.mu.Unlock()
 		l.look()
 	})
-	l.open = d
+	if l.open == nil {
+		l.open = map[string]*pending{}
+	}
+	l.open[key] = d
 	l.mu.Unlock()
 	l.look()
 	return later
 }
 
-// settle ends the open deed, with mu held: c nil, it is never known. A newer deed that takes its place ends it so
-// (revisor, s-9421bfa0 step 4, finding 5: it was told her director as failed, "another deed took its place", and
-// with a plugin of two things, the cabin's two zones, the first had happened).
-func (l *life) settle(c *core.Carried) {
-	d := l.open
-	if d == nil {
+// settle ends an open deed, with mu held: c nil, it is never known.
+func (l *life) settle(d *pending, c *core.Carried) {
+	if d == nil || l.open[d.key] != d {
 		return
 	}
-	l.open = nil
+	delete(l.open, d.key)
 	d.timer.Stop()
 	if c != nil {
 		d.later <- *c
 	}
 	close(d.later)
+}
+
+// settleAll ends the open deeds as c, with mu held: of a plugin with things those about thing, else all ("" at its
+// end: all).
+func (l *life) settleAll(thing string, c *core.Carried) {
+	for _, d := range l.open {
+		if thing == "" || d.thing == thing {
+			l.settle(d, c)
+		}
+	}
 }
 
 // look has its state read soon; many asks become one.
@@ -295,32 +346,44 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		}
 	}
 	l.mu.Lock()
-	d := l.open
-	if d == nil || n <= d.after {
-		l.mu.Unlock()
-		return
-	}
-	aloud, over := false, ""
-	switch x := d.tool.Sent; {
-	case err != nil && d.due:
-		l.settle(nil)
-		over = "it does not answer"
-	case err != nil:
-	case x.OK.of(s):
-		l.settle(&core.Carried{Status: "confirmed"})
-	case !x.While.of(s):
-		l.settle(&core.Carried{Status: "failed", Text: Words(s)})
-		aloud = x.Say != nil && s.Get(x.Say).Enum() != 0
-	case d.due: // not a failure: a radio that waits for a phone call to end plays after it
-		l.settle(&core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
-		over = Words(s)
+	var said []func()
+	for _, d := range l.open {
+		if n <= d.after {
+			continue
+		}
+		var part protoreflect.Message // what the deed is settled against: the state, or its thing in it
+		if err == nil {
+			part = l.pack.Part(d.tool, s, d.thing)
+		}
+		switch x := d.tool.Sent; {
+		case err != nil && d.due:
+			l.settle(d, nil)
+			said = append(said, func() { l.sayOver(d.tool, false, "it does not answer") })
+		case err != nil:
+		case part == nil && d.due: // its thing is not in the state any more
+			l.settle(d, nil)
+			said = append(said, func() { l.sayOver(d.tool, false, fmt.Sprintf("it has no %q now", d.thing)) })
+		case part == nil:
+		case x.OK.of(part):
+			l.settle(d, &core.Carried{Status: "confirmed", Text: Words(part)})
+		case x.Unknown != nil && x.Unknown.of(part):
+			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
+			// not known, never failed, and she says once what is true
+			l.settle(d, &core.Carried{Status: "unknown", Text: "whether it came about cannot be seen: " + Words(part)})
+			said = append(said, func() { l.sayOver(d.tool, false, Words(part)) })
+		case !x.While.of(part):
+			l.settle(d, &core.Carried{Status: "failed", Text: Words(part)})
+			if x.Say != nil && part.Get(x.Say).Enum() != 0 {
+				said = append(said, func() { l.sayProblem(part) })
+			}
+		case d.due: // not a failure: a radio that waits for a phone call to end plays after it
+			l.settle(d, &core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
+			said = append(said, func() { l.sayOver(d.tool, true, Words(part)) })
+		}
 	}
 	l.mu.Unlock()
-	switch {
-	case aloud:
-		l.sayProblem(s)
-	case over != "":
-		l.sayOver(d.tool, err == nil, over)
+	for _, say := range said {
+		say()
 	}
 }
 
@@ -359,6 +422,9 @@ func (l *life) read(ctx context.Context, _ string, args map[string]any) (string,
 	if err != nil {
 		return "", err
 	}
-	b, err := json.Marshal(map[string]any{"atoms": l.pack.Atoms(verb, s)})
+	// a deed about a thing reads that thing: which, her core says with the frame (the request's field by its name)
+	t := l.pack.Verbs[verb]
+	frame, _ := args["frame"].(map[string]any)
+	b, err := json.Marshal(map[string]any{"atoms": l.pack.Atoms(verb, l.pack.Part(t, s, l.pack.ThingOf(t, frame)))})
 	return string(b), err
 }

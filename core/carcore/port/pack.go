@@ -49,6 +49,7 @@ type Pack struct {
 
 	Verbs    map[string]*Tool // by the verb of its rules: the tool's name in capitals
 	Named    []string         // every verb of its rules (intent.yaml), a tool's or not
+	Things   *Things          // the things it has, nil: it is one thing (a radio)
 	Rules    bool             // it brings rules (nina/rules). Without: every tool of it only reads, and nothing is loaded
 	readings map[string]reading
 	sounds   match // readings.yaml's sounds: the state in which it is heard (nil: it names none)
@@ -72,7 +73,19 @@ type Tool struct {
 	Read              bool // it only answers: nobody is asked
 	Deadline          time.Duration
 	Sent              *Sent // the answer is not the end of it
-	fields            map[string]fieldSays
+	// Thing: in a plugin with things (Pack.Things), the field of its request that says which thing the deed is
+	// about (tools.yaml's thing:). Then its sent, its say and its reading speak of that element, not of the state.
+	Thing  protoreflect.FieldDescriptor
+	fields map[string]fieldSays
+}
+
+// Things: the things a plugin has (a cabin's zones): the elements of one repeated field of its state, each with a
+// key, the plugin's own word for it (tools.yaml's top line things: {field, key}). Revisor's finding 5 and the ruling
+// of 24 December (s-9421bfa0 steps/step5-zone.md, step5-zone-revisor.md): with one state and one open deed for a
+// plugin, "warmer in the back" and then "cooler in front" ended the first as not known though it had happened.
+type Things struct {
+	Field protoreflect.FieldDescriptor // of the state: a repeated message
+	Key   protoreflect.FieldDescriptor // of the element: a bounded string, or an enum
 }
 
 type fieldSays struct {
@@ -80,12 +93,14 @@ type fieldSays struct {
 	Description string `yaml:"description"`
 }
 
-// Sent: how the plugin's state settles a deed that was only sent. In OK it happened; outside While (and not OK) it
-// did not. Say names the state's field for what went wrong: set, she says it aloud.
+// Sent: how the plugin's state settles a deed that was only sent. In OK it happened; in Unknown (nil: none) whether it
+// happened cannot be seen (the car did not report it in time; a hand took the dial); outside all three it did not.
+// Say names the state's field for what went wrong: set, she says it aloud. For a deed about a thing the fields are
+// the element's.
 type Sent struct {
-	While, OK match
-	Within    time.Duration
-	Say       protoreflect.FieldDescriptor
+	While, OK, Unknown match
+	Within             time.Duration
+	Say                protoreflect.FieldDescriptor
 }
 
 // match: enum fields of the state and the values they may have, all of them.
@@ -108,7 +123,11 @@ type reading struct {
 }
 
 type toolsFile struct {
-	State opFile `yaml:"state"`
+	State  opFile `yaml:"state"`
+	Things *struct {
+		Field string `yaml:"field"`
+		Key   string `yaml:"key"`
+	} `yaml:"things"`
 	Tools []struct {
 		Name        string `yaml:"name"`
 		opFile      `yaml:",inline"`
@@ -116,9 +135,11 @@ type toolsFile struct {
 		Fields      map[string]fieldSays `yaml:"fields"`
 		Read        *bool                `yaml:"read"` // the model says it (reads, below): this may only agree
 		DeadlineMS  int                  `yaml:"deadline_ms"`
+		Thing       string               `yaml:"thing"`
 		Sent        *struct {
 			While    map[string][]string `yaml:"while"`
 			OK       map[string][]string `yaml:"ok"`
+			Unknown  map[string][]string `yaml:"unknown"`
 			WithinMS int                 `yaml:"within_ms"`
 			Say      string              `yaml:"say"`
 		} `yaml:"sent"`
@@ -131,7 +152,7 @@ type opFile struct {
 }
 
 // hers are the words her core and her dialogue put into a call beside the plugin's fields.
-var hers = []string{"intent", "force", "quote", "manner", "for_minutes", "act", "evidence"}
+var hers = []string{"intent", "force", "quote", "manner", "for_minutes", "act", "evidence", "device"}
 
 // readsOf: which requests of the plugin's own operations only read, as its model says it. The plugin's build writes
 // its interfaces as services into messages.binpb, an operation that ends in `// reads` in the model as an rpc with
@@ -218,6 +239,22 @@ func ReadPack(dir string) (*Pack, error) {
 		return Op{find(o.Request), find(o.Reply)}
 	}
 	p.State = op("state", t.State)
+	if y := t.Things; y != nil && p.State.Reply != nil {
+		f := p.State.Reply.Fields().ByName(protoreflect.Name(y.Field))
+		switch {
+		case f == nil || !f.IsList() || f.Message() == nil:
+			no("things: the state has no repeated message field %q", y.Field)
+		default:
+			k := f.Message().Fields().ByName(protoreflect.Name(y.Key))
+			if k == nil || k.IsList() || k.Kind() != protoreflect.StringKind && k.Enum() == nil {
+				no("things: %s has no field %q that is one string or one enum", f.Message().Name(), y.Key)
+			} else if k.Kind() == protoreflect.StringKind && p.limits[string(k.FullName())].Size <= 0 {
+				no("things: the key %s has no bound (max_size)", k.Name())
+			} else {
+				p.Things = &Things{Field: f, Key: k}
+			}
+		}
+	}
 	if services == 0 {
 		no("messages.binpb has no services of %s: which operations only read is the model's to say (an operation that ends in `// reads`), "+
 			"and this plugin was built before its build wrote that. Build it again", own)
@@ -238,12 +275,12 @@ func ReadPack(dir string) (*Pack, error) {
 		no("%v", err)
 	}
 	p.Named = verbs
-	matches := func(at string, in map[string][]string) match {
+	matches := func(at string, on protoreflect.MessageDescriptor, in map[string][]string) match {
 		m := match{}
 		for f, vs := range in {
-			d := enumField(p.State.Reply, f)
+			d := enumField(on, f)
 			if d == nil {
-				no("%s: the state has no enum field %q", at, f)
+				no("%s: %s has no enum field %q", at, whose(on, p), f)
 				continue
 			}
 			for _, v := range vs {
@@ -293,6 +330,31 @@ func ReadPack(dir string) (*Pack, error) {
 			continue
 		}
 		x.Read = only
+		// Which thing it is about: a deed of a plugin with things says it, by a field of its request of the key's
+		// type and bound. An absent word never means all of them (revisor, c): a forgotten thing: would be a deed
+		// on every zone.
+		switch {
+		case y.Thing != "" && p.Things == nil:
+			no("%s: thing: %s, and the plugin has no things (the top line `things: {field: …, key: …}`)", x.Name, y.Thing)
+		case y.Thing != "" && x.Read:
+			no("%s: it only reads: thing: is for a deed", x.Name)
+		case y.Thing != "":
+			if f := x.Op.Request.Fields().ByName(protoreflect.Name(y.Thing)); f == nil || f.IsList() {
+				no("%s: thing: its request has no field %q", x.Name, y.Thing)
+			} else if k := p.Things.Key; f.Kind() != k.Kind() || f.Enum() != nil && f.Enum().FullName() != k.Enum().FullName() ||
+				f.Kind() == protoreflect.StringKind && p.limits[string(f.FullName())].Size != p.limits[string(k.FullName())].Size {
+				no("%s: thing: its request's %s is not of the type and bound of the things' key %s", x.Name, f.Name(), k.Name())
+			} else {
+				x.Thing = f
+			}
+		case p.Things != nil && !x.Read:
+			no("%s: the plugin has things, and this deed does not say which of them it is about (thing: a field of its request). "+
+				"An absent word never means all of them", x.Name)
+		}
+		on := p.State.Reply // what its sent and its say speak of
+		if x.Thing != nil {
+			on = p.Things.Field.Message()
+		}
 		for f := range y.Fields {
 			if x.Op.Request.Fields().ByName(protoreflect.Name(f)) == nil {
 				no("%s: its request has no field %q", x.Name, f)
@@ -318,8 +380,11 @@ func ReadPack(dir string) (*Pack, error) {
 			p.Verbs[verb] = x
 		}
 		if s := y.Sent; s != nil {
-			x.Sent = &Sent{While: matches(x.Name+": sent.while", s.While), OK: matches(x.Name+": sent.ok", s.OK),
+			x.Sent = &Sent{While: matches(x.Name+": sent.while", on, s.While), OK: matches(x.Name+": sent.ok", on, s.OK),
 				Within: time.Duration(s.WithinMS) * time.Millisecond}
+			if s.Unknown != nil {
+				x.Sent.Unknown = matches(x.Name+": sent.unknown", on, s.Unknown)
+			}
 			if x.Read {
 				no("%s: it only reads, so nothing of it is sent", x.Name)
 			}
@@ -327,8 +392,8 @@ func ReadPack(dir string) (*Pack, error) {
 				no("%s: sent.within_ms from 1 to %d", x.Name, maxWithin.Milliseconds())
 			}
 			if s.Say != "" {
-				if x.Sent.Say = enumField(p.State.Reply, s.Say); x.Sent.Say == nil {
-					no("%s: sent.say: the state has no enum field %q", x.Name, s.Say)
+				if x.Sent.Say = enumField(on, s.Say); x.Sent.Say == nil {
+					no("%s: sent.say: %s has no enum field %q", x.Name, whose(on, p), s.Say)
 				}
 			}
 		}
@@ -433,9 +498,13 @@ func (p *Pack) readReadings(file string) (why []error) {
 		why = append(why, err)
 	}
 	for verb, r := range y.Verbs {
-		d := enumField(p.State.Reply, r.Field)
+		on := p.State.Reply // a deed about a thing reads that thing
+		if t := p.Verbs[verb]; t != nil && t.Thing != nil {
+			on = p.Things.Field.Message()
+		}
+		d := enumField(on, r.Field)
 		if p.Verbs[verb] == nil || d == nil {
-			why = append(why, fmt.Errorf("readings.yaml: %s: no such deed, or the state has no enum field %q", verb, r.Field))
+			why = append(why, fmt.Errorf("readings.yaml: %s: no such deed, or %s has no enum field %q", verb, whose(on, p), r.Field))
 			continue
 		}
 		x := reading{field: d, atoms: map[protoreflect.EnumNumber][]string{}, other: r.Atoms["*"]}
@@ -701,15 +770,85 @@ func (p *Pack) fits(m protoreflect.Message) (err error) {
 }
 
 // Atoms are the readings of its rules for a verb, from its state; none when the verb reads nothing.
-func (p *Pack) Atoms(verb string, state protoreflect.Message) []string {
+// Atoms: what its rules read for a verb, of part: the state, or for a deed about a thing that thing (Part). No such
+// thing: nothing, and its rules let nothing through that needs a reading.
+func (p *Pack) Atoms(verb string, part protoreflect.Message) []string {
 	r, ok := p.readings[verb]
-	if !ok {
+	if !ok || part == nil {
 		return nil
 	}
+	state := part
 	if a, ok := r.atoms[state.Get(r.field).Enum()]; ok {
 		return a
 	}
 	return r.other
+}
+
+// whose: the message a file's line speaks of, in words: the state, or a thing's element.
+func whose(on protoreflect.MessageDescriptor, p *Pack) string {
+	if p.State.Reply != nil && on == p.State.Reply {
+		return "the state"
+	}
+	return "a thing (" + string(on.Name()) + ")"
+}
+
+// ThingOf: which thing a call of t is about, as the plugin's state would say its key ("" none said, or t is about
+// no thing). args: her voice's, or her director's frame: the request's field by its name.
+func (p *Pack) ThingOf(t *Tool, args map[string]any) string {
+	if t == nil || t.Thing == nil {
+		return ""
+	}
+	v, _ := args[string(t.Thing.Name())].(string)
+	if e := t.Thing.Enum(); e != nil {
+		if x := enumValue(e, v); x != nil {
+			return valueName(e, x)
+		}
+		return ""
+	}
+	return v
+}
+
+func (p *Pack) keyOf(el protoreflect.Message) string {
+	k := p.Things.Key
+	if e := k.Enum(); e != nil {
+		return enumName(e, el.Get(k).Enum())
+	}
+	return el.Get(k).String()
+}
+
+// Element: the thing of that key in the state, nil when the state has none.
+func (p *Pack) Element(state protoreflect.Message, key string) protoreflect.Message {
+	if p.Things == nil || state == nil || key == "" {
+		return nil
+	}
+	l := state.Get(p.Things.Field).List()
+	for i := range l.Len() {
+		if el := l.Get(i).Message(); p.keyOf(el) == key {
+			return el
+		}
+	}
+	return nil
+}
+
+// ThingKeys: the things the state has, by their keys, in its order.
+func (p *Pack) ThingKeys(state protoreflect.Message) (out []string) {
+	if p.Things == nil || state == nil {
+		return nil
+	}
+	l := state.Get(p.Things.Field).List()
+	for i := range l.Len() {
+		out = append(out, p.keyOf(l.Get(i).Message()))
+	}
+	return out
+}
+
+// Part: what a deed's sent, say and reading speak of: the state, or for a deed about a thing that thing's element
+// (nil: the state has no such thing).
+func (p *Pack) Part(t *Tool, state protoreflect.Message, thing string) protoreflect.Message {
+	if t == nil || t.Thing == nil {
+		return state
+	}
+	return p.Element(state, thing)
 }
 
 // Sounds: the plugin's state is one in which it is heard: readings.yaml's sounds says in which. Without that key it is

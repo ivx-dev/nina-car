@@ -1,0 +1,8 @@
+# metis ground-wire artifact — catalog test_air v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 set ; c cmd(set) 1 ; o done(set) 1
+E 0 -1 1 fan ; c cmd(fan) 1 ; o done(fan) 1
+E 0 -1 1 off ; c cmd(off) 1 ; o done(off) 1 ; p running 1
+E 0 -1 1 off_none ; c cmd(off) 1 ; o refused(off) 1 ; p idle 1
+I 
+S 0

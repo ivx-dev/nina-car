@@ -1,0 +1,71 @@
+# metis rows — catalog test_air_port v1; GENERATED, do not edit.
+W 1
+E individuals individual is_a known_as
+E offering offered does fits told_by usual persons filled runs fired_by approved_for by reaches
+E owning own passes drafts runs reads hosted
+E replaying replayed replays
+E naming notion stands_for
+E reporting report reports gives raises shows proposes happened opens_wait
+E noting command notes
+E observing sensor tells measures reads_as signs
+E providing skill provides
+T individual class base
+T offered verb base
+T own verb open
+T replayed verb open
+T command - open
+T notion - base
+T report - open
+T sensor - base
+T skill - base
+T air_zone individual open
+T air_verb offered closed air_set air_fan air_off
+T air_command command closed set fan off
+H approved_for
+H by
+H does
+h air_fan set *air_zone
+h air_off end *air_zone
+h air_set set *air_zone
+H drafts
+H filled
+H fired_by
+H fits
+h air_fan
+h air_off
+h air_set
+H gives
+H happened
+H hosted
+H is_a
+h *air_zone heating
+H known_as
+H measures
+H notes
+H opens_wait
+H passes
+h *own
+H persons
+h air_fan
+h air_off
+h air_set
+H proposes
+H provides
+H raises
+H reaches
+H reads
+H reads_as
+H replays
+h *replayed
+H reports
+h *report
+H runs
+h air_fan fan
+h air_off off
+h air_set set
+H shows
+H signs
+H stands_for
+H tells
+H told_by
+H usual

@@ -1,0 +1,2 @@
+# Its rules read, before a zone is turned off, whether that zone is on.
+AIR_OFF: {field: power, atoms: {AirPower_AIR_ON: [running], "*": [idle]}}

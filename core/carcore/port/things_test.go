@@ -1,0 +1,331 @@
+package port
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+
+	"github.com/nina-ai-dev/nina-core/core"
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+// A plugin with things: testthings/test-air, three zones of air with two settings each (README there). Which thing a
+// deed is about: revisor's finding 5, ruled on s-9421bfa0 (steps/step5-zone.md, step5-zone-revisor.md).
+const airRoot = "testthings"
+
+// airNode answers the stand-in's calls. A setting asked for becomes `after` (ASKED: it waits for the car).
+type airNode struct {
+	mu    sync.Mutex
+	zones []string
+	set   map[string]string // zone: its set_phase
+	fan   map[string]string
+	power map[string]string
+	prob  map[string]string
+	after string
+	calls []string
+}
+
+func newAir() *airNode {
+	return &airNode{zones: []string{"driver", "passenger", "rear"}, set: map[string]string{}, fan: map[string]string{},
+		power: map[string]string{"driver": "AIR_ON", "passenger": "AIR_ON", "rear": "AIR_OFF"}, prob: map[string]string{}, after: "AIR_ASKED"}
+}
+
+func (n *airNode) put(in map[string]string, zone, phase string) {
+	n.mu.Lock()
+	in[zone] = phase
+	n.mu.Unlock()
+}
+
+func (n *airNode) made(prefix string) (c int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, x := range n.calls {
+		if strings.HasPrefix(x, prefix) {
+			c++
+		}
+	}
+	return c
+}
+
+func (n *airNode) ask(_ context.Context, req, rep proto.Message) error {
+	q := req.ProtoReflect()
+	name := string(q.Descriptor().Name())
+	zone := ""
+	if f := q.Descriptor().Fields().ByName("zone"); f != nil {
+		zone = q.Get(f).String()
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.calls = append(n.calls, name+" "+zone)
+	m := rep.(*dynamicpb.Message)
+	state := protoreflect.Message(m)
+	switch name {
+	case "AirSet":
+		n.set[zone] = n.after
+	case "AirFan":
+		n.fan[zone] = n.after
+	case "AirOff":
+		n.power[zone] = "AIR_OFF"
+	}
+	if name != "AirNow" {
+		r := m.Descriptor().Fields().ByName("reason")
+		m.Set(r, valueOf(enumValue(r.Enum(), "PLUGIN_OK")))
+		state = m.Mutable(m.Descriptor().Fields().ByName("state")).Message()
+	}
+	d := state.Descriptor().Fields().ByName("zones")
+	l := state.Mutable(d).List()
+	for _, z := range n.zones {
+		el := l.NewElement().Message()
+		fs := el.Descriptor().Fields()
+		el.Set(fs.ByName("name"), protoreflect.ValueOfString(z))
+		for f, v := range map[string]string{"set_phase": n.set[z], "fan_phase": n.fan[z], "power": n.power[z], "problem": n.prob[z]} {
+			if v != "" {
+				el.Set(fs.ByName(protoName(f)), valueOf(enumValue(fs.ByName(protoName(f)).Enum(), v)))
+			}
+		}
+		l.Append(protoreflect.ValueOfMessage(el))
+	}
+	return nil
+}
+
+func airLife(t *testing.T, n *airNode) (*life, *herSide) {
+	t.Helper()
+	l, h, why := lifeWith(t, n.ask, &core.Seats{Roles: map[string]string{"": core.Owner}}, airRoot)
+	if l == nil {
+		t.Fatalf("the stand-in with things is not taken: %s", why)
+	}
+	return l, h
+}
+
+// laters: how her deeds that were only sent ended, in order: "status text".
+func (h *herSide) laters() (out []string) {
+	h.log.Read(context.Background(), 0, func(e nlog.Event) error {
+		var d struct{ Status, Text string }
+		if e.Kind == "package-carry-later" && json.Unmarshal(e.Data, &d) == nil {
+			out = append(out, d.Status+" "+d.Text)
+		}
+		return nil
+	}, "ontology")
+	return out
+}
+
+func (h *herSide) ended(t *testing.T, n int, within time.Duration) []string {
+	t.Helper()
+	var got []string
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if got = h.laters(); len(got) >= n {
+			break
+		}
+	}
+	time.Sleep(60 * time.Millisecond) // and no more is on its way
+	if got = h.laters(); len(got) != n {
+		t.Fatalf("%d of her sent deeds ended, want %d: %q", len(got), n, got)
+	}
+	return got
+}
+
+func air(l *life, tool, zone string, more map[string]any) (string, string) {
+	args := map[string]any{}
+	if zone != "" {
+		args["zone"] = zone
+	}
+	for k, v := range more {
+		args[k] = v
+	}
+	return l.a.Call(context.Background(), tool, args)
+}
+
+// Deeds on two things stand side by side, each settled against its own thing's part of the state. CONTROL of the
+// test: with one open deed for the plugin the first ended as not known when the second was sent.
+func TestDeedsOnTwoThingsStandSideBySide(t *testing.T) {
+	n := newAir()
+	l, h := airLife(t, n)
+	for _, zone := range []string{"rear", "driver"} {
+		if st, text := air(l, "air_set", zone, map[string]any{"celsius": 22}); st != "sent" {
+			t.Fatalf("%s: %s %q", zone, st, text)
+		}
+	}
+	if got := h.ended(t, 0, 200*time.Millisecond); len(got) != 0 {
+		t.Fatalf("ended with both only asked: %q", got)
+	}
+	n.put(n.set, "driver", "AIR_CONFIRMED") // the car reports the driver's; the rear's is still asked
+	l.look()
+	got := h.ended(t, 1, 2*time.Second)
+	if !strings.HasPrefix(got[0], "confirmed ") || !strings.Contains(got[0], `"name":"driver"`) {
+		t.Errorf("the driver's, confirmed by the driver's part of the state: %q", got)
+	}
+	n.put(n.set, "rear", "AIR_REFUSED")
+	n.put(n.prob, "rear", "AIR_READ_ONLY")
+	l.look()
+	got = h.ended(t, 2, 2*time.Second)
+	if !strings.HasPrefix(got[1], "failed ") || !strings.Contains(got[1], `"name":"rear"`) {
+		t.Errorf("the rear's, failed by the rear's part: %q", got)
+	}
+	if a := h.aloud(); !strings.Contains(a, "AIR_READ_ONLY") || strings.Contains(a, "driver") {
+		t.Errorf("what she is told to say is the rear's problem, and the rear's part alone: %q", a)
+	}
+	if n.made("AirSet") != 2 {
+		t.Errorf("AirSet called %d times", n.made("AirSet"))
+	}
+}
+
+// Two settings of one thing stand side by side too; a newer deed on the same setting of the same thing takes the
+// older one's place, which ends as not known, never as failed.
+func TestTheSameSettingOfTheSameThingIsDisplaced(t *testing.T) {
+	n := newAir()
+	l, h := airLife(t, n)
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	if st, text := air(l, "air_fan", "rear", map[string]any{"percent": 40}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	if got := h.ended(t, 0, 200*time.Millisecond); len(got) != 0 {
+		t.Fatalf("the temperature and the fan of one zone: one ended the other: %q", got)
+	}
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 23}); st != "sent" { // the same setting again
+		t.Fatal(st, text)
+	}
+	got := h.ended(t, 1, 2*time.Second)
+	if !strings.HasPrefix(got[0], "unknown") || strings.Contains(got[0], "failed") {
+		t.Errorf("the older deed on the rear's temperature: %q, want not known", got)
+	}
+	n.put(n.fan, "rear", "AIR_CONFIRMED")
+	l.look()
+	if got = h.ended(t, 2, 2*time.Second); !strings.HasPrefix(got[1], "confirmed ") {
+		t.Errorf("CONTROL: the fan's deed was still open, and is confirmed: %q", got)
+	}
+}
+
+// The third list: a state in which whether it happened cannot be seen (the car did not report it; a hand took the
+// dial) ends the deed as not known, at once, and she is told to say that; it is neither failed nor left to run out.
+func TestAStateThatCannotBeSeenEndsADeedAsNotKnown(t *testing.T) {
+	n := newAir()
+	l, h := airLife(t, n)
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	n.put(n.set, "rear", "AIR_NOT_SEEN")
+	l.look()
+	began := time.Now()
+	got := h.ended(t, 1, 2*time.Second)
+	if !strings.HasPrefix(got[0], "unknown whether it came about cannot be seen") || !strings.Contains(got[0], `"name":"rear"`) {
+		t.Errorf("%q", got)
+	}
+	if time.Since(began) > 2*time.Second {
+		t.Errorf("it waited for its time to run out (%v)", time.Since(began))
+	}
+	if a := h.aloud(); !strings.Contains(a, "whether it happened is not known") || strings.Contains(a, "did not come about") {
+		t.Errorf("what she is told to say: %q", a)
+	}
+}
+
+// A thing the plugin does not have, or none said: nobody is asked and nothing is called; she is given the things
+// it has, and told not to choose one.
+func TestAThingThePluginDoesNotHave(t *testing.T) {
+	n := newAir()
+	l, _ := airLife(t, n)
+	for _, c := range []struct{ zone, want string }{
+		{"kitchen", `has no "kitchen". It has: driver, passenger, rear.`},
+		{"", `which of Test Air's it is about, and none was said. It has: driver, passenger, rear.`},
+	} {
+		st, text := air(l, "air_set", c.zone, map[string]any{"celsius": 22})
+		if st != "refused" || !strings.Contains(text, c.want) || !strings.Contains(text, "do not choose one") {
+			t.Errorf("zone %q: %s %q", c.zone, st, text)
+		}
+	}
+	if n.made("AirSet") != 0 {
+		t.Errorf("AirSet called %d times for a thing it does not have", n.made("AirSet"))
+	}
+	if st, text := air(l, "air_set", "rear", map[string]any{"celsius": 22}); st != "sent" || n.made("AirSet rear") != 1 {
+		t.Errorf("CONTROL, a thing it has: %s %q, %d calls", st, text, n.made("AirSet rear"))
+	}
+}
+
+// Its rules read the thing the deed is about: the rear is off and the driver's is on, so "off" for the rear is refused
+// by its rules and not called, and for the driver's it is done.
+func TestItsRulesReadTheThingTheDeedIsAbout(t *testing.T) {
+	n := newAir()
+	l, _ := airLife(t, n)
+	if st, text := air(l, "air_off", "rear", nil); st != "refused" || n.made("AirOff") != 0 {
+		t.Errorf("off for the rear, which is off: %s %q, %d calls", st, text, n.made("AirOff"))
+	}
+	if st, text := air(l, "air_off", "driver", nil); st != "done" || n.made("AirOff driver") != 1 {
+		t.Errorf("CONTROL, off for the driver's, which is on: %s %q, %d calls", st, text, n.made("AirOff driver"))
+	}
+}
+
+// What a pack with things must say, and what is refused when it is read.
+func TestAPackWithThings(t *testing.T) {
+	dir := filepath.Join(airRoot, "test-air")
+	p, err := ReadPack(filepath.Join(dir, "nina"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Things == nil || p.Things.Field.Name() != "zones" || p.Things.Key.Name() != "name" || p.byName["air_set"].Thing == nil ||
+		p.byName["air_now"].Thing != nil || p.byName["air_set"].Sent.Unknown == nil {
+		t.Fatalf("things %+v, air_set's thing %v", p.Things, p.byName["air_set"].Thing)
+	}
+	with := func(root, plugin, file, old, new string) error {
+		d := filepath.Join(t.TempDir(), plugin)
+		if out, err := exec.Command("cp", "-r", filepath.Join(root, plugin), d).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		b, err := os.ReadFile(filepath.Join(d, file))
+		if err != nil || !strings.Contains(string(b), old) {
+			t.Fatalf("%s has no %q (%v)", file, old, err)
+		}
+		if err := os.WriteFile(filepath.Join(d, file), []byte(strings.Replace(string(b), old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err = ReadPack(filepath.Join(d, "nina"))
+		return err
+	}
+	const off = "    description: Turn the air of one zone off.\n    thing: zone\n"
+	for _, c := range []struct{ name, file, old, new, want string }{
+		{"a deed that names no thing", "nina/tools.yaml", off, "    description: Turn the air of one zone off.\n",
+			"air_off: the plugin has things, and this deed does not say which of them it is about"},
+		{"thing: on what only reads", "nina/tools.yaml", "    description: What the air of each zone is set to, and what became of the last request on it.\n",
+			"    description: What the air of each zone is.\n    thing: zone\n", "air_now: it only reads: thing: is for a deed"},
+		{"a field its request does not have", "nina/tools.yaml", off, "    description: Turn the air of one zone off.\n    thing: place\n",
+			`air_off: thing: its request has no field "place"`},
+		{"a field of another type", "nina/tools.yaml", "    description: Set the temperature of one zone, in degrees Celsius.\n    thing: zone\n",
+			"    description: Set the temperature of one zone, in degrees Celsius.\n    thing: celsius\n", "air_set: thing: its request's celsius is not of the type and bound of the things' key name"},
+		{"another bound than the key's", "nina/bounds.options", "system_test_air.AirOff.zone   max_size:16", "system_test_air.AirOff.zone   max_size:24",
+			"air_off: thing: its request's zone is not of the type and bound of the things' key name"},
+		{"things: no such field", "nina/tools.yaml", "things: {field: zones, key: name}", "things: {field: rooms, key: name}", `things: the state has no repeated message field "rooms"`},
+		{"things: a key that is a number", "nina/tools.yaml", "things: {field: zones, key: name}", "things: {field: zones, key: set_celsius}",
+			`things: AirZone has no field "set_celsius" that is one string or one enum`},
+		{"sent names a field the thing does not have", "nina/tools.yaml", "ok: {fan_phase: [AirPhase_AIR_CONFIRMED]}", "ok: {phase: [AirPhase_AIR_CONFIRMED]}",
+			`air_fan: sent.ok: a thing (AirZone) has no enum field "phase"`},
+		{"the third list with a value it does not have", "nina/tools.yaml", "unknown: {fan_phase: [AirPhase_AIR_NOT_SEEN]}", "unknown: {fan_phase: [AirPhase_AIR_LOST]}",
+			`air_fan: sent.unknown: fan_phase has no value "AirPhase_AIR_LOST"`},
+		{"a reading of a field the thing does not have", "nina/readings.yaml", "field: power", "field: stamp", `AIR_OFF: no such deed, or a thing (AirZone) has no enum field "stamp"`},
+	} {
+		if err := with(airRoot, "test-air", c.file, c.old, c.new); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	// a plugin that is one thing has no thing: to say
+	if err := with("testdata", "web-radio", "nina/tools.yaml", "    description: Stop the radio.\n", "    description: Stop the radio.\n    thing: station\n"); err == nil ||
+		!strings.Contains(err.Error(), "radio_stop: thing: station, and the plugin has no things") {
+		t.Errorf("thing: in a plugin without things: %v", err)
+	}
+	if err := with(airRoot, "test-air", "nina/prompt.md", "three zones", "three zones "); err != nil {
+		t.Errorf("CONTROL, the stand-in copied and read: %v", err)
+	}
+	_ = fmt.Sprint
+	_ = slices.Contains[[]string]
+}
