@@ -769,6 +769,23 @@ TestCase {
         verify(it.y - chat.contentY < 0, "its top above her chat's part: " + (it.y - chat.contentY));
         verify(it.opacity > 0.5, "and it is seen: " + it.opacity); // two of her lines after it: in the fade, as they are
     }
+    // a long answer of hers (the news, read out): taller than her chat's part twice over, it is the newest line and
+    // is seen, not faded out by its top far above (the rehearsal on the image, 2026-12-24: neither it nor the question
+    // before it was on her panel while she read it)
+    function test_33_aLongAnswerIsSeen() {
+        fresh();
+        fake.push({ turn: { text: "what's the news today" } });
+        let said = "Here are three headlines.";
+        for (let k = 0; k < 9; k++) said += " From The Guardian, a long headline about the day's events, number " + k + ", read out.";
+        fake.push({ replyDone: { said: said } });
+        tryVerify(() => Presenter.conversation.some(l => l.text === said));
+        const chat = findChild(car, "chat");
+        wait(500); // settled
+        const it = chat.itemAtIndex(chat.count - 1);
+        verify(it && it.height > 2 * chat.height, "taller than twice her chat's part: " + (it ? it.height : "not drawn") + " > 2 x " + chat.height);
+        verify(chat.atYEnd, "the newest at the bottom");
+        verify(it.opacity > 0.9, "the newest line seen: " + it.opacity);
+    }
     // her real core's recording of a confirm's events (nina-controller, s-6cc9d47a steps/question-card-events.jsonl):
     // each line as her panel tells it, the view after it
     function test_31_herRealCoresRecordingOfACard() {

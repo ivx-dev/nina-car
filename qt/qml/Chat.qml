@@ -119,7 +119,9 @@ ListView {
         readonly property real own: modelData.aside ? 0.55 : modelData.live ? 0.92 : 1
         // an open card is not faded: it is still asked. A closed one fades by its last line, how it was answered (taller
         // than the fade, by its top it was gone the moment it was answered: her real core, s-6cc9d47a)
-        readonly property real tall: isCard ? Math.min(height, 40 * (chat.live ? chat.s : 1)) : height // what is measured
+        // a bubble taller than the fade (the news read out, in the car's 164 px) fades by its last lines too: by its top
+        // the newest of all was gone, and the lines before it with it (the rehearsal on the image, 2026-12-24)
+        readonly property real tall: isCard ? Math.min(height, 40 * (chat.live ? chat.s : 1)) : Math.min(height, chat.fade) // what is measured
         readonly property real measured: y + height - tall
         opacity: isCard && modelData.card.state === "open" ? 1 : own * (chat.live ? Math.max(0, Math.min(1, (measured - chat.contentY + tall * 0.5) / chat.fade))
                                   : Math.max(0.12, Math.min(1, (measured - chat.contentY + tall * 0.6) / chat.fade)))
