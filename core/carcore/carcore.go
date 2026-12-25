@@ -378,6 +378,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
+	// What the car's systems reported since her last turn is told her under the car's word, not her dialogue's
+	// default, a home's ("HOME (reported by the home's systems ..."). Her config's own line, if it has one, stays.
+	if strings.TrimSpace(cfg.Dialog.Words.Reported) == "" {
+		cfg.Dialog.Words.Reported = Reported
+	}
 	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent, own...))
 	if err != nil {
 		out.Close()
@@ -485,6 +490,10 @@ func (o Options) sentWait() time.Duration {
 	}
 	return max(o.SentWait, 0)
 }
+
+// Reported: the heading over what the car's systems reported since her model's last turn (her dialogue's
+// dialog.words.reported; ivx-controller's orders: "the heading's word for the place").
+const Reported = "CAR (reported by the car's systems since your last turn; for you, not to announce):"
 
 // askNotices: how the car's notices are asked. (For her tests alone, as askCar is.)
 var askNotices = notices.AskNotices
