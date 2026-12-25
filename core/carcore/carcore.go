@@ -61,6 +61,12 @@ type Options struct {
 	// 218 ms), and without a wait she was always answered "asked for" and said it as done all the same. 0: no wait,
 	// as a car ships until it is counted with her real model.
 	SentWait time.Duration
+	// LogAge, LogRows: her log's history is bounded at her start and once a day (logbound.go): the rows older than
+	// LogAge or beyond the newest LogRows go. 0: the car's (LogAge: 30 days, LogRows: 200,000); negative: that
+	// bound is off. LogBoundEvery: how often after her start; 0: once a day. A test's is short.
+	LogAge        time.Duration
+	LogRows       int64
+	LogBoundEvery time.Duration
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
@@ -501,6 +507,7 @@ func (c *Car) Run(ctx context.Context) error {
 		return err
 	}
 	go c.K.Run(ctx, time.Second)
+	go c.keepLogBounded(ctx)
 	go c.car.Run(ctx) // the car's state, asked at her start and from then on
 	go c.seats.Run(ctx)
 	if c.ears != nil {
