@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,5 +241,55 @@ func TestHerMicrophoneIsThePersons(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("no recording in 5 s")
 		}
+	}
+}
+
+// KILLED HARD, SHE STARTS AGAIN ON THE SAME HOME; AND A STOP IS QUICK (ivx-controller, 25 December 2026, with Run's
+// wait at its end: "a kill -9 of her core (the update's step, a crash) must still leave a log the next start opens",
+// and "her unit's stop in a car must not get slower than its stop timeout allows": her unit sets no TimeoutStopSec,
+// so systemd's 90 s). She runs, is killed with SIGKILL twice in a row, and each next start on that home listens on
+// her panel's socket; then SIGTERM: she has ended within 5 s (Run waits 3 s at most for what it started), with 0.
+func TestKilledHardSheStartsAgainOnTheSameHomeAndAStopIsQuick(t *testing.T) {
+	h, s := home(t, fakeMind(t), ""), sock(t)
+	start := func() *exec.Cmd {
+		t.Helper()
+		os.Remove(s)
+		cmd := exec.Command(bin, "-home", h, "-grpc", "unix:"+s)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if c, err := net.Dial("unix", s); err == nil {
+				c.Close()
+				return cmd
+			}
+			if time.Now().After(end) {
+				cmd.Process.Kill()
+				cmd.Wait()
+				t.Fatal("she does not listen on her panel's socket in 20 s")
+			}
+		}
+	}
+	for i := 0; i < 2; i++ {
+		cmd := start()
+		time.Sleep(1500 * time.Millisecond) // a beat of hers, in the middle of her writing
+		cmd.Process.Kill()
+		cmd.Wait()
+	}
+	cmd := start() // the third start, after two hard ends: her log opens
+	time.Sleep(1500 * time.Millisecond)
+	began := time.Now()
+	cmd.Process.Signal(syscall.SIGTERM)
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		t.Logf("a stop took %s", time.Since(began).Round(time.Millisecond))
+		if err != nil {
+			t.Errorf("her end at a stop: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		cmd.Process.Kill()
+		t.Fatal("she had not ended 5 s after SIGTERM")
 	}
 }

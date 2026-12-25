@@ -118,21 +118,23 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	D     *dialogue.Dialogue
-	K     *core.Core
-	Log   *nlog.Log
-	opts  Options
-	who   *personaHost
-	port  *port.Agent      // nil: no plugins given
-	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
-	gate  *port.Gate       // her dialogue gate around every tool
-	ears  *sound.Sound
-	out   io.Closer          // her events' file (bounded.go)
-	told  *notices.Publisher // nil: her unsaid notes go to no notices (Options.Notices)
-	car   *carstate.Watch    // the car's state, from the platform's State Management
-	seats *cabin.Watch       // who sits where, from the Vehicle Observer
-	world *carworld.World    // the car's world as a judging package's readings are answered from it
-	pages *pageDoor          // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
+	D    *dialogue.Dialogue
+	K    *core.Core
+	Log  *nlog.Log
+	opts Options
+	who  *personaHost
+	port *port.Agent      // nil: no plugins given
+	own  []port.VoiceTool // her voice's tools that are this process's own (what is coming)
+	gate *port.Gate       // her dialogue gate around every tool
+	ears *sound.Sound
+	out  io.Closer // her events' file (bounded.go)
+	// waited: what Run started and waited for at its end, by name (a test reads it after Run)
+	waited []string
+	told   *notices.Publisher // nil: her unsaid notes go to no notices (Options.Notices)
+	car    *carstate.Watch    // the car's state, from the platform's State Management
+	seats  *cabin.Watch       // who sits where, from the Vehicle Observer
+	world  *carworld.World    // the car's world as a judging package's readings are answered from it
+	pages  *pageDoor          // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
 }
 
 // Paths of what she keeps, under her home.
@@ -526,20 +528,33 @@ var askSeats = cabin.AskObserver
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
 // while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
 // unreachable (the platform's unit then restarts her, or fails visibly).
+//
+// At its end Run waits for what it started (her beat, her log's bounding, the car's state, the seats and the rest:
+// RunEndWait at most, and a row in her log names what did not end), then closes her log: after Run nothing of this
+// core writes a row. Her log numbers its rows from a count read at its opening, so a beat still going of a core that
+// had "ended" could give a row the number the next start on the same home gives its first (CI, 25 December 2026:
+// "UNIQUE constraint failed: events.seq", a test that starts her twice). Nothing changes while she runs.
 func (c *Car) Run(ctx context.Context) error {
 	defer c.out.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var parts []runPart
+	start := func(name string, f func()) {
+		ended := make(chan struct{})
+		parts = append(parts, runPart{name, ended})
+		go func() { defer close(ended); f() }()
+	}
+	defer func() { cancel(); c.end(parts) }() // after her port and her ears, which are waited for below
 	events, unsubscribe := c.D.Ev.Subscribe()
 	// Her panel keeps the last "personas" it saw, for a view that comes later, and it starts after Open told who can be
 	// here: told again each time her panel says that it listens.
 	turns, unheard := c.D.Ev.Subscribe()
-	go func() {
+	start("her turns", func() {
 		defer unheard()
 		followTurns(ctx, turns, c.gate.G.Observe, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
-	}()
+	})
 	listens, deaf := c.D.Ev.Subscribe()
-	go func() {
+	start("who is here, told again", func() {
 		defer deaf()
 		for {
 			select {
@@ -554,7 +569,7 @@ func (c *Car) Run(ctx context.Context) error {
 				}
 			}
 		}
-	}()
+	})
 	ended, err := c.D.StartPluginsWatched(ctx) // a plugin the car does not carry, named in her config: refused here
 	if err != nil {
 		unsubscribe()
@@ -567,13 +582,13 @@ func (c *Car) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	go c.K.Run(ctx, time.Second)
-	go c.keepLogBounded(ctx)
+	start("her beat", func() { c.K.Run(ctx, time.Second) })
+	start("her log's bounding", func() { c.keepLogBounded(ctx) })
 	if c.told != nil {
-		go c.told.Run(ctx)
+		start("her notices", func() { c.told.Run(ctx) })
 	}
-	go c.car.Run(ctx) // the car's state, asked at her start and from then on
-	go c.seats.Run(ctx)
+	start("the car's state", func() { c.car.Run(ctx) }) // asked at her start and from then on
+	start("the seats", func() { c.seats.Run(ctx) })
 	if c.ears != nil {
 		heard := make(chan struct{})
 		go func() { c.ears.Run(ctx); close(heard) }()
@@ -587,7 +602,7 @@ func (c *Car) Run(ctx context.Context) error {
 		go func() { plugins <- c.port.Run(ctx) }()
 		events, unsubscribe := c.D.Ev.Subscribe()
 		defer unsubscribe()
-		go func() {
+		start("who is here, after a plugin came", func() {
 			for {
 				select {
 				case <-ctx.Done():
@@ -598,7 +613,7 @@ func (c *Car) Run(ctx context.Context) error {
 					}
 				}
 			}
-		}()
+		})
 		defer func() { cancel(); <-plugins }() // it takes its last calls back before her core goes
 	}
 	select {
@@ -617,6 +632,43 @@ func (c *Car) Run(ctx context.Context) error {
 		}
 		return fmt.Errorf("her panel (%s): %w", e.Name, e.Err)
 	}
+}
+
+// RunEndWait is how long Run waits at its end for what it started, all together.
+var RunEndWait = 3 * time.Second
+
+// runPart is one thing Run started, by its name for her log, and the sign that it ended.
+type runPart struct {
+	name  string
+	ended chan struct{}
+}
+
+// end waits for Run's parts (RunEndWait at most, all together), says in her log which did not end, and closes her log.
+func (c *Car) end(parts []runPart) {
+	late := time.After(RunEndWait)
+	var still []string
+	for _, p := range parts {
+		c.waited = append(c.waited, p.name)
+	}
+	for i, p := range parts {
+		select {
+		case <-p.ended:
+			continue
+		case <-late:
+		}
+		for _, q := range parts[i:] { // the time is over: whoever has not ended by now
+			select {
+			case <-q.ended:
+			default:
+				still = append(still, q.name)
+			}
+		}
+		break
+	}
+	if len(still) > 0 {
+		c.Log.Append(c.K.Cfg.Now(), "sys", "run_end", "", "", map[string]any{"still_running": still, "waited": RunEndWait.String()}, 1)
+	}
+	c.Log.Close()
 }
 
 // openToGroup lets her group reach her panel's socket, once hers is there (her panel says so; before that, one may be
