@@ -12,6 +12,15 @@
 // did, it is dropped and her log says so: a note is never told after its life. What the notices refuse is not tried
 // again.
 //
+// HER EARLIER LIFE'S QUESTIONS ARE TAKEN BACK AT HER START. The notices keep what she told when her core ends, and a
+// note ends there by its own life: right for what she told (it was true, and it is the telling). Not for a question
+// of hers: the question itself, and the deed that waited for its answer, ended with her core, and a person who
+// reads it and says yes speaks to a core that holds nothing (seen with the real notices node, 25 December 2026: a
+// question listed for up to two minutes after her core was killed). So before anything of her new life is told, she
+// asks the notices what they list, and withdraws each notice of hers that is a question (its key: question). Every
+// other is left to its life. Once in her life: a question she tells afterwards, under the same key too, is hers now
+// and is never taken back by this.
+//
 // Nothing of a note's words is written to her log here: her core's row of the unsaid note has them.
 package notices
 
@@ -137,6 +146,55 @@ func ID(id string) string {
 	return head + "~" + hex.EncodeToString(sum[:8])
 }
 
+// question: a note's id is a question's: her core keys a held deed's question "ask:" and its deed (nina-core
+// core/confirm.go askKey), and a note's id is its maker and its key (core/unsaid.go: domain "/" key). A long id is cut
+// at its end (ID), so its beginning still says it.
+func question(id string) bool {
+	_, key, ok := strings.Cut(id, "/")
+	return ok && strings.HasPrefix(key, "ask:")
+}
+
+// sweep: her earlier life's questions, still listed, are withdrawn. → done: the notices answered, and each was taken
+// back (or there was none); not done: they did not answer, it is tried again before anything is told.
+func (p *Publisher) sweep(ctx context.Context) (done bool) {
+	state, err := p.Wire.Now(ctx)
+	if err != nil {
+		return false
+	}
+	for _, n := range state.GetNotices() {
+		if n.GetProducer() != Producer || !question(n.GetKey()) {
+			continue
+		}
+		a, err := p.Wire.Withdraw(ctx, Producer, n.GetKey())
+		if err != nil {
+			return false
+		}
+		p.log("notice_gone", map[string]any{"id": n.GetKey(), "reason": reason(a.GetReason()), "why": "a question of her earlier life: it ended with her core"})
+	}
+	return true
+}
+
+// expire: what waits and whose life is over is dropped, and her log says so (while nothing can be handed on).
+func (p *Publisher) expire() {
+	now := p.now()
+	p.mu.Lock()
+	var lost []job
+	kept := p.jobs[:0]
+	for _, j := range p.jobs {
+		switch {
+		case j.until > now:
+			kept = append(kept, j)
+		case !j.gone:
+			lost = append(lost, j)
+		}
+	}
+	p.jobs = kept
+	p.mu.Unlock()
+	for _, j := range lost {
+		p.log("notice_lost", map[string]any{"id": j.id, "why": "its life was over before the notices answered"})
+	}
+}
+
 // said: the words as the notices take them: whole, or cut at a letter with a mark that there was more.
 func said(words string) string {
 	words = strings.TrimSpace(words)
@@ -230,7 +288,23 @@ func (p *Publisher) Run(ctx context.Context) {
 	if after == nil {
 		after = time.After
 	}
+	swept := false // her earlier life's questions are taken back, before anything of this one is told
 	for {
+		if !swept {
+			swept = p.sweep(ctx)
+			if p.tried != nil {
+				p.tried()
+			}
+			if !swept {
+				p.expire()
+				select {
+				case <-ctx.Done():
+					return
+				case <-after(retry):
+				}
+				continue
+			}
+		}
 		p.mu.Lock()
 		var j job
 		have := len(p.jobs) > 0

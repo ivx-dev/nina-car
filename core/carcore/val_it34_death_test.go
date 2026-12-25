@@ -16,12 +16,16 @@ package carcore
 // README says (a notice ends by its life, by the notices' clock):
 //
 //	A. her death takes nothing from the list: the notices keep what she told;
-//	B. her next start publishes nothing again and takes nothing back: the list is the same;
+//	B. her next start tells nothing again; it TAKES BACK her earlier life's QUESTION (the question, and the deed
+//	   that waited for its answer, ended with her core) and leaves every other notice to its life;
 //	C. a notice ends at its own life's end, by the notices' clock, with her dead or alive again;
-//	D. a note of the same key in her second life REPLACES the notice of her first: one, with the new words.
+//	D. a note of the same key in a later life REPLACES the notice of her first: one, with the new words;
+//	E. CONTROL: a question that her new life asks at its very start, under the key of the one her earlier life left
+//	   listed, is listed with the new life's words and STAYS: the taking back is of the earlier life's only.
 //
-// So a notice does outlive HER, never its own life. What nobody takes back: see the report's line (a question's
-// notice is listed up to two minutes after the question itself died with her).
+// So a notice does outlive HER, never its own life; a question does not outlive her next start. (The first run of
+// this, 25 December 2026, before B's taking back was built: the question stayed listed for its two minutes, with
+// nobody holding it. ivx-controller ruled the taking back on s-fd30baf8.)
 
 import (
 	"context"
@@ -141,10 +145,10 @@ func TestVAL_IT34ANoticeAfterHerDeath(t *testing.T) {
 	now, _ := r.hers()
 	_, hot := words(now, "too hot")
 	_, door := words(now, "open the door")
-	if !hot || !door {
-		t.Errorf("B: after her next start the notices list of hers %v: the machine's note there %v, her question there %v", ids(now), hot, door)
+	if !hot || door {
+		t.Errorf("B: after her next start the notices list of hers %v: the machine's note there %v (it is to stay), her earlier life's question there %v (it is to be gone)", ids(now), hot, door)
 	}
-	t.Logf("B: %v after her next start (%v after her death) the notices list %d of hers: the machine's note %v, her question %v: her start told nothing again and took nothing back",
+	t.Logf("B: %v after her next start (%v after her death) the notices list %d of hers: the machine's note %v, her earlier life's question %v: her start told nothing again, took back the question and left the note",
 		time.Since(started).Round(100*time.Millisecond), time.Since(killed).Round(100*time.Millisecond), len(now), hot, door)
 
 	// C. the note of six seconds ends by the notices' clock, though she who told it is dead and her next life never
@@ -171,14 +175,35 @@ func TestVAL_IT34ANoticeAfterHerDeath(t *testing.T) {
 			n.GetSensitivity() != npb.NoticeSensitivity_NoticeSensitivity_NOTICE_PUBLIC, n.GetLastsMs()/1000)
 	}
 
-	// D. a third life tells the machine's note anew, in other words: the notice of her first life is replaced.
-	life("say|hot|The machine I run on has cooled.")
-	m = r.until("the machine's note of her third life", func(m map[string]*npb.Notice) bool {
-		_, there := words(m, "has cooled")
-		return there
+	// D. a third life tells the machine's note anew, in other words: the notice of her first life is replaced. (It
+	// asks a question too, for E.)
+	third := life("say|hot|The machine I run on has cooled.;ask|door|May I open the door, the third time?")
+	m = r.until("the machine's note and the question of her third life", func(m map[string]*npb.Notice) bool {
+		_, cooled := words(m, "has cooled")
+		_, asked := words(m, "the third time")
+		return cooled && asked
 	})
 	if _, old := words(m, "too hot"); old || len(m) != 2 {
 		t.Errorf("D: a note of the same key in a later life did not replace the notice of her first: %v", ids(m))
 	}
 	t.Logf("D: a note of the same key in a later life replaced the notice of her first: the notices list %d of hers: %v", len(m), ids(m))
+
+	// E. CONTROL. Her third life is killed with its question listed. Her fourth asks under the same key at its very
+	// start: the list has the fourth's words, one question, and it is still there after three turns of her publisher.
+	third.Process.Signal(syscall.SIGKILL)
+	third.Wait()
+	life("ask|door|May I open the door, the fourth time?")
+	m = r.until("the question of her fourth life", func(m map[string]*npb.Notice) bool {
+		_, there := words(m, "the fourth time")
+		return there
+	})
+	time.Sleep(1500 * time.Millisecond)
+	m, _ = r.hers()
+	_, mine := words(m, "the fourth time")
+	_, earlier := words(m, "the third time")
+	_, cooled := words(m, "has cooled")
+	if !mine || earlier || !cooled || len(m) != 2 {
+		t.Errorf("E: her fourth life's question there %v (it is to stay), her third life's there %v (it is to be gone), the machine's note there %v (it is to stay): %v", mine, earlier, cooled, ids(m))
+	}
+	t.Logf("E: 1.5 s after her fourth life asked under the same key: its question listed %v, her third life's %v, the machine's note %v: the notices list %d of hers: %v", mine, earlier, cooled, len(m), ids(m))
 }

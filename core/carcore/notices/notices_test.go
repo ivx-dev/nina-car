@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,10 +21,12 @@ import (
 type standIn struct {
 	mu      sync.Mutex
 	down    bool
+	stuck   bool             // a Withdraw is not answered, though the notices answer everything else
 	refuse  ivx.PluginReason // not 0: what a Publish is answered with
 	profile string
 	calls   []string
 	notices []*pb.Notice
+	listed  []*pb.Notice  // what the notices list now: what was there before her, and what she published and did not withdraw
 	hold    chan struct{} // not nil: a Publish waits for it before it answers
 	rows    []string      // her log's rows
 	clock   float64
@@ -42,7 +45,7 @@ func (s *standIn) wire() Wire {
 			if s.down {
 				return nil, gone
 			}
-			return &pb.NoticesState{Profile: s.profile}, nil
+			return &pb.NoticesState{Profile: s.profile, Notices: append([]*pb.Notice(nil), s.listed...)}, nil
 		},
 		Publish: func(_ context.Context, n *pb.Notice) (*pb.NoticesAnswer, error) {
 			s.mu.Lock()
@@ -61,15 +64,17 @@ func (s *standIn) wire() Wire {
 				return &pb.NoticesAnswer{Reason: s.refuse}, nil
 			}
 			s.calls, s.notices = append(s.calls, "publish "+n.Id), append(s.notices, n)
+			s.listed = append(slices.DeleteFunc(s.listed, func(o *pb.Notice) bool { return o.Producer == n.Producer && o.Id == n.Id }), n)
 			return &pb.NoticesAnswer{Reason: ivx.PluginReason_PluginReason_PLUGIN_OK}, nil
 		},
 		Withdraw: func(_ context.Context, producer, key string) (*pb.NoticesAnswer, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if s.down {
+			if s.down || s.stuck {
 				return nil, gone
 			}
 			s.calls = append(s.calls, "withdraw "+producer+" "+key)
+			s.listed = slices.DeleteFunc(s.listed, func(o *pb.Notice) bool { return o.Producer == producer && o.Key == key })
 			return &pb.NoticesAnswer{Reason: ivx.PluginReason_PluginReason_PLUGIN_OK}, nil
 		},
 	}
@@ -115,7 +120,16 @@ func (s *standIn) set(f func()) {
 // running: a publisher on the stand-in, its clock at 1000 s and its retry by the test's hand (again).
 func running(t *testing.T) (*standIn, *Publisher, func()) {
 	t.Helper()
+	return runningWith(t, nil)
+}
+
+// runningWith: as running, with the notices as they are before her start (before: what they list, whether they answer).
+func runningWith(t *testing.T, before func(s *standIn)) (*standIn, *Publisher, func()) {
+	t.Helper()
 	s := &standIn{profile: "owner", clock: 1000, retry: make(chan time.Time)}
+	if before != nil {
+		before(s)
+	}
 	p := &Publisher{Wire: s.wire(),
 		Now: func() float64 { s.mu.Lock(); defer s.mu.Unlock(); return s.clock },
 		Log: func(kind string, d map[string]any) {
@@ -331,5 +345,142 @@ func TestAnIdAndWordsAsTheNoticesTakeThem(t *testing.T) {
 	}
 	if said("  It is done.  ") != "It is done." || said(strings.Repeat("a", 239)) != strings.Repeat("a", 239) {
 		t.Error("words that fit were changed")
+	}
+}
+
+// listedAs: a notice as the notices list it.
+func listedAs(producer, id, words string) *pb.Notice {
+	return &pb.Notice{Id: id, Key: id, Producer: producer, Profile: "owner", LastsMs: 100000, Words: words}
+}
+
+func (s *standIn) lists() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, n := range s.listed {
+		out = append(out, n.Producer+" "+n.Id+" "+n.Words)
+	}
+	return strings.Join(out, "; ")
+}
+
+// HER EARLIER LIFE'S QUESTIONS ARE TAKEN BACK AT HER START (ivx-controller's ruling on s-fd30baf8, 25 December 2026,
+// after the run with the real notices node: a question stayed listed for up to two minutes after her core was
+// killed: "at her start her publisher takes back her own notices that are questions (the key 'ask:'), one withdrawal
+// each, every other left to its life"). The notices list, from before her start: a question of hers, a question of
+// hers with an id too long for the notices (cut at its end), a note of hers that is no question, and another
+// producer's notice whose key looks like a question. Only the two questions of hers are withdrawn, once each, and her
+// log says why.
+func TestHerEarlierLifesQuestionsAreTakenBackAtHerStart(t *testing.T) {
+	long := ID("security/ask:" + strings.Repeat("a deed with a long name ", 4))
+	s, _, _ := runningWith(t, func(s *standIn) {
+		s.listed = []*pb.Notice{listedAs(Producer, "security/ask:door", "May I open the door?"), listedAs(Producer, "machine/hot", "Too hot."),
+			listedAs("radio", "radio/ask:station", "Which station?"), listedAs(Producer, long, "May I?"), listedAs(Producer, "home/task:7", "Done.")}
+	})
+	want := "withdraw nina security/ask:door; withdraw nina " + long
+	eventually(t, "her two questions withdrawn; asked "+s.said(), func() bool { return s.said() == want })
+	quiet(t, s, want)
+	if got := s.lists(); got != "nina machine/hot Too hot.; radio radio/ask:station Which station?; nina home/task:7 Done." {
+		t.Errorf("the notices list %q", got)
+	}
+	if rows := s.logged(); strings.Count(rows, "notice_gone") != 2 || !strings.Contains(rows, "notice_gone security/ask:door a question of her earlier life") {
+		t.Errorf("her log: %q", rows)
+	}
+}
+
+// BEFORE ANYTHING OF HER NEW LIFE IS TOLD, and tried again while the notices are away. They do not answer at her
+// start; a note of her new life waits, and one whose life ends meanwhile is lost and said so, as ever. When they
+// answer: first the earlier question is withdrawn, then the note is told.
+func TestTheTakingBackComesFirstAndIsTriedAgain(t *testing.T) {
+	s, p, again := runningWith(t, func(s *standIn) {
+		s.down = true
+		s.listed = []*pb.Notice{listedAs(Producer, "security/ask:door", "May I open the door?")}
+	})
+	p.Told(note("home/7", true)) // lives until 1060
+	brief := note("home/8", true)
+	brief.LastsMs = 5000 // until 1005
+	p.Told(brief)
+	again()
+	if got := s.said(); got != "" {
+		t.Fatalf("the notices are away and were asked: %q", got)
+	}
+	s.waiting(t)
+	s.set(func() { s.clock = 1010 })
+	again()
+	eventually(t, "the note whose life ended while they were away is lost, and her log says so", func() bool {
+		return strings.Contains(s.logged(), "notice_lost home/8 its life was over")
+	})
+	s.waiting(t)
+	s.set(func() { s.down = false })
+	again()
+	want := "withdraw nina security/ask:door; publish home/7"
+	eventually(t, "the earlier question withdrawn, then the note told; asked "+s.said(), func() bool { return s.said() == want })
+	quiet(t, s, want)
+}
+
+// CONTROL: A QUESTION OF HER NEW LIFE IS NEVER TAKEN BACK BY IT. Her new life asks under the same key as the one
+// her earlier life left listed, at once, before the notices have answered anything: the earlier one is withdrawn,
+// hers is told after it and stays. And the taking back is done once: whatever the notices list later under her
+// name, a question too, is hers now; a later note does not start it again.
+func TestAQuestionOfHerNewLifeIsNotTakenBack(t *testing.T) {
+	s, p, again := runningWith(t, func(s *standIn) {
+		s.down = true
+		s.listed = []*pb.Notice{listedAs(Producer, "security/ask:door", "May I open the door?")}
+	})
+	now := note("security/ask:door", true)
+	now.Words = "May I open the door now?"
+	p.Told(now)
+	s.waiting(t)
+	s.set(func() { s.down = false })
+	again()
+	want := "withdraw nina security/ask:door; publish security/ask:door"
+	eventually(t, "the earlier question withdrawn and hers told; asked "+s.said(), func() bool { return s.said() == want })
+	quiet(t, s, want)
+	if got := s.lists(); got != "nina security/ask:door May I open the door now?" {
+		t.Fatalf("the notices list %q", got)
+	}
+	p.Told(note("home/9", true))
+	want += "; publish home/9"
+	eventually(t, "a later note told", func() bool { return s.said() == want })
+	quiet(t, s, want)
+	if got := s.lists(); !strings.Contains(got, "May I open the door now?") {
+		t.Errorf("her question was taken back: the notices list %q", got)
+	}
+}
+
+func TestWhichIdsAreQuestions(t *testing.T) {
+	for id, want := range map[string]bool{"security/ask:door": true, "home/ask:": true, ID("home/ask:" + strings.Repeat("x", 80)): true,
+		"machine/hot": false, "home/task:ask:7": false, "ask:door": false, "home/done:7": false, "": false, "home/7": false} {
+		if question(id) != want {
+			t.Errorf("%q: a question %v, want %v", id, question(id), want)
+		}
+	}
+}
+
+// A TAKING BACK THAT WAS NOT ANSWERED IS NOT DONE, AND NOTHING IS TOLD BEFORE IT IS. The notices answer what they
+// list and would take a note, but a withdrawal gets no answer. Her new life has a question under the key of one her
+// earlier life left. Were hers told now, the withdrawal tried again would take HER question back (the late
+// withdrawal). So nothing is told; when the withdrawals are answered both earlier questions go, then hers is told,
+// and it is the one listed.
+func TestNothingIsToldBeforeTheTakingBackIsDone(t *testing.T) {
+	s, p, again := runningWith(t, func(s *standIn) {
+		s.stuck = true
+		s.listed = []*pb.Notice{listedAs(Producer, "security/ask:door", "May I open the door?"), listedAs(Producer, "security/ask:window", "And the window?")}
+	})
+	now := note("security/ask:door", true)
+	now.Words = "May I open the door now?"
+	p.Told(now)
+	again()
+	again()
+	if got := s.said(); got != "" {
+		t.Fatalf("a withdrawal was not answered, and the notices were told: %q", got)
+	}
+	s.waiting(t)
+	s.set(func() { s.stuck = false })
+	again()
+	want := "withdraw nina security/ask:door; withdraw nina security/ask:window; publish security/ask:door"
+	eventually(t, "both earlier questions withdrawn, then hers told; asked "+s.said(), func() bool { return s.said() == want })
+	quiet(t, s, want)
+	if got := s.lists(); got != "nina security/ask:door May I open the door now?" {
+		t.Errorf("the notices list %q", got)
 	}
 }
