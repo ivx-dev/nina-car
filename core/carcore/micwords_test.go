@@ -38,9 +38,15 @@ func TestEveryWhySheIsDeafHasItsWords(t *testing.T) {
 			t.Errorf("%s: %q, not the general sentence", why, w)
 		}
 	}
-	for why, w := range micWords {
-		if strings.Contains(w, "Tap me") && !map[string]bool{"TakenByCall": true, "TakenByMute": true, "InCall": true, "NotActivated": true}[why] {
-			t.Errorf("%s: %q asks for a tap, and a tap does not mend it", why, w)
+	for why, w := range micWords { // neither a tap nor her name reaches her in any of these states
+		if l := strings.ToLower(w); strings.Contains(l, "tap") || strings.Contains(l, "my name") {
+			t.Errorf("%s: %q asks for what does not mend it", why, w)
+		}
+	}
+	for why, want := range map[string]string{"TakenByCall": "A call is on, so I am not listening.", "InCall": "A call is on, so I am not listening.",
+		"TakenByMute": "The car's microphone was muted, so I stopped listening.", "NotActivated": "I am not listening."} { // the owner's
+		if w := deafWords(false, why); w != want {
+			t.Errorf("%s: %q, want %q", why, w, want)
 		}
 	}
 }
@@ -62,7 +68,7 @@ func TestHerStatusSaysWhySheIsDeaf(t *testing.T) {
 		t.Fatalf("CONTROL: nothing was told of her microphone, and her status says %q", w)
 	}
 	car.heard(false, "TakenByCall")
-	if w := deaf(); w != "The car took my microphone for a call. Tap me when you want me to listen again." {
+	if w := deaf(); w != "A call is on, so I am not listening." {
 		t.Fatalf("taken for a call: her status says %q", w)
 	}
 	car.heard(false, "InvalidValue")
