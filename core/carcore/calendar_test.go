@@ -45,6 +45,12 @@ type google struct {
 	projects []string    // x-goog-user-project of each read, "" when none
 	token    func() (int, string)
 	events   func(project string) (int, string)
+	// her tasks (tasks_test.go): what its two ends answer, how often they were asked, and the last asked of each
+	lists      func() (int, string)
+	tasks      func(list string) (int, string)
+	taskReads  int
+	tasksQuery url.Values
+	tasksHead  http.Header
 }
 
 func newGoogle(t *testing.T) *google {
@@ -74,6 +80,28 @@ func newGoogle(t *testing.T) *google {
 		w.WriteHeader(status)
 		fmt.Fprint(w, body)
 	})
+	g.lists = func() (int, string) { return 200, `{"items":[]}` }
+	g.tasks = func(string) (int, string) { return 200, `{"items":[]}` }
+	mux.HandleFunc("/tasks/v1/users/@me/lists", func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		g.taskReads++
+		g.tasksHead = r.Header.Clone()
+		f := g.lists
+		g.mu.Unlock()
+		status, body := f()
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	})
+	mux.HandleFunc("/tasks/v1/lists/{list}/tasks", func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		g.taskReads++
+		g.tasksQuery, g.tasksHead = r.URL.Query(), r.Header.Clone()
+		f := g.tasks
+		g.mu.Unlock()
+		status, body := f(r.PathValue("list"))
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	})
 	g.srv = httptest.NewServer(mux)
 	t.Cleanup(g.srv.Close)
 	return g
@@ -92,7 +120,7 @@ func signIn(t *testing.T, g *google, scopes []string, project string) (*googleCa
 	file := filepath.Join(t.TempDir(), "google-token.json")
 	writeSignIn(t, file, scopes, project)
 	cal := newGoogleCalendar(file)
-	cal.tokenURL, cal.apiURL = g.srv.URL+"/token", g.srv.URL+"/calendar/v3"
+	cal.tokenURL, cal.apiURL, cal.tasksURL = g.srv.URL+"/token", g.srv.URL+"/calendar/v3", g.srv.URL+"/tasks/v1"
 	return cal, file
 }
 

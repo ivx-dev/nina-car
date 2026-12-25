@@ -70,6 +70,7 @@ type googleCalendar struct {
 	file     string
 	tokenURL string
 	apiURL   string
+	tasksURL string // the account's tasks (tasks.go)
 	client   *http.Client
 	now      func() time.Time
 	wait     func(failures int) time.Duration // lookAfter, as the card's loop asks it (a test: its own, not to wait)
@@ -81,7 +82,7 @@ type googleCalendar struct {
 }
 
 func newGoogleCalendar(file string) *googleCalendar {
-	return &googleCalendar{file: file, tokenURL: googleTokenURL, apiURL: googleCalendarURL,
+	return &googleCalendar{file: file, tokenURL: googleTokenURL, apiURL: googleCalendarURL, tasksURL: googleTasksURL,
 		client: &http.Client{Timeout: calendarWait}, now: time.Now, wait: lookAfter}
 }
 
@@ -99,6 +100,17 @@ type grant struct {
 // calendar (a file that names no scopes at all is of an older setup: Google says), or when the person's choice,
 // kept beside it, leaves the calendar out (no choice kept: the calendar is in, as in her setup).
 func (g *googleCalendar) grant() (*grant, error) {
+	k, why := g.grantOf(calendarScope, chosenService)
+	if why != "" {
+		return nil, why
+	}
+	return k, nil
+}
+
+// grantOf reads the file for one of the account's services (the calendar, the tasks: tasks.go): the sign-in, or why
+// there is none for it, in the calendar's own four words (noSignInFile, noSignIn, notGranted, notChosen): scope is
+// what Google granted for it (and what begins with it), service its name in the person's kept choice.
+func (g *googleCalendar) grantOf(scope, service string) (*grant, noCalendar) {
 	st, err := os.Stat(g.file)
 	if err != nil {
 		return nil, noSignInFile
@@ -113,7 +125,7 @@ func (g *googleCalendar) grant() (*grant, error) {
 	}
 	granted := len(k.Scopes) == 0
 	for _, s := range k.Scopes {
-		granted = granted || strings.HasPrefix(s, calendarScope)
+		granted = granted || strings.HasPrefix(s, scope)
 	}
 	if !granted {
 		return nil, notGranted
@@ -125,14 +137,14 @@ func (g *googleCalendar) grant() (*grant, error) {
 		json.Unmarshal(b, &choice) == nil && choice.Services != nil {
 		chosen := false
 		for _, s := range *choice.Services {
-			chosen = chosen || s == chosenService
+			chosen = chosen || s == service
 		}
 		if !chosen {
 			return nil, notChosen
 		}
 	}
 	k.state = fmt.Sprintf("%d/%d", st.ModTime().UnixNano(), st.Size())
-	return &k, nil
+	return &k, ""
 }
 
 // signedIn: a sign-in with the calendar is in the file now. Whether Google still takes it, a read says.
@@ -208,6 +220,37 @@ func (g *googleCalendar) token(ctx context.Context, k *grant) (string, error) {
 	return g.access, nil
 }
 
+// get asks one of Google's ends (end: its name for an error's words) with the sign-in's access token: its status and
+// what it said. The person's own project carries the call (Nina's setup made it), as Nina Live sends it; a project
+// that may not carry it (just made, or no longer hers) is left out and the call asked again as the sign-in's own.
+func (g *googleCalendar) get(ctx context.Context, k *grant, access, end, address string) (int, []byte, error) {
+	ask := func(project string) (int, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return 0, nil, errors.New(end + ": no such address")
+		}
+		req.Header.Set("Authorization", "Bearer "+access)
+		if project != "" {
+			req.Header.Set("x-goog-user-project", project)
+		}
+		res, err := g.client.Do(req)
+		if err != nil {
+			return 0, nil, failed(end, err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(io.LimitReader(res.Body, calendarMostBytes))
+		if err != nil {
+			return 0, nil, failed(end, err)
+		}
+		return res.StatusCode, b, nil
+	}
+	status, body, err := ask(k.QuotaProject)
+	if err == nil && k.QuotaProject != "" && (status == http.StatusForbidden || status == http.StatusBadRequest) {
+		status, body, err = ask("")
+	}
+	return status, body, err
+}
+
 // read: the events of the primary calendar that touch [from, to), each occurrence of a repeated one by itself, by
 // their starts; all-day ones dated in loc. errNoCalendar when nobody is signed in; any other error: Google could
 // not be asked or did not give them.
@@ -225,30 +268,7 @@ func (g *googleCalendar) read(ctx context.Context, from, to time.Time, loc *time
 	q := url.Values{"singleEvents": {"true"}, "orderBy": {"startTime"}, "maxResults": {fmt.Sprint(calendarMostRead)},
 		"timeMin": {from.Format(time.RFC3339)}, "timeMax": {to.Format(time.RFC3339)},
 		"fields": {"items(status,summary,location,start,end)"}}
-	ask := func(project string) (int, []byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.apiURL+"/calendars/primary/events?"+q.Encode(), nil)
-		if err != nil {
-			return 0, nil, errors.New("google's calendar: no such address")
-		}
-		req.Header.Set("Authorization", "Bearer "+access)
-		if project != "" { // the person's own project carries the call (Nina's setup made it), as Nina Live sends it
-			req.Header.Set("x-goog-user-project", project)
-		}
-		res, err := g.client.Do(req)
-		if err != nil {
-			return 0, nil, failed("google's calendar", err)
-		}
-		defer res.Body.Close()
-		b, err := io.ReadAll(io.LimitReader(res.Body, calendarMostBytes))
-		if err != nil {
-			return 0, nil, failed("google's calendar", err)
-		}
-		return res.StatusCode, b, nil
-	}
-	status, body, err := ask(k.QuotaProject)
-	if err == nil && k.QuotaProject != "" && (status == http.StatusForbidden || status == http.StatusBadRequest) {
-		status, body, err = ask("") // that project may not carry it (just made, or no longer hers): the sign-in's own
-	}
+	status, body, err := g.get(ctx, k, access, "google's calendar", g.apiURL+"/calendars/primary/events?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}

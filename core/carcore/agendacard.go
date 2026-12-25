@@ -32,8 +32,9 @@ import (
 // that have not ended stand in the list with her timers, and the Calendar panel's read is answered with the days it
 // asks for. Where no calendar is signed in the node says so, as before: the account "not signed in", the list of
 // her timers alone, the panel's read taken and answered with no items and one sentence, as Live answers where
-// nothing keeps a calendar. Nothing keeps tasks in a car (her Google plugin is not ported): one sentence. No event
-// is added from a car. Her notes are her memory's and their three actions are still Nina Live's application's:
+// nothing keeps a calendar. The account's tasks likewise, READ (tasks.go): the Tasks panel's read is answered with
+// the account's lists and the open tasks of the one it asks for; where no task list is signed in, one sentence. No
+// event and no task is added from a car, and none is ticked. Her notes are her memory's and their three actions are still Nina Live's application's:
 // refused, and the page says they cannot be read in this car yet.
 
 // The ledger's id of the card (ivx manifests/addresses.yaml, agenda), its name and version as IVI Core has it
@@ -55,6 +56,8 @@ const (
 	calendarFailed  = "Your calendar could not be read just now." // Live's own words for it
 	noAddWords      = "Events cannot be added in this car yet."
 	noTasksWords    = "No task list is signed in."
+	tasksFailed     = "The task list does not answer." // the page's own words for it (ivx-hmi plugins/agenda)
+	noTaskChange    = "Tasks cannot be added or ticked in this car yet."
 	noNotesWords    = "Her notes cannot be read in this car yet."
 )
 
@@ -239,8 +242,49 @@ func (c *agendaCard) answer(path string, body []byte) (uint32, []byte, *np.PageE
 			c.beside(read)
 		}
 		return 200, []byte(`{"ok":true}`), nil
-	default: // her tasks: Live's "tasks" {list, lists, items, error}
-		e = map[string]any{"ev": "tasks", "list": q.List, "lists": []any{}, "items": []any{}, "error": noTasksWords}
+	default: // her tasks: Live's "tasks" {list, lists: [{id, title}], items: [{id, title, due, done}], error}
+		said := func(list string, lists []taskList, items []taskItem, why string) map[string]any {
+			e := map[string]any{"ev": "tasks", "list": list, "lists": lists, "items": items}
+			if why != "" {
+				e["error"] = why
+			}
+			for b, _ := json.Marshal(e); len(b) > pageBodyMost-2000 && len(items) > 0; b, _ = json.Marshal(e) {
+				items = items[:len(items)-1] // a page's event has a bound: the last ones are left out
+				e["items"], e["more"] = items, true
+			}
+			return e
+		}
+		if c.cal == nil || !c.cal.tasksSignedIn() {
+			e = said(q.List, []taskList{}, []taskItem{}, noTasksWords)
+			break
+		}
+		if a.Action != "tasks_read" { // the person's own touch, and still not a car's: nothing is changed, and it is said
+			c.log("page_refused", map[string]any{"plugin": agendaCardName, "path": route, "action": a.Action})
+			status, out := refusal(404, noTaskChange)
+			return status, out, nil
+		}
+		read := func() { // from Google: the panel waits for the event, not for the answer
+			ctx, cancel := context.WithTimeout(context.Background(), calendarWait)
+			defer cancel()
+			lists, chosen, items, err := c.cal.tasks(ctx, q.List)
+			e := said(chosen, lists, items, "")
+			switch {
+			case errors.Is(err, errNoTasks):
+				e = said(q.List, []taskList{}, []taskItem{}, noTasksWords)
+			case err != nil:
+				c.log("agenda_tasks", map[string]any{"read": "panel", "error": err.Error()})
+				e = said(q.List, []taskList{}, []taskItem{}, tasksFailed)
+			}
+			if ev := c.event(e); c.tell != nil {
+				c.tell(ev)
+			}
+		}
+		if c.beside == nil {
+			read()
+		} else {
+			c.beside(read)
+		}
+		return 200, []byte(`{"ok":true}`), nil
 	}
 	return 200, []byte(`{"ok":true}`), c.event(e)
 }
