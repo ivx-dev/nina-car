@@ -12,3 +12,10 @@ github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveCrashes | PORT_SUPERVIS
 github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveSheIsFirst | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
 github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveAnotherModel | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
 github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveInstalledLater | PORT_SUPERVISOR and PORT_PLUGIN are not set: no supervisor of Theia's and no web radio is built in this run | on the maintainer's machine, by nina-controller before a push that changes core/ (the two programs from ivx-hmi's Bazel build); in no CI
+
+# VAL-IT34's host run: her notices and her settings together, with ivx-hmi's real notices node as one more process in
+# a network of its own. The node is built by Bazel from ivx-hmi, which this run does not have: NOTICES_NODE and
+# NOTICES_CONFIG are not set. (Her side of both is tested here without the node: carcore/notices and the settings
+# page's own tests.)
+
+github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34NoticesAndSettingsTogether | NOTICES_NODE and NOTICES_CONFIG are not set: ivx-hmi's notices node is not built in this run | on the maintainer's machine, by nina-controller before a push that changes her notices or her settings (the node from ivx-hmi's Bazel build: @notices//apps/NoticesPlugin/main:notices); in no CI
