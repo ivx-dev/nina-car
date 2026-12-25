@@ -4,6 +4,5 @@ Copyright 2026 ibnHatab
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Her Qt view and her faces and scenes (qt/, assets/; from nina-kiosk, https://github.com/nina-ai-dev/nina-kiosk,
-Apache-2.0, with their history) were here until 25 December 2026 and live in ivx-hmi (nina-qt/). Her faces and
-scenes there (assets/personas/, assets/scenes/) are not covered by this licence: Claudia by anabology
-(https://claudia.gallery), AI-generated, under that character's own terms.
+Apache-2.0, with their history) were here until 25 December 2026 and live in ivx-hmi (nina-qt/), whose NOTICE names
+the terms of her faces and scenes.
