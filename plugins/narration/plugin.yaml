@@ -1,7 +1,8 @@
 name: narration
 id: 15                     # ivx manifests/addresses.yaml: the instance of its nodes
 version: 0.1.0             # Nina says the same (nina-car core/carcore/narrationcard.go)
-category: information
+category: skills
+description: what Nina did, and why
 targets: [ivx]
 needs: [ivx-view/2]
 served_by: nina            # its node is in her process: the plugin has a view and no process

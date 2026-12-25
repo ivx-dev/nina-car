@@ -1,7 +1,8 @@
 name: agenda
 id: 13                     # ivx manifests/addresses.yaml: the instance of its nodes
 version: 0.1.0             # Nina says the same
-category: information
+category: services/google
+description: what is in your calendar for the next two days
 targets: [ivx]
 needs: [ivx-view/2, web-view/1]
 served_by: nina            # its node is in her process: the plugin has a view and no process
