@@ -11,3 +11,7 @@ for p in ivx_plugin nina_port nina_timers nina_narration vehicle_observer nina_p
     mkdir -p "$1/system/$p"
     curl -fsSL --retry 3 -o "$1/system/$p/package.art" "https://raw.githubusercontent.com/ivx-dev/ivx/main/manifests/$p.art"
 done
+# system.notices, the car's notices (what she had to tell and her voice did not say goes there: carcore/notices): its
+# one source is the notices plugin's own model in ivx-hmi on main; a change of it is made there.
+mkdir -p "$1/system/notices"
+curl -fsSL --retry 3 -o "$1/system/notices/package.art" "https://raw.githubusercontent.com/ivx-dev/ivx-hmi/main/plugins/notices/system/notices/package.art"

@@ -37,6 +37,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
+	"github.com/nina-ai-dev/nina-car/core/carcore/notices"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
 )
@@ -67,6 +68,10 @@ type Options struct {
 	LogAge        time.Duration
 	LogRows       int64
 	LogBoundEvery time.Duration
+	// Notices: what she had to tell and her voice did not say (no key, no network, no voice) goes to the car's notices
+	// (carcore/notices: the node of ivx-hmi's notices plugin), which present it when the car's presenter asks. False
+	// (a car as it ships): to nobody, as before: her log and her panel's event "unsaid" have it.
+	Notices bool
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
@@ -119,11 +124,12 @@ type Car struct {
 	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
 	gate  *port.Gate       // her dialogue gate around every tool
 	ears  *sound.Sound
-	out   io.Closer       // her events' file (bounded.go)
-	car   *carstate.Watch // the car's state, from the platform's State Management
-	seats *cabin.Watch    // who sits where, from the Vehicle Observer
-	world *carworld.World // the car's world as a judging package's readings are answered from it
-	pages *pageDoor       // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
+	out   io.Closer          // her events' file (bounded.go)
+	told  *notices.Publisher // nil: her unsaid notes go to no notices (Options.Notices)
+	car   *carstate.Watch    // the car's state, from the platform's State Management
+	seats *cabin.Watch       // who sits where, from the Vehicle Observer
+	world *carworld.World    // the car's world as a judging package's readings are answered from it
+	pages *pageDoor          // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
 }
 
 // Paths of what she keeps, under her home.
@@ -208,6 +214,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	var cards atomic.Pointer[func(core.CardView)]
 	// Her moods (moods.go): off, unless her temperament's file is given and holds.
 	moods, temperament := moodsOf(o.Temperament, func(data map[string]any) { L.Append(now(), "sys", "moods", "", "", data, 1) })
+	var told *notices.Publisher
+	if o.Notices {
+		told = &notices.Publisher{Wire: askNotices(), Now: now,
+			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
+	}
 	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.SentWait,
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
@@ -239,6 +250,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		// of her ontology the plugin ships the one file her director's host reads (port/her.rows): named, not looked for
 		conf.Ontology = filepath.Join(rules.Root, "domains", "ontology")
 		conf.Domain = func(string) (nworld.Domain, error) { return cabinworld.New(fold.Look), nil }
+	}
+	if told != nil {
+		conf.Unsaid, conf.UnsaidGone = told.Told, told.Gone
 	}
 	k, err := core.Open(ctx, conf)
 	if err != nil {
@@ -388,7 +402,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	k.SetVoice(d)
 	// What she has to tell and her voice cannot say (no key, no network) is kept in words for the person (nina-core
 	// view and core/unsaid.go: her log's row, her panel's event "unsaid", Core.Unsaid): whether her mind is reached
-	// is her dialogue's status, which her core does not know. Shown by nobody in a car yet.
+	// is her dialogue's status, which her core does not know. With Options.Notices they go to the car's notices.
 	k.View.Reached = func() bool { return d.Status().Unreachable == "" }
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
 	// her panel's actions her dialogue does not know: a press on one of her cards, and who is here (the owner's)
@@ -430,7 +444,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
@@ -458,6 +472,9 @@ var coreActions = map[string]bool{"dnd": true, "dnd_spans": true}
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
 // configuration and no environment selects another source, so a product cannot read a stand-in's word.)
 var askCar = carstate.AskSM
+
+// askNotices: how the car's notices are asked. (For her tests alone, as askCar is.)
+var askNotices = notices.AskNotices
 
 // askSeats: who is asked who sits where: the Vehicle Observer. (For her tests alone, as askCar is.)
 var askSeats = cabin.AskObserver
@@ -508,6 +525,9 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	go c.K.Run(ctx, time.Second)
 	go c.keepLogBounded(ctx)
+	if c.told != nil {
+		go c.told.Run(ctx)
+	}
 	go c.car.Run(ctx) // the car's state, asked at her start and from then on
 	go c.seats.Run(ctx)
 	if c.ears != nil {
