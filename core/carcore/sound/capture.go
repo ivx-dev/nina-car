@@ -51,7 +51,7 @@ type ears struct {
 	told func(hearing bool, why string)
 	wake func() // the connection's loop looks again
 	none bool   // no service is named
-	conn bool   // the service has taken her registration, on the connection that stands (under mu)
+	away bool   // the connection to the service failed or ended, and none stands since (under mu)
 
 	mu      sync.Mutex
 	want    bool   // the person's switch
@@ -89,21 +89,22 @@ func (e *ears) switched(on bool) {
 	e.wake()
 }
 
-// before: why she does not hear before an answer: she has asked, or there is nobody to ask.
+// before: why she does not hear before an answer: she asks (at her start too, in the moment before the connection
+// stands: nothing has failed yet), or there is nobody to ask.
 func (e *ears) before() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.conn {
-		return "Asked"
+	if e.away {
+		return "ServiceAway"
 	}
-	return "ServiceAway"
+	return "Asked"
 }
 
 // connected: the service has taken her registration (she asks now, if she is to), or the connection is over: deaf at
 // once, and when it is back she asks again.
 func (e *ears) connected(on bool) {
 	e.mu.Lock()
-	e.conn = on
+	e.away = !on
 	e.mu.Unlock()
 	if !on {
 		e.is(false, "ServiceAway")

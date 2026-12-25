@@ -480,7 +480,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
 		record, play := sound.PipeWire()
-		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Capture: o.AudioCapture,
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Capture: o.AudioCapture, Heard: car.heard,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
