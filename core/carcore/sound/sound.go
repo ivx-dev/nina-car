@@ -4,6 +4,12 @@
 //
 // The car has no echo canceller yet. While she speaks, and a moment after, the microphone gives her silence, or she
 // would hear herself and answer. So she cannot be interrupted by voice (Config.Duplex lifts it, for headphones).
+//
+// How long after: her dialogue says when the last piece of a reply has come (Her.HomeVoiceOver), and the player's
+// stream says when the last sound of it has played; her microphone opens a tail after that (Config.Tail). Until her
+// dialogue has said so, a reply may go on: a pause inside her answer keeps her microphone shut as long as a piece may
+// still follow (idle), then the tail. Measured in an image without the word (ivx, 25 December 2026): her microphone
+// opened 1.1 to 1.5 s after her last sound, and a person who answered sooner lost the beginning of the sentence.
 package sound
 
 import (
@@ -24,10 +30,15 @@ const (
 	lead = 250 * time.Millisecond
 	// patience: how long she waits for her turn before she speaks unheard
 	patience = time.Second
-	// idle: this long without a piece of her voice, and the reply is over (the pieces come at most 250 ms early)
+	// idle: this long without a piece of her voice, and a reply whose end her dialogue has not told is over (the
+	// pieces come at most 250 ms early)
 	idle = 700 * time.Millisecond
-	// tail: the microphone stays silent this long after her voice (the room, and the sound card's buffers)
+	// tail: the microphone stays silent this long after her voice (the room, and the sound card's buffers), where
+	// Config.Tail says nothing else. Not measured with a real speaker in a cabin yet.
 	tail = 400 * time.Millisecond
+	// still: a piece of her voice with no sample over this (of 32767) is silence: the pause before her first word, the
+	// half second that ends each reply. Nothing of it comes back through her microphone.
+	still = 64
 )
 
 // Her: what of her dialogue this needs (dialogue.Dialogue: the device's own microphone and speaker, through its
@@ -36,6 +47,8 @@ type Her interface {
 	HomeMic(on bool)
 	HomeFrame(pcm []byte)
 	HomeVoice(sink func([]byte))
+	// HomeVoiceOver: over is called when the last piece of a reply has gone to HomeVoice's sink
+	HomeVoiceOver(over func())
 }
 
 type Config struct {
@@ -45,6 +58,8 @@ type Config struct {
 	Play     []string // plays s16le mono 24 kHz from its stdin
 	Focus    string   // ivx-audiod's socket; empty: no turn is asked for
 	Duplex   bool
+	// Tail: her microphone stays silent this long after the last sound of her voice has played; 0: 400 ms
+	Tail time.Duration
 	// Capture: her microphone reaches her only while the audio service has granted her a route (capture.go). Heard:
 	// what is so, at each change: whether she hears, and why not (nil: her log's row only).
 	Capture bool
@@ -64,12 +79,16 @@ type Sound struct {
 	turn  *turn
 	ears  *ears
 	voice *voice
-	// spoke: until when the microphone is silent for her own voice (Unix nanoseconds)
+	// quiet: until when the microphone is silent for her own voice (Unix nanoseconds)
 	quiet atomic.Int64
+	tail  time.Duration
 }
 
 func New(c Config) *Sound {
-	s := &Sound{c: c}
+	s := &Sound{c: c, tail: tail}
+	if c.Tail > 0 {
+		s.tail = c.Tail
+	}
 	if c.Focus != "" {
 		s.turn = &turn{path: c.Focus, log: c.Log, wake: make(chan struct{}, 1)}
 	}
@@ -118,8 +137,10 @@ func (s *Sound) Run(ctx context.Context) {
 	for t := time.NewTicker(200 * time.Millisecond); ; {
 		if _, v := s.c.Switches(); v != voiced {
 			if voiced = v; v {
+				s.c.Her.HomeVoiceOver(s.voice.over)
 				s.c.Her.HomeVoice(s.voice.take)
 			} else {
+				s.c.Her.HomeVoiceOver(nil)
 				s.c.Her.HomeVoice(nil)
 				s.voice.take(nil)
 			}
@@ -218,6 +239,79 @@ type player struct {
 	cancel context.CancelFunc
 	pieces chan []byte
 	over   *time.Timer
+	// Where this reply is, under mu. taken, written: the pieces handed to the player, and those it has; complete: her
+	// dialogue has said that none follows. played: until when what the player has plays: its stream runs on, so a
+	// piece plays after the one before it, or from now after a gap. sounded: the same for the last piece that was not
+	// silence (zero: none yet).
+	mu              sync.Mutex
+	taken, written  int
+	complete        bool
+	played, sounded time.Time
+}
+
+// put: a piece for the player; false: it does not take it.
+func (p *player) put(pcm []byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	select {
+	case p.pieces <- pcm:
+		p.taken++
+		return true
+	default:
+		return false
+	}
+}
+
+// silent: nothing in the piece that could come back through her microphone.
+func silent(pcm []byte) bool {
+	for i := 0; i+1 < len(pcm); i += 2 {
+		if v := int16(uint16(pcm[i]) | uint16(pcm[i+1])<<8); v > still || v < -still {
+			return false
+		}
+	}
+	return true
+}
+
+// wrote: the player has a piece.
+func (s *Sound) wrote(p *player, pcm []byte) {
+	now := time.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.written++
+	if p.played.Before(now) {
+		p.played = now
+	}
+	p.played = p.played.Add(time.Duration(len(pcm)/2) * time.Second / voiceRate)
+	if !silent(pcm) {
+		p.sounded = p.played
+	}
+	s.settle(p)
+}
+
+// settle: until when her microphone is silent for this reply, under p.mu. Her dialogue has said that the reply is
+// complete, and the player has all of it: a tail after the last of her sound has played, and no longer. Before that
+// the reply may go on: what take says stands (a piece came: idle, and a tail), and her microphone never opens before
+// the sound the player has is played and a tail has passed (a player that had to wait for its turn plays late).
+func (s *Sound) settle(p *player) {
+	if p.sounded.IsZero() {
+		return
+	}
+	until := p.sounded.Add(s.tail).UnixNano()
+	if p.complete && p.written == p.taken {
+		s.quiet.Store(until)
+		return
+	}
+	s.atLeast(until)
+}
+
+// atLeast: her microphone is silent until then, or longer.
+func (s *Sound) atLeast(until int64) {
+	for {
+		was := s.quiet.Load()
+		if until <= was || s.quiet.CompareAndSwap(was, until) {
+			return
+		}
+	}
 }
 
 // take: a piece of her voice as it is to be heard, or nil: what is held of it is dropped (she was cut).
@@ -250,19 +344,34 @@ func (v *voice) take(pcm []byte) {
 		if v.s.turn != nil {
 			v.s.turn.want(true)
 		}
-		p.pieces <- make([]byte, int(lead/time.Millisecond)*voiceRate/1000*2)
-		go v.s.run(ctx, cancel, p.pieces)
+		p.put(make([]byte, int(lead/time.Millisecond)*voiceRate/1000*2))
+		go v.s.run(ctx, cancel, p)
 	}
-	v.play.over.Reset(idle)
-	v.s.quiet.Store(time.Now().Add(idle + tail).UnixNano())
+	p := v.play
+	p.over.Reset(idle)
+	p.mu.Lock()
+	p.complete = false // a piece after her dialogue's word: the reply went on (it was paused, and plays its rest)
+	p.mu.Unlock()
+	v.s.atLeast(time.Now().Add(idle + v.s.tail).UnixNano())
 	level := 0.0
 	if v.s.c.Level != nil {
 		level = v.s.c.Level()
 	}
-	select {
-	case v.play.pieces <- v.loud.apply(pcm, level):
-	default: // the player does not take it: her voice is lost, her dialogue is not held up
+	p.put(v.loud.apply(pcm, level)) // not taken: her voice is lost, her dialogue is not held up
+}
+
+// over: her dialogue says that the last piece of the reply has come (Her.HomeVoiceOver): nothing of it follows.
+func (v *voice) over() {
+	v.mu.Lock()
+	p := v.play
+	v.mu.Unlock()
+	if p == nil { // its player has ended already (the pieces stopped for longer than idle): as take left it
+		return
 	}
+	p.mu.Lock()
+	p.complete = true
+	v.s.settle(p)
+	p.mu.Unlock()
 }
 
 func (v *voice) end() {
@@ -273,8 +382,9 @@ func (v *voice) end() {
 	}
 }
 
-func (s *Sound) run(ctx context.Context, cancel func(), pieces <-chan []byte) {
+func (s *Sound) run(ctx context.Context, cancel func(), p *player) {
 	defer cancel()
+	pieces := p.pieces
 	cmd := exec.CommandContext(ctx, s.c.Play[0], s.c.Play[1:]...)
 	cmd.WaitDelay = time.Second
 	in, err := cmd.StdinPipe()
@@ -283,17 +393,19 @@ func (s *Sound) run(ctx context.Context, cancel func(), pieces <-chan []byte) {
 	}
 	if err != nil {
 		s.c.Log("sound_voice", map[string]any{"error": err.Error()})
-		for range pieces { // until this reply is over
+		for b := range pieces { // until this reply is over
+			s.wrote(p, b[:0]) // nothing of it plays
 		}
 		return
 	}
 	if s.turn != nil && err == nil && !s.turn.await(ctx, patience) && ctx.Err() == nil {
 		s.c.Log("sound_turn", map[string]any{"late": patience.String()})
 	}
-	for p := range pieces {
-		if _, werr := in.Write(p); werr != nil && err == nil && ctx.Err() == nil {
+	for b := range pieces {
+		if _, werr := in.Write(b); werr != nil && err == nil && ctx.Err() == nil {
 			err = werr
 		}
+		s.wrote(p, b)
 	}
 	in.Close()
 	if werr := cmd.Wait(); err == nil && ctx.Err() == nil {
@@ -301,7 +413,23 @@ func (s *Sound) run(ctx context.Context, cancel func(), pieces <-chan []byte) {
 	}
 	if err != nil {
 		s.c.Log("sound_voice", map[string]any{"error": err.Error()})
+	} else if ctx.Err() == nil {
+		s.c.Log("sound_voice", p.ended(time.Now(), s.quiet.Load()))
 	}
+}
+
+// ended: her log's row of a reply that played to its end. told: her dialogue said that it was complete. open_ms: how
+// long after the last sound of it had played her microphone opens. player_ms: how long after the end of what it was
+// given the player ended, as this counts it: a player that began late, or holds sound longer than counted, shows here,
+// and that much of the tail is not there.
+func (p *player) ended(now time.Time, quiet int64) map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	row := map[string]any{"told": p.complete, "player_ms": now.Sub(p.played).Milliseconds()}
+	if !p.sounded.IsZero() {
+		row["open_ms"] = (quiet - p.sounded.UnixNano()) / int64(time.Millisecond)
+	}
+	return row
 }
 
 func wait(ctx context.Context, d time.Duration) {

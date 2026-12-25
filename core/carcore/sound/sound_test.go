@@ -20,7 +20,10 @@ type her struct {
 	mic    bool
 	frames [][]byte
 	sink   func([]byte)
+	over   func()
 }
+
+func (h *her) HomeVoiceOver(f func()) { h.mu.Lock(); h.over = f; h.mu.Unlock() }
 
 func (h *her) HomeMic(on bool)          { h.mu.Lock(); h.mic = on; h.mu.Unlock() }
 func (h *her) HomeVoice(f func([]byte)) { h.mu.Lock(); h.sink = f; h.mu.Unlock() }

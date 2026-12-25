@@ -105,6 +105,9 @@ type Options struct {
 	AudioCapture bool
 	// Duplex: she hears while she speaks (headphones, or an echo canceller before her microphone)
 	Duplex bool
+	// MicTail: her microphone stays silent this long after the last sound of her voice has played (sound.Config.Tail);
+	// 0: 400 ms. Not measured with a real speaker in a cabin yet.
+	MicTail time.Duration
 	// PanelGroup: her group may reach her panel too (its socket 0660): her view runs as another user than she
 	PanelGroup bool
 	// Temperament: her temperament's file (nina-core persona, the form of Nina Live's catalog/persona.yaml). Given,
@@ -480,7 +483,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
 		record, play := sound.PipeWire()
-		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Capture: o.AudioCapture, Heard: car.heard,
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
