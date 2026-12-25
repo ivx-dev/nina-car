@@ -105,6 +105,9 @@ type Options struct {
 	AudioCapture bool
 	// Duplex: she hears while she speaks (headphones, or an echo canceller before her microphone)
 	Duplex bool
+	// QuestionPage: her open questions are given to a page of the car's shell, and a press on it comes back
+	// (questionpage.go); off: the node is not there.
+	QuestionPage bool
 	// MicTail: her microphone stays silent this long after the last sound of her voice has played (sound.Config.Tail);
 	// 0: 400 ms. Not measured with a real speaker in a cabin yet.
 	MicTail time.Duration
@@ -458,6 +461,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 		serveSettings(ctx, a, door, d.PanelCall, d.Subscribe,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods)
+	}
+	// Her questions on a page of the shell, for when her own window is small (questionpage.go). Off in every image.
+	if asks := agent != nil && questionPageID != 0 && port.Serves(o.Plugins, questionPageName, questionPageID); o.QuestionPage && (asks || door != nil) {
+		var a *port.Agent
+		if asks {
+			a = agent
+		}
+		serveQuestions(ctx, a, door, k.OpenCards, d.PanelCall, d.Subscribe,
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	// Who sits where: the Vehicle Observer asked about once a second, and the fold that keeps the stays (cabin). Her
 	// log has whether the observer answers, its source's name and how many seats the car's map has: nothing of a

@@ -37,6 +37,12 @@ start; her log and events under `.local/`). Her panel's socket is her only door:
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
 `PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc,nosherpa ./...` runs her tests.
 
+`-question-page` (**off in every image**): her open questions are given to a page of the car's shell, for when her
+own window is small (`core/carcore/questionpage.go`): a read `/api/cards`, the same state told whole at each change,
+and one change, a press (`choice_answer`), which goes to her panel as a press in her own window does. Her core alone
+answers a question; the page decides nothing. The node's address in the car is not given yet (ivx's ledger): until
+then it is served only at her pages' own door (`-pages`, a desktop).
+
 ## Her microphone and her voice in the car
 
 With `-sound` she has both, through PipeWire's `pw-record` and `pw-play`, which run as her children and so in her unit.
