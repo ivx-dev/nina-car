@@ -171,7 +171,8 @@ func (s *Sound) record(ctx context.Context) error {
 	defer cmd.Wait()
 	defer cancel()
 	silence, buf := make([]byte, frame), make([]byte, frame)
-	shown := false // her status says her microphone is on
+	shown := false  // her status says her microphone is on
+	var under muted // what the microphone had while it was kept silent for her
 	for first := true; ; first = false {
 		if _, err := io.ReadFull(out, buf); err != nil {
 			return err
@@ -192,8 +193,12 @@ func (s *Sound) record(ctx context.Context) error {
 			continue
 		}
 		if !s.c.Duplex && time.Now().UnixNano() < s.quiet.Load() {
+			under.took(buf)
 			s.c.Her.HomeFrame(silence)
 		} else {
+			if row, ok := under.opened(); ok {
+				s.c.Log("sound_mute", row) // what the silence held, in numbers (mute.go)
+			}
 			s.c.Her.HomeFrame(buf)
 		}
 	}
