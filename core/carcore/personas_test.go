@@ -621,3 +621,42 @@ func TestWhereHerMoodsRunAStandInsMoodIsHeld(t *testing.T) {
 		t.Errorf("what she says she does: without moods %v, with them %v", does(false), does(true))
 	}
 }
+
+// NINA'S OWN VOICE ACROSS A START WITH A STAND-IN HERE (claudia's look in her guest of ivx-hmi 2c6d464 / nina-car
+// e5941dc): her voice is her voice model's own; the owner chooses Elio, her prefs now hold his voice; her core starts
+// again (a car's every ignition), Elio still here; the owner chooses Nina: she speaks in her own, not in his.
+// CONTROL: before anyone stood in, her voice is the one her prefs hold.
+func TestNinaComesBackInHerOwnVoiceAfterAStartWithAStandInHere(t *testing.T) {
+	root := t.TempDir()
+	persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
+	path := filepath.Join(t.TempDir(), "persona.json")
+	open := func(d *fakeDialogue, prefsVoice string) *personaHost {
+		h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina, riding along in the car.", nil, path, []string{root}, prefsVoice)
+		h.start()
+		return h
+	}
+	d := &fakeDialogue{}
+	h := open(d, "") // her voice model's own
+	if ok, err := h.Action("persona", "elio"); !ok || err != nil {
+		t.Fatalf("persona elio: %v %v", ok, err)
+	}
+	if d.voice != "Enceladus" {
+		t.Fatalf("Elio's voice %q", d.voice)
+	}
+	d2 := &fakeDialogue{}
+	h2 := open(d2, d.voice) // started again: her prefs hold the voice of who was here, his
+	if ok, err := h2.Action("persona", "nina"); !ok || err != nil {
+		t.Fatalf("persona nina: %v %v", ok, err)
+	}
+	if d2.voice != "" {
+		t.Errorf("Nina back after a start with Elio here speaks in %q, not her own", d2.voice)
+	}
+
+	path = filepath.Join(t.TempDir(), "persona.json") // CONTROL: nothing kept yet, her prefs' voice is hers
+	d3 := &fakeDialogue{}
+	h3 := open(d3, "Kore")
+	h3.Action("persona", "elio")
+	if h3.Action("persona", "nina"); d3.voice != "Kore" {
+		t.Errorf("CONTROL: Nina's voice before anyone stood in %q, not her prefs' Kore", d3.voice)
+	}
+}

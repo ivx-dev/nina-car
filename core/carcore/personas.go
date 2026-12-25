@@ -218,9 +218,15 @@ func newPersonaHost(d personaDialogue, asksAs func() string, charter string, plu
 	nina := &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
 	h := &personaHost{reg: personas.NewRegistry(nina, personaDirs(roots)), d: d, asksAs: asksAs, charter: charter, plugins: plugins, path: path}
 	h.system = withPlugins(charter, plugins)
-	h.k.NinaVoice = ninaVoice
+	h.k.NinaVoice = ninaVoice // her voice as her prefs hold it: hers, as long as nobody has stood in yet
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &h.k)
+		// once kept, the kept is hers, also an empty nina_voice (her voice model's own, left out of the file): her prefs
+		// then hold the voice of whoever was here last, at a start with a stand-in here a stand-in's (claudia's look in
+		// her guest of 2c6d464/e5941dc: Nina came back in her stand-in's voice, and kept it)
+		var k kept
+		if json.Unmarshal(b, &k) == nil {
+			h.k = k
+		}
 	}
 	for _, e := range h.reg.Errors {
 		d.Log("persona_error", map[string]any{"err": e})
