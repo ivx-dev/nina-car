@@ -49,6 +49,8 @@ type Her interface {
 	HomeVoice(sink func([]byte))
 	// HomeVoiceOver: over is called when the last piece of a reply has gone to HomeVoice's sink
 	HomeVoiceOver(over func())
+	// HomeMissedStart: what her microphone hears now began before it could hear (mute.go: missed_start)
+	HomeMissedStart()
 }
 
 type Config struct {
@@ -218,6 +220,9 @@ func (s *Sound) record(ctx context.Context) error {
 			s.c.Her.HomeFrame(silence)
 		} else {
 			if row, ok := under.opened(); ok {
+				if row["missed_start"] == true { // before the first frame she hears of it
+					s.c.Her.HomeMissedStart()
+				}
 				s.c.Log("sound_mute", row) // what the silence held, in numbers (mute.go)
 			}
 			s.c.Her.HomeFrame(buf)

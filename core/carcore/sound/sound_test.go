@@ -21,7 +21,10 @@ type her struct {
 	frames [][]byte
 	sink   func([]byte)
 	over   func()
+	missed int // HomeMissedStart, counted
 }
+
+func (h *her) HomeMissedStart() { h.mu.Lock(); h.missed++; h.mu.Unlock() }
 
 func (h *her) HomeVoiceOver(f func()) { h.mu.Lock(); h.over = f; h.mu.Unlock() }
 

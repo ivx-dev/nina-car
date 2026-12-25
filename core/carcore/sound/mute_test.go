@@ -30,16 +30,22 @@ func TestWhatTheSilenceHeld(t *testing.T) {
 		parts            []part
 		muted, loud, cut int
 		peak             float64
+		missed           bool // missed_start: a sound began under the silence and was going on when it opened
 	}{
-		{"quiet all along", []part{q(100)}, 2000, 0, 0, 0.01},
-		{"a sentence began 300 ms before it opened", []part{q(85), L(15)}, 2000, 300, 300, 0.5},
-		{"the sound paused 80 ms before it opened: still going on", []part{q(66), L(30), q(4)}, 2000, 600, 680, 0.5},
-		{"the sound ended 120 ms before it opened: nothing cut", []part{q(64), L(30), q(6)}, 2000, 600, 0, 0.5},
-		{"a pause of 100 ms inside the sentence does not end it", []part{q(75), L(10), q(5), L(10)}, 2000, 400, 500, 0.5},
-		{"a pause of 240 ms: the sentence began after it", []part{q(68), L(10), q(12), L(10)}, 2000, 400, 200, 0.5},
-		{"loud all along: the last 1.1 s are counted, no more", []part{L(200)}, 4000, 1100, 1100, 0.5},
-		{"her own voice early in a long silence is not in the last 1.1 s", []part{L(100), q(60)}, 3200, 0, 0, 0.01},
-		{"shorter than 1.1 s", []part{L(3), q(2), L(5)}, 200, 160, 200, 0.5},
+		{"quiet all along", []part{q(100)}, 2000, 0, 0, 0.01, false},
+		{"a sentence began 300 ms before it opened", []part{q(85), L(15)}, 2000, 300, 300, 0.5, true},
+		{"the sound paused 80 ms before it opened: still going on", []part{q(66), L(30), q(4)}, 2000, 600, 680, 0.5, true},
+		{"the sound ended 120 ms before it opened: nothing cut", []part{q(64), L(30), q(6)}, 2000, 600, 0, 0.5, false},
+		{"a pause of 100 ms inside the sentence does not end it", []part{q(75), L(10), q(5), L(10)}, 2000, 400, 500, 0.5, true},
+		{"a pause of 240 ms: the sentence began after it", []part{q(68), L(10), q(12), L(10)}, 2000, 400, 200, 0.5, true},
+		{"loud all along: the last 1.1 s are counted, no more; the cabin's, no beginning", []part{L(200)}, 4000, 1100, 1100, 0.5, false},
+		{"her own voice early in a long silence is not in the last 1.1 s", []part{L(100), q(60)}, 3200, 0, 0, 0.01, false},
+		{"shorter than 1.1 s, loud when the silence began: no beginning found", []part{L(3), q(2), L(5)}, 200, 160, 200, 0.5, false},
+		{"cut for 100 ms: a beginning missed", []part{q(95), L(5)}, 2000, 100, 100, 0.5, true},
+		{"cut for 80 ms: under the floor", []part{q(96), L(4)}, 2000, 80, 80, 0.5, false},
+		{"it began less than a pause after the last second began: no beginning found", []part{q(50), L(50)}, 2000, 1000, 1000, 0.5, false},
+		{"it began just after a pause at the last second's beginning", []part{q(55), L(45)}, 2000, 900, 900, 0.5, true},
+		{"her voice, 100 ms, then a person: one sound with hers, not told apart", []part{L(80), q(5), L(15)}, 2000, 1000, 1100, 0.5, false},
 	} {
 		var m muted
 		for _, p := range c.parts {
@@ -52,6 +58,9 @@ func TestWhatTheSilenceHeld(t *testing.T) {
 		row, ok := m.opened()
 		if !ok || row["muted_ms"] != c.muted || row["loud_ms"] != c.loud || row["cut_ms"] != c.cut || row["peak"] != c.peak {
 			t.Errorf("%s: %v (%v), want muted %d, loud %d, cut %d, peak %v", c.name, row, ok, c.muted, c.loud, c.cut, c.peak)
+		}
+		if said, there := row["missed_start"]; (said == true) != c.missed || there && !c.missed {
+			t.Errorf("%s: missed_start %v (there %v), want %v", c.name, said, there, c.missed)
 		}
 		if row, ok := m.opened(); ok {
 			t.Errorf("%s: a second row with nothing kept silent since: %v", c.name, row)

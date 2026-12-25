@@ -16,6 +16,15 @@ import (
 //	cut_ms    how long the sound that was still going on when it opened had gone on already: the beginning of a
 //	          sentence that fell under the silence (0: it was quiet when it opened)
 //	peak      the loudest sample of that last second, of full scale
+//	missed_start  true, and only then there: a sound BEGAN under the silence and was still going on when the
+//	          microphone opened: cut_ms at least 100 (beganOver), and its beginning found inside that last second (a
+//	          pause before it). Then her dialogue is told (Her.HomeMissedStart): if it is a person speaking, their
+//	          turn lacks its beginning. A sound that was there all through that second is the cabin's (the radio,
+//	          the road), not a sentence's beginning: not said.
+//
+// What a level cannot tell: speech from music (a beat that rises in the last half second is said too), and, where
+// her microphone hears her own voice, a person who begins less than a pause (200 ms) after her last sound from her
+// voice itself: then the sound is one with hers, reaches back through that second, and is NOT said.
 //
 // Loud is a frame with a sample over 2 per cent of full scale (loudOver). Where her microphone hears her own voice (a car's
 // speakers, no headphones) her last words are loud too: there loud_ms counts them, and cut_ms is an upper bound
@@ -24,6 +33,7 @@ const (
 	loudOver  = 655                    // of 32767 (2 per cent of full scale): a frame with a sample over it is loud
 	pause     = 200 * time.Millisecond // a quiet this long ends a sound
 	stillOn   = 100 * time.Millisecond // loud this shortly before the opening: it was still going on
+	beganOver = 100 * time.Millisecond // a sound cut for at least this long is a beginning missed (missed_start)
 	frameTime = 20 * time.Millisecond  // one frame of her microphone (frame bytes)
 	lastOnes  = int((idle + tail) / frameTime)
 )
@@ -62,7 +72,7 @@ func (m *muted) opened() (row map[string]any, ok bool) {
 	over := int16(loudOver)
 	loud, peak := 0, int16(0)
 	cut, quiet, on := 0, 0, false // walking back from the newest frame
-	walking := true
+	walking, began := true, false // began: the walk came to the pause before the sound that was going on
 	for back := 0; back < n; back++ {
 		p := m.last[(m.frames-1-back)%lastOnes]
 		if p > peak {
@@ -80,7 +90,7 @@ func (m *muted) opened() (row map[string]any, ok bool) {
 		case !on && time.Duration(back+1)*frameTime >= stillOn:
 			walking = false // it was quiet when the microphone opened
 		case on && time.Duration(quiet+1)*frameTime >= pause:
-			walking = false // the sound that was going on began after this pause
+			walking, began = false, true // the sound that was going on began after this pause
 		default:
 			quiet++
 		}
@@ -90,6 +100,9 @@ func (m *muted) opened() (row map[string]any, ok bool) {
 		"loud_ms":  loud * int(frameTime/time.Millisecond),
 		"cut_ms":   cut * int(frameTime/time.Millisecond),
 		"peak":     float64(int(float64(peak)/32767*100+0.5)) / 100,
+	}
+	if began && time.Duration(cut)*frameTime >= beganOver {
+		row["missed_start"] = true
 	}
 	*m = muted{}
 	return row, true

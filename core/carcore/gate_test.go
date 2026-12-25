@@ -76,6 +76,52 @@ func TestHerVoicesToolsAreBehindHerGate(t *testing.T) {
 	}
 }
 
+// A TURN WHOSE BEGINNING HER MICROPHONE MISSED (sound: missed_start, said by her dialogue on the turn's event): the
+// event goes to her gate whole, and her log's claim for a deed asked in that turn says so. THE DEED IS DONE AS TODAY:
+// the fact is counted before anything decides by it (ivx-controller, 25 December 2026: 'measure before it decides').
+// CONTROL: the next turn, heard whole: its claim does not carry the word.
+func TestHerLogSaysWhichDeedWasAskedInATurnCutAtItsBeginning(t *testing.T) {
+	called := 0
+	tool := port.VoiceTool{Name: "hvac_set", Parameters: map[string]any{"type": "object", "properties": map[string]any{}},
+		Call: func(context.Context, map[string]any) (string, string) { called++; return "done", "" }}
+	var claims []map[string]any
+	gate := port.NewGate(func(kind, _ string, data any) {
+		if kind == "claim" {
+			claims = append(claims, data.(map[string]any))
+		}
+	}, nil)
+	ts := pluginTools(gate, []port.VoiceTool{tool})
+	events := make(chan map[string]any, 2)
+	done := make(chan struct{})
+	seen := make(chan struct{}, 2)
+	go func() {
+		defer close(done)
+		followTurns(context.Background(), events, func(e map[string]any) { gate.G.Observe(e); seen <- struct{}{} },
+			func(string) bool { return true },
+			func(string, string, func()) (bool, string) { return false, "" }, func(string, string) {})
+	}()
+	turn := func(e map[string]any) { events <- e; <-seen }
+	turn(map[string]any{"ev": "turn", "turn": "1", "text": "side to 18 degrees please", "missed_start": true})
+	args := func(words string) map[string]any {
+		return map[string]any{"act": "request", "evidence": words, dialoguegate.SaidTo: dialoguegate.AddressedHer}
+	}
+	if r := ts.Funcs["hvac_set"](context.Background(), args("side to 18 degrees please")); called != 1 || r["status"] != "done" {
+		t.Errorf("the cut turn's deed: called %d, %v", called, r)
+	}
+	turn(map[string]any{"ev": "turn", "turn": "2", "text": "and the fan a little lower"})
+	if r := ts.Funcs["hvac_set"](context.Background(), args("and the fan a little lower")); called != 2 || r["status"] != "done" {
+		t.Errorf("the whole turn's deed: called %d, %v", called, r)
+	}
+	close(events)
+	<-done
+	if len(claims) != 2 || claims[0]["missed_start"] != true {
+		t.Fatalf("her log's claims: %v", claims)
+	}
+	if _, said := claims[1]["missed_start"]; said {
+		t.Errorf("CONTROL: the whole turn's claim carries the word: %v", claims[1])
+	}
+}
+
 // Her core in the car has the car's table of seats: without one her rules are told nobody's role with a yes, and no
 // yes counts (port: TestInTheCarAsItIsTheSpeakersYesCounts has both).
 func TestHerCoreInTheCarHasTheCarsSeats(t *testing.T) {

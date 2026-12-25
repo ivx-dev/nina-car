@@ -48,7 +48,9 @@ so she asks for it before her first word, and the music goes down while she spea
   voice. `-duplex` lifts that, for headphones. It opens again 0.4 s after the last sound of a reply has played
   (`-mic-tail`; not measured with a real speaker in a cabin yet): a person who answers sooner loses the beginning of
   the sentence. Her log says for each reply when it opened (`sound_voice`) and what her microphone held while it was
-  shut (`sound_mute`).
+  shut (`sound_mute`). When a sound began under that silence and was still going on at the opening, the row has
+  `missed_start`, her dialogue marks the person's turn that follows at once, and her log's claim for a deed asked in
+  that turn says so too. It is counted only: such a turn is read as any other until her rules have a reading for it.
 - `-audio-capture` (with `-audio-port`; **off in every image**): her microphone reaches her only while the audio
   service has granted her a route for it (IVX-AUD 9, ivx-hmi `audio/Capture.h`; `core/carcore/sound/capture.go`).
   Without a grant she is deaf and her status says her microphone is off; taken from her by a call, the car's mute or
