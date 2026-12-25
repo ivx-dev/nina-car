@@ -19,6 +19,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	np "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/nina_page"
 )
 
@@ -180,7 +181,7 @@ func TestAtHerOwnDoorTheQuestionsPageIsToldFromTheBeginning(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cc.Close()
-	c, done := context.WithTimeout(metadata.AppendToOutgoingContext(ctx, "plugin", "0"), 10*time.Second)
+	c, done := context.WithTimeout(metadata.AppendToOutgoingContext(ctx, "plugin", fmt.Sprint(questionPageID)), 10*time.Second)
 	defer done()
 	s, err := cc.NewStream(c, &grpc.StreamDesc{ServerStreams: true}, "/"+doorService+"/Events")
 	if err != nil {
@@ -340,4 +341,37 @@ func TestHerRealQuestionIsOnThePageAndAPressAnswersIt(t *testing.T) {
 			t.Errorf("another action: %d %s", status, body)
 		}
 	})
+}
+
+// In a car the page is the plugin the ledger names, and hers only when that plugin is installed and says that its
+// node is hers (ivx manifests/addresses.yaml: {id: 26, name: nina-question}; the row agreed on s-fd30baf8, 25
+// December 2026): by another id, under another name, or served by somebody else, she does not serve it.
+func TestInACarTheQuestionsPageIsThePluginTheLedgerNames(t *testing.T) {
+	if questionPageID != 26 || questionPageName != "nina-question" {
+		t.Fatalf("the page is %q, id %d: the ledger's row says nina-question, 26", questionPageName, questionPageID)
+	}
+	installed := func(dir, yaml string) string {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, "plugin.yaml"), []byte(yaml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	for _, c := range []struct {
+		what, dir, yaml string
+		want            bool
+	}{
+		{"the ledger's plugin, served by her", "nina-question", "id: 26\nname: nina-question\nserved_by: nina\n", true},
+		{"CONTROL: another id", "nina-question", "id: 16\nname: nina-question\nserved_by: nina\n", false},
+		{"CONTROL: not said to be hers", "nina-question", "id: 26\nname: nina-question\n", false},
+		{"CONTROL: the name it had before the ledger", "questions", "id: 26\nname: questions\nserved_by: nina\n", false},
+		{"CONTROL: nothing installed", "settings", "id: 16\nname: settings\nserved_by: nina\n", false},
+	} {
+		if got := port.Serves([]string{installed(c.dir, c.yaml)}, questionPageName, questionPageID); got != c.want {
+			t.Errorf("%s: served %v, want %v", c.what, got, c.want)
+		}
+	}
 }

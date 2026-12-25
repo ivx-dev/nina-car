@@ -463,7 +463,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods)
 	}
 	// Her questions on a page of the shell, for when her own window is small (questionpage.go). Off in every image.
-	if asks := agent != nil && questionPageID != 0 && port.Serves(o.Plugins, questionPageName, questionPageID); o.QuestionPage && (asks || door != nil) {
+	if asks := agent != nil && port.Serves(o.Plugins, questionPageName, questionPageID); o.QuestionPage && (asks || door != nil) {
 		var a *port.Agent
 		if asks {
 			a = agent

@@ -40,8 +40,9 @@ with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/bu
 `-question-page` (**off in every image**): her open questions are given to a page of the car's shell, for when her
 own window is small (`core/carcore/questionpage.go`): a read `/api/cards`, the same state told whole at each change,
 and one change, a press (`choice_answer`), which goes to her panel as a press in her own window does. Her core alone
-answers a question; the page decides nothing. The node's address in the car is not given yet (ivx's ledger): until
-then it is served only at her pages' own door (`-pages`, a desktop).
+answers a question; the page decides nothing. In a car she serves it as the plugin the ledger names (id 26,
+`nina-question`), and only when that plugin is installed and says `served_by: nina`; no image has such a plugin yet. On
+a desktop it is at her pages' own door (`-pages`).
 
 ## Her microphone and her voice in the car
 

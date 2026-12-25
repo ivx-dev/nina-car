@@ -40,8 +40,12 @@ import (
 //
 // Behind -question-page, off: without it the node is not there.
 const (
-	questionPageID      = 0 // ivx manifests/addresses.yaml: NOT GIVEN YET (ivx-plugin's to say); 0: served at no address
-	questionPageName    = "questions"
+	// The ledger's id of the page and its name as IVI Core has it (ivx manifests/addresses.yaml, the row ivx-plugin
+	// gave and ivx-controller agreed to on s-fd30baf8, 25 December 2026: {id: 26, name: nina-question, prefix:
+	// question, package: system.nina_question}; the package is the row's label, as her settings page's is: the model
+	// served is the pages', system.nina_page).
+	questionPageID      = 26
+	questionPageName    = "nina-question"
 	questionPageVersion = "0.1.0"
 	questionCards       = "/api/cards"
 )
