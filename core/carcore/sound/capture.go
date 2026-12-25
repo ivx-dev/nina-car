@@ -85,37 +85,31 @@ func (e *ears) switched(on bool) {
 	if on {
 		e.held = ""
 	}
-	e.mu.Unlock()
+	// why she does not hear before an answer: she asks (at her start too, in the moment before the connection
+	// stands: nothing has failed yet), or there is nobody to ask. Said before mu is given back: the service's loop
+	// asks as soon as she is to, and its grant is after this.
 	switch {
 	case !on:
-		e.is(false, "Off")
+		e.set(false, "Off")
 	case e.none:
-		e.is(false, "NoService")
+		e.set(false, "NoService")
+	case e.away:
+		e.set(false, "ServiceAway")
 	default:
-		e.is(false, e.before())
+		e.set(false, "Asked")
 	}
+	e.mu.Unlock()
 	e.wake()
-}
-
-// before: why she does not hear before an answer: she asks (at her start too, in the moment before the connection
-// stands: nothing has failed yet), or there is nobody to ask.
-func (e *ears) before() string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.away {
-		return "ServiceAway"
-	}
-	return "Asked"
 }
 
 // connected: the service has taken her registration (she asks now, if she is to), or the connection is over: deaf at
 // once, and when it is back she asks again.
 func (e *ears) connected(on bool) {
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.away = !on
-	e.mu.Unlock()
 	if !on {
-		e.is(false, "ServiceAway")
+		e.set(false, "ServiceAway")
 	}
 }
 
@@ -144,15 +138,23 @@ func (e *ears) lost(reason string) (again bool) {
 		return true
 	}
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.held = reason
-	e.mu.Unlock()
-	e.is(false, reason)
+	e.set(false, reason)
 	return false
 }
 
-// is: what is so now. Switched off, it is off whatever was granted; taken from her, the why is what took it.
+// is: what is so now.
 func (e *ears) is(hearing bool, why string) {
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.set(hearing, why)
+}
+
+// set: what is so now, under mu. Switched off, it is off whatever was granted; taken from her, the why is what took
+// it. A change is logged and told before mu is given back: her switch is read in one goroutine and the service is
+// heard in another, and what was told last must be what is so (neither the log nor Heard comes back here).
+func (e *ears) set(hearing bool, why string) {
 	switch {
 	case !e.want:
 		hearing, why = false, "Off"
@@ -162,11 +164,9 @@ func (e *ears) is(hearing bool, why string) {
 		why = e.held
 	}
 	if e.said && e.hearing == hearing && e.why == why {
-		e.mu.Unlock()
 		return
 	}
 	e.said, e.hearing, e.why = true, hearing, why
-	e.mu.Unlock()
 	e.log("sound_capture", map[string]any{"hearing": hearing, "why": why})
 	if e.told != nil {
 		e.told(hearing, why)

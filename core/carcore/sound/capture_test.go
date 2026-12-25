@@ -3,6 +3,7 @@ package sound
 import (
 	"fmt"
 	"net"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -359,4 +360,35 @@ func TestHerMicrophoneIsAskedForAfterHerStreamIsRegistered(t *testing.T) {
 		t.Errorf("her stream's registration refused, and she asked for her microphone: %s", refused.seen())
 	}
 	deaf(t, r2, "her stream not registered")
+}
+
+// THE PERSON'S SWITCH AND A GRANT THAT CROSSES IT (found by a suite run under load, 25 December 2026: told
+// [true, false Asked], and she stayed deaf with a route granted). Her switch is read in one goroutine and the
+// service is heard in another: the service's loop asks as soon as she is to, and its grant can come before the
+// switch has said 'Asked'. What is so, and what was told last, must then be the grant: 'Asked' is before it.
+func TestTheSwitchAndAGrantThatCrossesIt(t *testing.T) {
+	for i := range 20000 {
+		var (
+			mu   sync.Mutex
+			told []string
+		)
+		e := &ears{log: func(string, map[string]any) {}, wake: func() {},
+			told: func(hearing bool, why string) { mu.Lock(); told = append(told, fmt.Sprint(hearing, why)); mu.Unlock() }}
+		granted := make(chan struct{})
+		go func() { // the service's loop: she is to ask, it asks, the grant comes
+			for !e.wanted() {
+				runtime.Gosched()
+			}
+			e.is(true, "")
+			close(granted)
+		}()
+		e.switched(true)
+		<-granted
+		mu.Lock()
+		last := told[len(told)-1]
+		mu.Unlock()
+		if !e.hears() || last != "true" {
+			t.Fatalf("round %d: granted, she hears %v and was told %v", i, e.hears(), told)
+		}
+	}
 }
