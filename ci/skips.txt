@@ -20,3 +20,10 @@ github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveInstalledLater | PORT_S
 
 github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34NoticesAndSettingsTogether | NOTICES_NODE and NOTICES_CONFIG are not set: ivx-hmi's notices node is not built in this run | on the maintainer's machine, by nina-controller before a push that changes her notices or her settings (the node from ivx-hmi's Bazel build: @notices//apps/NoticesPlugin/main:notices); in no CI
 github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34ANoticeAfterHerDeath | NOTICES_NODE and NOTICES_CONFIG are not set: ivx-hmi's notices node is not built in this run | on the maintainer's machine, by nina-controller before a push that changes her notices (the node from ivx-hmi's Bazel build: @notices//apps/NoticesPlugin/main:notices); in no CI
+
+# EXP-T15's driver has a control of its own that must FAIL: the stand-in window admits a second pick of one choice.
+# It runs only when asked (T15_PLANTED), once when the driver changes. (The driver itself runs here against its
+# stand-in window, TestEXP_T15TheOneRunHerCoreAndL8; with ivx-hmi's real window, tests/dial dial_host --lines, it
+# runs where DIAL_LINES is set.)
+
+github.com/nina-ai-dev/nina-car/core/carcore TestEXP_T15TheOneRunFindsAChoiceAdmittedTwice | T15_PLANTED is not set: a run that must FAIL (the stand-in admits a second pick of one choice) | on the maintainer's machine, by nina-controller, when the driver changes (s-fd30baf8)
