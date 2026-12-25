@@ -41,9 +41,9 @@ const (
 
 // settingsActions: her panel's actions a car takes from the page: do not disturb and its times of day (nina-core
 // core/settings.go, core/dnd.go), and who is here (personas.go: the owner's choice among her and those installed
-// who stand in for her). Her look and her temperament only where her moods run (moods.go: moodActions). Not here
-// yet: a persona's own voice, held mood and attire (nina-live's application's, not moved to the common part); her
-// greeting (not tried in a car); the task runner's models (a car has none); plugins, setup and backups, which are
+// who stand in for her). Her look, her temperament and her greeting's switch only where her moods run (moods.go:
+// moodActions). Not here yet: a persona's own voice, held mood and attire (nina-live's application's, not moved to
+// the common part); the task runner's models (a car has none); plugins, setup and backups, which are
 // another machine's.
 //
 // The sound bubble's five (louder, quieter, sample, bubble_here, bubble_reset) are her dialogue's own; what they

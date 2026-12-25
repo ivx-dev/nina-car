@@ -23,8 +23,10 @@ package carcore
 //     pinned, or auto) and temperament ({weights, min_stay, advantage}); kept across her starts with her other
 //     settings.
 //
-// Not in a car yet, and said so where it is asked: her greeting (it needs somebody coming in after the place was
-// empty: the seats' word, not tried); what goes on is only "music" or "talking" where her core has its music's
+// Her greeting runs with them (arrival.go: somebody sits where the cabin was empty), by her own switch, off until
+// the person turns it on.
+//
+// Not in a car yet, and said so where it is asked: what goes on is only "music" or "talking" where her core has its music's
 // word (a car's radio is the car's: not read here, so the hour and her cycles decide); whoever stands in for her
 // speaks with Nina's mood meanwhile (in Nina Live each has a temperament file of its own).
 
@@ -34,7 +36,8 @@ import (
 
 // moodActions: her panel's actions taken only where her moods run: her look (an artwork pinned, or auto) and her
 // temperament's weights, how long a mood holds and how clearly a new one must win (nina-core core/settings.go).
-var moodActions = map[string]bool{"look": true, "temperament": true}
+// Her greeting's switch is with them (arrival.go): off until the person turns it on, as in Nina Live.
+var moodActions = map[string]bool{"look": true, "temperament": true, "greet": true}
 
 // moodsOf: whether her moods run, and what her core is told (the file, or "-" for none). A file given that cannot be
 // read or does not hold is told to her log and leaves them off.

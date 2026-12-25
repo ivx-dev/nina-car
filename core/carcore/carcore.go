@@ -194,6 +194,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, err
 	}
+	alive := lastAlive(ctx, L) // her last life before this start, read before she writes a row (arrival.go)
 	var rules director.Found
 	if len(o.Rules) > 0 {
 		if rules, err = selectRules(L, o.Rules); err != nil {
@@ -449,6 +450,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
+	if moods { // her greeting, where her moods run: somebody sits where the cabin was empty (arrival.go)
+		seats.Seen = newArrivals(func(since float64) { k.Arrived(since) }, now, alive).Seen
+	}
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
 		record, play := sound.PipeWire()
@@ -461,8 +465,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 }
 
 // coreActions: her panel's actions that her core takes in a car, from any of her screens: do not disturb and its
-// times of day. Her look and her temperament are taken only where her moods run (moods.go: moodActions). Her
-// greeting is off in a car until it was tried there.
+// times of day. Her look, her temperament and her greeting's switch are taken only where her moods run (moods.go:
+// moodActions).
 // noKeyWords: her words while the car has no key of hers (her status's unreachable; said to who writes to her)
 const noKeyWords = "I have no key yet, so I can't hear or answer you. It is placed when the car is set up."
 

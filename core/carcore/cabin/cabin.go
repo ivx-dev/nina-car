@@ -209,6 +209,9 @@ type Watch struct {
 	// Changed: what her log says of the seats' source is something else: whether the observer answers, its source's
 	// name, and how many seats the car's map has. Nothing of a seat's reading. Called from Poll.
 	Changed func(answers bool, source string, seats int)
+	// Seen: each look at the cabin after the observer was asked, answered or not (who reads the cabin as a whole: an
+	// arrival). Called from Poll; nothing of it is for a log.
+	Seen func(Look)
 
 	mu   sync.Mutex
 	told [3]any
@@ -220,7 +223,11 @@ func (w *Watch) Poll(ctx context.Context) {
 	if a, err := w.Ask(ctx); err == nil {
 		w.Fold.Take(a)
 	}
-	seats, source, answers := w.Fold.Read()
+	l := w.Fold.Look()
+	if w.Seen != nil {
+		w.Seen(l)
+	}
+	seats, source, answers := l.Seats, l.Source, l.Answers
 	if !answers {
 		source, seats = "", nil
 	}

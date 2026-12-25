@@ -139,10 +139,10 @@ func TestAsACarShipsHerMoodsDoNotRun(t *testing.T) {
 				t.Errorf("her settings have %q though her moods do not run: %v", part, st.Facts.Settings[part])
 			}
 		}
-		if listed(st.Does, "look") || listed(st.Does, "temperament") {
+		if listed(st.Does, "look") || listed(st.Does, "temperament") || listed(st.Does, "greet") {
 			t.Errorf("what she does from the page: %v", st.Does)
 		}
-		for _, action := range []string{"look", "temperament"} {
+		for _, action := range []string{"look", "temperament", "greet"} {
 			if status, body := m.do(action, "auto"); status != 404 || !strings.Contains(body, "not in the car yet") {
 				t.Errorf("%s from the page: %d %s", action, status, body)
 			}
@@ -186,7 +186,7 @@ func TestWithHerTemperamentsFileHerMoodsRunInTheCar(t *testing.T) {
 		if st.Facts.Settings["min_stay"] != "1h30m0s" || st.Facts.Settings["advantage"] != 0.06 {
 			t.Errorf("how long a mood holds, how clearly a new one wins: %v %v", st.Facts.Settings["min_stay"], st.Facts.Settings["advantage"])
 		}
-		if !listed(st.Does, "look") || !listed(st.Does, "temperament") {
+		if !listed(st.Does, "look") || !listed(st.Does, "temperament") || !listed(st.Does, "greet") {
 			t.Errorf("what she does from the page: %v", st.Does)
 		}
 		// the mood she is in: her log's row (one of the file's two, with its look)

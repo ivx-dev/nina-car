@@ -6,7 +6,7 @@ require (
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261225014239-15d0f9e6be1c
-	github.com/nina-ai-dev/nina-core v0.0.0-20261225020328-2a9c8ff6f920
+	github.com/nina-ai-dev/nina-core v0.0.0-20261225023614-67ad75387751
 	github.com/perotheia/theia/go v0.0.0-20261223153736-7b160e820482
 	golang.org/x/sys v0.50.0
 	google.golang.org/genai v1.79.1
