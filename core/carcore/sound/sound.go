@@ -45,8 +45,12 @@ type Config struct {
 	Play     []string // plays s16le mono 24 kHz from its stdin
 	Focus    string   // ivx-audiod's socket; empty: no turn is asked for
 	Duplex   bool
-	Level    func() float64 // dB over her voice as recorded (Carries); nil: as recorded
-	Log      func(kind string, data map[string]any)
+	// Capture: her microphone reaches her only while the audio service has granted her a route (capture.go). Heard:
+	// what is so, at each change: whether she hears, and why not (nil: her log's row only).
+	Capture bool
+	Heard   func(hearing bool, why string)
+	Level   func() float64 // dB over her voice as recorded (Carries); nil: as recorded
+	Log     func(kind string, data map[string]any)
 }
 
 // PipeWire's programs, as the image has them.
@@ -58,6 +62,7 @@ func PipeWire() (record, play []string) {
 type Sound struct {
 	c     Config
 	turn  *turn
+	ears  *ears
 	voice *voice
 	// spoke: until when the microphone is silent for her own voice (Unix nanoseconds)
 	quiet atomic.Int64
@@ -68,7 +73,36 @@ func New(c Config) *Sound {
 	if c.Focus != "" {
 		s.turn = &turn{path: c.Focus, log: c.Log, wake: make(chan struct{}, 1)}
 	}
+	if c.Capture {
+		s.ears = &ears{log: c.Log, told: c.Heard, none: s.turn == nil, wake: func() {}}
+		if t := s.turn; t != nil {
+			t.ears = s.ears
+			s.ears.wake = func() {
+				select {
+				case t.wake <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
 	return s
+}
+
+// Activated: the person has turned to her (a tap on her, her key), as a trusted input says it. A microphone that was
+// taken from her (a call, the car's mute, the device) is asked for again. Without Capture: nothing.
+func (s *Sound) Activated() {
+	if s.ears != nil {
+		s.ears.activated()
+	}
+}
+
+// micOn: the person's switch for her microphone; her leave to hear follows it.
+func (s *Sound) micOn() bool {
+	on, _ := s.c.Switches()
+	if s.ears != nil {
+		s.ears.switched(on)
+	}
+	return on
 }
 
 // Run until ctx ends. Neither a missing program nor a missing sound card ends it: it tries again, and says so once.
@@ -105,7 +139,7 @@ func (s *Sound) mic(ctx context.Context) {
 	defer s.c.Her.HomeMic(false)
 	said := ""
 	for ctx.Err() == nil {
-		if on, _ := s.c.Switches(); !on {
+		if !s.micOn() {
 			wait(ctx, 200*time.Millisecond)
 			continue
 		}
@@ -137,16 +171,25 @@ func (s *Sound) record(ctx context.Context) error {
 	defer cmd.Wait()
 	defer cancel()
 	silence, buf := make([]byte, frame), make([]byte, frame)
+	shown := false // her status says her microphone is on
 	for first := true; ; first = false {
 		if _, err := io.ReadFull(out, buf); err != nil {
 			return err
 		}
-		if on, _ := s.c.Switches(); !on {
+		if !s.micOn() {
 			return nil
 		}
 		if first {
-			s.c.Her.HomeMic(true)
 			s.c.Log("sound_mic", map[string]any{"on": true})
+		}
+		// without her leave to hear nothing of it reaches her, and her status says her microphone is off
+		hearing := s.ears == nil || s.ears.hears()
+		if hearing != shown {
+			shown = hearing
+			s.c.Her.HomeMic(hearing)
+		}
+		if !hearing {
+			continue
 		}
 		if !s.c.Duplex && time.Now().UnixNano() < s.quiet.Load() {
 			s.c.Her.HomeFrame(silence)

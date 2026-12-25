@@ -18,6 +18,7 @@ type turn struct {
 	mu   sync.Mutex
 	on   bool
 	hers chan struct{} // closed while she may be heard; nil: nobody waited yet
+	ears *ears         // her leave to hear, asked on the same connection (capture.go); nil: not asked for
 }
 
 const (
@@ -82,10 +83,13 @@ type packet struct {
 	Mode   string `json:"mode,omitempty"`
 	For    int64  `json:"durationMs,omitempty"`
 	Lease  uint64 `json:"lease,omitempty"`
-	Event  string `json:"event,omitempty"`
-	Reason string `json:"reason,omitempty"`
-	State  string `json:"state,omitempty"`
-	Notice string `json:"notice,omitempty"`
+	// her microphone's (capture.go)
+	Purpose string `json:"purpose,omitempty"`
+	Route   uint64 `json:"route,omitempty"`
+	Event   string `json:"event,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	State   string `json:"state,omitempty"`
+	Notice  string `json:"notice,omitempty"`
 }
 
 // run keeps the connection, so that a reply waits for one answer and not for three. Without the service she speaks and
@@ -94,6 +98,9 @@ func (t *turn) run(ctx context.Context) {
 	said := ""
 	for ctx.Err() == nil {
 		err := t.session(ctx, func() { said = "" })
+		if t.ears != nil {
+			t.ears.connected(false) // deaf at once; when it is back she asks again
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -159,6 +166,26 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 		asked = id
 		return err
 	}
+	// her microphone's leave (capture.go)
+	var (
+		e      = t.ears
+		asking int              // the id of her request for it under way, 0: none
+		route  uint64           // the route she was answered with: being opened, or open
+		due    <-chan time.Time // an answer and a grant are due
+		more   <-chan time.Time // what only failed is asked once more
+	)
+	hear := func() error {
+		due, more = time.After(answerIn), nil
+		err := send(packet{Op: "RequestCapture", Stream: hersInTheTable, Purpose: "Wake"})
+		asking = id
+		return err
+	}
+	lost := func(reason string) {
+		route, due = 0, nil
+		if e.lost(reason) {
+			more = time.After(onceMore)
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -180,6 +207,37 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 				if t.wanted() {
 					err = ask()
 				}
+				if e != nil && err == nil {
+					if e.connected(true); e.wanted() {
+						e.is(false, "Asked")
+						err = hear()
+					}
+				}
+			case e != nil && p.ID != 0 && p.ID == asking:
+				asking = 0
+				if p.Reason != "None" || p.Route == 0 {
+					// every refusal is deaf, a word she does not know too: an audio service without this piece (every
+					// image today) answers InvalidValue, and that is neither a grant nor a service gone
+					if p.Reason == "" || p.Reason == "None" {
+						p.Reason = "NoRoute"
+					}
+					lost(p.Reason)
+					break
+				}
+				if route = p.Route; !e.wanted() { // switched off before the answer
+					err = send(packet{Op: "ReleaseCapture", Route: route})
+					route, due = 0, nil
+				}
+			case e != nil && p.Event == "CaptureStateChanged" && p.State == "Granted" && p.Route != 0 && p.Route == route:
+				due = nil
+				e.is(true, "")
+			case e != nil && p.Event == "CaptureStateChanged" && p.State == "Ended" && p.Route != 0 && p.Route == route:
+				if p.Reason == "Released" { // her own release, answered
+					route, due = 0, nil
+					break
+				}
+				lost(p.Reason)
+			case p.Event == "CaptureStateChanged": // of a route that is not her newest: the one before may end after she asked anew
 			case p.ID != 0 && p.ID == asked:
 				asked = 0
 				if p.Reason != "None" {
@@ -202,9 +260,33 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 			if err != nil {
 				return err
 			}
+		case <-due:
+			due = nil
+			e.is(false, "NoAnswer") // a grant that comes later still counts
+		case <-more:
+			if more = nil; e.wanted() && route == 0 && asking == 0 {
+				if err := hear(); err != nil {
+					return err
+				}
+			}
 		case <-t.wake:
 			if !registered {
 				break
+			}
+			if e != nil {
+				switch {
+				case e.wanted() && route == 0 && asking == 0 && more == nil:
+					if err := hear(); err != nil {
+						return err
+					}
+				case !e.wanted() && route != 0:
+					err := send(packet{Op: "ReleaseCapture", Route: route})
+					route, due = 0, nil
+					e.is(false, "Released") // (her word for it is what switched it off, or what holds it)
+					if err != nil {
+						return err
+					}
+				}
 			}
 			if t.wanted() && lease == 0 && asked == 0 {
 				if err := ask(); err != nil {

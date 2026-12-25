@@ -27,6 +27,7 @@ func main() {
 	platform := flag.String("platform", port.PlatformFile, "what the image says of itself: whether plugins may be installed")
 	hears := flag.Bool("sound", false, "a microphone and a voice on this device, through PipeWire (pw-record, pw-play); without it she is typed to")
 	audioPort := flag.String("audio-port", "", "with -sound: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
+	audioCapture := flag.Bool("audio-capture", false, "with -sound and -audio-port: her microphone reaches her only while the audio service has granted her a route; without a grant she is deaf and says so (off in every image: no audio service has the capture's operations yet)")
 	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
 	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
 	agendaByVoice := flag.Bool("agenda-by-voice", false, "her model is given her tool for what is coming (the Agenda's list): the titles of the account's events then go to her model in the cloud when she is asked; not given (a car as it ships): she shows the Agenda and says that she cannot read it out yet")
@@ -66,7 +67,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, AudioPort: *audioPort, Duplex: *duplex, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
 	}

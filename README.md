@@ -46,6 +46,13 @@ so she asks for it before her first word, and the music goes down while she spea
 - Her microphone is recorded only while the person has it on (`prefs.mic`; off at first): `nina-car-try -do "mic on"`.
 - The car has no echo canceller yet, so her microphone gives silence while she speaks: she cannot be interrupted by
   voice. `-duplex` lifts that, for headphones.
+- `-audio-capture` (with `-audio-port`; **off in every image**): her microphone reaches her only while the audio
+  service has granted her a route for it (IVX-AUD 9, ivx-hmi `audio/Capture.h`; `core/carcore/sound/capture.go`).
+  Without a grant she is deaf and her status says her microphone is off; taken from her by a call, the car's mute or
+  with the device, she does not ask again until the person turns to her; the service gone, she is deaf at once and
+  asks again when it is back. Each change is a row `sound_capture {hearing, why}` in her log. No ivx-audiod has the
+  capture's operations yet (it answers `InvalidValue`): with the switch on today she is deaf and says so. Tested
+  against a stand-in of the service only.
 - While a plugin sounds, she sleeps after each reply, and her name comes before each request: a song's words are not the
   person's.
 - `-panel-group` opens her panel's socket to her group (0660), for a view that runs as another user.

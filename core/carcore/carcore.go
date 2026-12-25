@@ -99,6 +99,10 @@ type Options struct {
 	Sound bool
 	// AudioPort: ivx-audiod's socket, where she asks for her turn to be heard; "": she asks nobody
 	AudioPort string
+	// AudioCapture: with Sound: her microphone reaches her only while the audio service has granted her a route
+	// (sound/capture.go; IVX-AUD 9). Off: her microphone is PipeWire's recorder, and nobody is asked. Off in every
+	// image: no audio service has the capture's operations yet, and with it on she would be deaf and saying so.
+	AudioCapture bool
 	// Duplex: she hears while she speaks (headphones, or an echo canceller before her microphone)
 	Duplex bool
 	// PanelGroup: her group may reach her panel too (its socket 0660): her view runs as another user than she
@@ -476,7 +480,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
 		record, play := sound.PipeWire()
-		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex,
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Capture: o.AudioCapture,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})

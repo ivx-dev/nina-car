@@ -57,6 +57,11 @@ type audiod struct {
 	conn    net.Conn
 	slow    time.Duration // before the turn is given
 	granted time.Time
+	// her microphone's leave (capture_test.go)
+	capNo    string // RequestCapture's refusal; "": a route
+	capQuiet bool   // RequestCapture is not answered at all
+	capLate  bool   // answered with a route, and no grant follows by itself
+	route    int    // the newest route given
 }
 
 func (a *audiod) seen() string { a.mu.Lock(); defer a.mu.Unlock(); return strings.Join(a.got, " ") }
@@ -88,9 +93,26 @@ func serve(t *testing.T, no string) *audiod {
 				var p packet
 				json.Unmarshal(buf[:n], &p)
 				a.mu.Lock()
-				a.got = append(a.got, strings.TrimRight(fmt.Sprintf("%s:%s%d", p.Op, p.Mode, p.Lease), "0"))
+				a.got = append(a.got, strings.TrimRight(fmt.Sprintf("%s:%s%d", p.Op, p.Mode, p.Lease+p.Route), "0"))
+				quiet, no, late := a.capQuiet, a.capNo, a.capLate
 				a.mu.Unlock()
 				answer := map[string]any{"id": p.ID, "reason": "None"}
+				if p.Op == "RequestCapture" {
+					if quiet {
+						continue
+					}
+					if p.Stream != "nina" || p.Purpose != "Wake" {
+						no = "InvalidValue"
+					}
+					if no != "" {
+						answer["reason"] = no
+					} else {
+						a.mu.Lock()
+						a.route++
+						answer["route"], answer["state"] = a.route, "Opening"
+						a.mu.Unlock()
+					}
+				}
 				if p.Op == "RegisterStream" {
 					answer["reason"] = a.no
 				}
@@ -103,6 +125,12 @@ func serve(t *testing.T, no string) *audiod {
 				}
 				b, _ := json.Marshal(answer)
 				c.Write(b)
+				if p.Op == "RequestCapture" && no == "" && !late {
+					a.capture("Granted", "None")
+				}
+				if p.Op == "ReleaseCapture" {
+					fmt.Fprintf(c, `{"event": "CaptureStateChanged", "route": %d, "state": "Ended", "reason": "Released"}`, p.Route)
+				}
 				if p.Op == "RequestFocus" {
 					if a.slow > 0 {
 						time.Sleep(a.slow)
@@ -119,6 +147,7 @@ func serve(t *testing.T, no string) *audiod {
 }
 
 type run struct {
+	s     *Sound
 	h     *her
 	voice bool
 	mic   bool
@@ -150,7 +179,8 @@ func start(t *testing.T, change func(*Config)) *run {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan struct{})
-	go func() { New(c).Run(ctx); close(ended) }()
+	r.s = New(c)
+	go func() { r.s.Run(ctx); close(ended) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
