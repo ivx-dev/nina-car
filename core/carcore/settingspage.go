@@ -42,14 +42,14 @@ const (
 // settingsActions: her panel's actions a car takes from the page: do not disturb and its times of day (nina-core
 // core/settings.go, core/dnd.go), and who is here (personas.go: the owner's choice among her and those installed
 // who stand in for her). Her look, her temperament and her greeting's switch only where her moods run (moods.go:
-// moodActions). Not here yet: a persona's own voice, held mood and attire (nina-live's application's, not moved to
-// the common part); the task runner's models (a car has none); plugins, setup and backups, which are
-// another machine's.
+// moodActions), and each one's own voice and attire (personas.go; not its held mood: no stand-in's temperament runs
+// in a car). Not here: the task runner's models (a car has none); plugins, setup and backups, which are another
+// machine's.
 //
 // The sound bubble's five (louder, quieter, sample, bubble_here, bubble_reset) are her dialogue's own; what they
 // set is applied to her voice by the car (sound.Carries). The music does not follow it here: its level is the audio
 // service's and the person's (the bar's volume).
-var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona": true,
+var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona": true, "persona_voice": true, "persona_attire": true,
 	"louder": true, "quieter": true, "sample": true, "bubble_here": true, "bubble_reset": true}
 
 // settingsPrefs: the preferences the page may change: the two rows her settings card shows where the machine has them,
@@ -85,21 +85,26 @@ func does(moods bool) []string {
 	return names
 }
 
-// personasAsLive: who can be here in the form Nina Live's card reads ({list: [{name, said, stands_in, voice}],
-// active}), from the car's ({personas: [{name, said, stands_in, here, voice, face}]}: her view's typed form, which
-// stays as it is). The other parts of the event are kept. A persona's other voices, moods and attires are not sent:
-// their rows come with their actions.
+// personasAsLive: who can be here in the form Nina Live's card reads ({list: [{name, said, stands_in, voice,
+// alternative, chosen_voice, attires, attire}], active, voices}), from the car's ({personas: [{name, said, stands_in,
+// here, voice, face, …}], voices}: her view's typed form, which stays as it is, with the choices beside). The other
+// parts of the event are kept. Nina's own voice, where none is chosen for her, is her voice model's own: the card's
+// line for it reads "default". A persona's moods are not sent: nothing holds one in a car.
 func personasAsLive(car []byte) ([]byte, error) {
 	var e map[string]json.RawMessage
 	if err := json.Unmarshal(car, &e); err != nil {
 		return nil, err
 	}
 	var who []struct {
-		Name     string `json:"name"`
-		Said     string `json:"said"`
-		StandsIn bool   `json:"stands_in"`
-		Here     bool   `json:"here,omitempty"`
-		Voice    string `json:"voice"`
+		Name     string   `json:"name"`
+		Said     string   `json:"said"`
+		StandsIn bool     `json:"stands_in"`
+		Here     bool     `json:"here,omitempty"`
+		Voice    string   `json:"voice"`
+		Other    string   `json:"alternative,omitempty"`
+		Chosen   string   `json:"chosen_voice,omitempty"`
+		Attires  []string `json:"attires,omitempty"`
+		Attire   string   `json:"attire,omitempty"`
 	}
 	if len(e["personas"]) > 0 {
 		if err := json.Unmarshal(e["personas"], &who); err != nil {
@@ -112,6 +117,9 @@ func personasAsLive(car []byte) ([]byte, error) {
 			active = who[i].Name
 		}
 		who[i].Here = false
+		if !who[i].StandsIn && who[i].Voice == "" {
+			who[i].Voice = "default"
+		}
 	}
 	delete(e, "personas")
 	var err error

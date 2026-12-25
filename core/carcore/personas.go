@@ -9,6 +9,15 @@ package carcore
 // The switch is her panel's action `persona NAME` ("" or nina: Nina), the owner's setting: refused to any other
 // standing (core.AsksAs: today everyone at her devices is the owner; where she tells people apart, the seat's role). The
 // choice is kept under her home and applied again at her start.
+//
+// Each one's own choices (ivx-controller's orders for her core: "personas' voice, hold, attire"), the owner's too and
+// kept with who is here: `persona_voice NAME VOICE` (one of her voice model's voices; none: a stand-in's own, Nina's
+// the model's own), at once for who is here; `persona_attire NAME ATTIRE` (one of the package's attires; none: the one
+// it wears in a car), which is the folder of its face's frames her view is told. The names and the event's parts are
+// those Nina Live's persona card sends and reads (ivx-hmi plugins/settings), written here anew on nina-core's
+// personas. NOT HERE: `persona_hold` (one of its moods held): no stand-in's temperament runs in a car, and in Nina
+// Live the held mood is kept and shown but applied by nothing; a switch that does nothing is not offered. Nina's own
+// held mood is her look (her core's `look`, where her moods run).
 
 import (
 	_ "embed"
@@ -22,6 +31,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/personas"
 )
@@ -47,8 +57,15 @@ func PersonaPath(home string) string {
 // personaDialogue is what the switch needs of her dialogue (fsttm-live's Dialogue; a fake in a test).
 type personaDialogue interface {
 	SetPersona(system string, names []string, voice string) error
+	SetVoiceName(voice string) error
 	SetOthers(names []string)
 	Log(kind string, f map[string]any)
+}
+
+// choice is what the owner chose for one stand-in ("" each: its own).
+type choice struct {
+	Voice  string `json:"voice,omitempty"`
+	Attire string `json:"attire,omitempty"`
 }
 
 // kept is the owner's choice and Nina's own voice, kept across her starts.
@@ -56,6 +73,42 @@ type kept struct {
 	Active string `json:"active,omitempty"` // "" Nina
 	// NinaVoice: her voice before anyone stood in ("" her voice model's own), given back when she returns
 	NinaVoice string `json:"nina_voice,omitempty"`
+	// Choices: each stand-in's voice and attire as the owner chose them, by its name
+	Choices map[string]choice `json:"choices,omitempty"`
+}
+
+// voiceOf: the voice b speaks in: Nina's own; a stand-in's as chosen for it, else its package's.
+func (h *personaHost) voiceOf(b *personas.Bundle) string {
+	if !b.StandsIn {
+		return h.k.NinaVoice
+	}
+	if v := h.k.Choices[b.Name].Voice; v != "" {
+		return v
+	}
+	return b.Voice.Default
+}
+
+// attireOf: the attire b wears in the car: the one chosen for it while its package still has it, else the one a car
+// gets ("" none).
+func (h *personaHost) attireOf(b *personas.Bundle) string {
+	if a := h.k.Choices[b.Name].Attire; a != "" && oneOf(b.AttireNames(), a) {
+		return a
+	}
+	return b.DefaultAttire("car")
+}
+
+// here: b is who is here now.
+func (h *personaHost) here(b *personas.Bundle) bool {
+	return b.Name == h.k.Active || (h.k.Active == "" && !b.StandsIn)
+}
+
+func oneOf(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
 }
 
 type personaHost struct {
@@ -190,11 +243,7 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	if err != nil {
 		return err
 	}
-	voice := b.Voice.Default
-	if !b.StandsIn {
-		voice = h.k.NinaVoice
-	}
-	if err := h.d.SetPersona(system, b.Names, voice); err != nil {
+	if err := h.d.SetPersona(system, b.Names, h.voiceOf(b)); err != nil {
 		return err
 	}
 	h.system = system
@@ -225,9 +274,13 @@ func (h *personaHost) start() {
 	h.publish()
 }
 
-// Action takes her panel's `persona NAME`; any other action is not its own.
+// personaActions: her panel's actions that are the switch's own.
+var personaActions = map[string]bool{"persona": true, "persona_voice": true, "persona_attire": true}
+
+// Action takes her panel's `persona NAME`, `persona_voice NAME VOICE` and `persona_attire NAME ATTIRE`; any other
+// action is not its own.
 func (h *personaHost) Action(action, arg string) (bool, error) {
-	if action != "persona" {
+	if !personaActions[action] {
 		return false, nil
 	}
 	if who := h.asksAs(); who != core.Owner {
@@ -235,6 +288,9 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if action != "persona" {
+		return true, h.choose(action, arg)
+	}
 	b, err := h.reg.Get(strings.TrimSpace(arg))
 	if err != nil {
 		return true, err
@@ -252,6 +308,58 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 	h.d.Log("persona_here", map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn})
 	h.publish()
 	return true, nil
+}
+
+// choose takes one choice for one of them (NAME and the value, "" its own), keeps it and tells her screens. A voice
+// is given to her dialogue at once when that one is here: refused there, nothing is kept.
+func (h *personaHost) choose(action, arg string) error {
+	name, val, _ := strings.Cut(strings.TrimSpace(arg), " ")
+	val = strings.TrimSpace(val)
+	b, err := h.reg.Get(strings.ToLower(name))
+	if err != nil {
+		return err
+	}
+	was, wasNina := h.k.Choices[b.Name], h.k.NinaVoice
+	c := was
+	switch action {
+	case "persona_voice":
+		if val != "" && !oneOf(dialogue.LiveVoices, val) {
+			return fmt.Errorf("persona_voice: %q is not one of her voice model's voices", val)
+		}
+		if c.Voice = val; !b.StandsIn {
+			c.Voice, h.k.NinaVoice = "", val
+		}
+	case "persona_attire":
+		if val = strings.ToLower(val); val != "" && !oneOf(b.AttireNames(), val) {
+			return fmt.Errorf("persona_attire: %q is not one of %s's attires", val, b.Said)
+		}
+		c.Attire = val
+	}
+	h.keep(b.Name, c)
+	if action == "persona_voice" && h.here(b) {
+		if err := h.d.SetVoiceName(h.voiceOf(b)); err != nil {
+			h.keep(b.Name, was)
+			h.k.NinaVoice = wasNina
+			return err
+		}
+	}
+	if err := h.save(); err != nil {
+		h.d.Log("persona_error", map[string]any{"name": b.Name, "err": "not kept: " + err.Error()})
+	}
+	h.publish()
+	return nil
+}
+
+// keep: one stand-in's choices (none left: no entry).
+func (h *personaHost) keep(name string, c choice) {
+	if c == (choice{}) {
+		delete(h.k.Choices, name)
+		return
+	}
+	if h.k.Choices == nil {
+		h.k.Choices = map[string]choice{}
+	}
+	h.k.Choices[name] = c
 }
 
 func (h *personaHost) save() error {
@@ -276,18 +384,30 @@ func (h *personaHost) tell() {
 	h.publish()
 }
 
-// publish: who can be here and who is (her log's sticky kind personas): for each, its names, its voice, and the
-// folder of its face's frames as it wears it in the car ("" Nina: her view's own faces).
+// publish: who can be here and who is (her log's sticky kind personas): for each, its names, its own voice (and its
+// package's other one), the voice chosen for it, the folder of its face's frames as it wears it in the car ("" Nina:
+// her view's own faces), and its attires with the one it wears where it has any. With them her voice model's voices,
+// to choose among.
 func (h *personaHost) publish() {
 	var list []map[string]any
 	for _, b := range h.reg.List() {
-		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn,
-			"here": b.Name == h.k.Active || (h.k.Active == "" && !b.StandsIn)}
+		e := map[string]any{"name": b.Name, "said": b.Said, "stands_in": b.StandsIn, "here": h.here(b)}
 		if b.StandsIn {
 			e["voice"], e["credit"] = b.Voice.Default, b.Credit
-			e["face"] = b.FaceOf(b.DefaultAttire("car"))
+			e["face"] = b.FaceOf(h.attireOf(b))
+			if b.Voice.Alternative != "" {
+				e["alternative"] = b.Voice.Alternative
+			}
+			if as := b.AttireNames(); len(as) > 0 {
+				e["attires"], e["attire"] = as, h.attireOf(b)
+			}
+		}
+		if v := h.voiceOf(b); v != "" && (!b.StandsIn || v != b.Voice.Default) {
+			e["chosen_voice"] = v
 		}
 		list = append(list, e)
 	}
-	h.d.Log("personas", map[string]any{"personas": list})
+	voices := append([]string(nil), dialogue.LiveVoices...)
+	sort.Strings(voices)
+	h.d.Log("personas", map[string]any{"personas": list, "voices": voices})
 }

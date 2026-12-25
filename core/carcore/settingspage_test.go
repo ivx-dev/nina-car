@@ -57,7 +57,7 @@ func TestTheSettingsPageAsksHerPanelOnlyWhatACarHas(t *testing.T) {
 		{"/api/do", `{"action":"backup_restore","arg":"x"}`, "not in the car yet (backup_restore)"},
 		{"/api/do", `{"action":"look","arg":"calm"}`, "not in the car yet (look)"},
 		{"/api/do", `{"action":"greet","arg":"on"}`, "not in the car yet (greet)"},
-		{"/api/do", `{"action":"persona_voice","arg":"teodor Puck"}`, "not in the car yet (persona_voice)"},
+		{"/api/do", `{"action":"persona_hold","arg":"teodor calm"}`, "not in the car yet (persona_hold)"},
 		{"/api/do", `{"action":"task_models","arg":"m"}`, "not in the car yet (task_models)"},
 		{"/api/do", `{"action":"type","arg":"open the windows"}`, "not in the car yet (type)"},
 		{"/api/do", `not json`, "not in the car yet ()"},
@@ -167,7 +167,7 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 		t.Errorf("who can be here: %v", list)
 	}
 	// what she does from the page in this car, by name: the page shows the rows that work
-	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "noise_filter", "wake_word",
+	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "persona_voice", "persona_attire", "noise_filter", "wake_word",
 		"bubble", "bubble_here", "bubble_reset", "louder", "quieter", "sample") {
 		t.Errorf("what she does in a car: %v", st.Does)
 	}
