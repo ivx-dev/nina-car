@@ -9,8 +9,9 @@ package carcore
 // Her real core with the car's real rules on one side, L8's real choices on the other (ivx-hmi experience/Choices.h
 // with Offer.h, in its test window tests/dial: dial_host --lines), and this test between them as the shell's
 // presenter is in a car: her panel's card goes to the window as a view and a choice of the same three words (the
-// card, its generation, the options' ids); what the window carries (a touch, the dial's press) goes back to her
-// panel as choice_answer; what she closes by voice is told to the window as a pick by voice and a close.
+// card, its generation, the options' ids); what the window carries (a touch, the dial's press) goes to her panel
+// as choice_answer, and her panel's refusal of it back to the window as not_taken; the card she closes with an
+// answer is told to the window as answered, whoever chose, and one that ends otherwise as closed.
 //
 //	DIAL_LINES="sh …/ivx-hmi/tests/dial/run.sh …/bazel-bin/tests/dial/dial_host --lines" CAR_PERSONALITY=… go test -tags grpc,nosherpa ./carcore -run EXP_T15TheOneRun -v
 //
@@ -24,18 +25,25 @@ package carcore
 // The lines (one JSON object a line; IN to the window, OUT from it):
 //
 //	IN   {"view":{presentation,session,activity,profile,policy,revision,text,options:[{id,text}]}}
-//	     {"decide":{"choice","owner","options":[ids],"for_ms"}}   {"said":{"choice","option"}}   {"closed":{"choice"}}
-//	     {"touch":{"option"}}   {"turn":N}   {"press":true}
+//	     {"decide":{"choice","owner","options":[ids],"for_ms","answers":"owner"}}   {"closed":{"choice"}}
+//	     {"touch":{"option"}}   {"turn":N}   {"press":true}   {"said":{"choice","option"}}
+//	     {"answered":{"choice","option","by"}}   {"not_taken":{"choice","option","reason"}}
 //	OUT  {"ready":true}   {"face":{"choice","painted","options"}} or {"face":null}
 //	     {"admitted_choice":{"choice"}}   {"refused_choice":{"choice","reason"}}
-//	     {"admitted":{"choice","option","by"}}   {"refused":{"choice","option","by","reason"}}
-//	     {"carried":{"choice","option"}}   {"ignored":{"line","reason"}}
+//	     {"carried":{"choice","option","by"}}   {"chosen":{"choice","option","by"}}
+//	     {"refused":{"choice","option","by","reason"[,"carried":true]}}   {"ignored":{"line","reason"}}
 //
-// WHAT FAILS IT: a deed answered more or less than once; a choice that L8 admits more or less than once; L8's
-// option another than her core's where both were given the same one; a second pick taken by either side.
-// WHAT IT COUNTS AND DOES NOT JUDGE (ivx-controller rules on it, s-fd30baf8): with yes by touch and no by voice at
-// one moment there are two places that admit; how often L8's record names another option than the one her core
-// answered the deed with, and how long the window showed it.
+// THE RULE (ivx-controller, s-fd30baf8, 25 December 2026, after the first run counted 15 of 45 questions in which
+// L8's record named another option than her core's answer): A CHOICE THAT NINA ASKED HAS ONE ANSWER, HER CORE'S.
+// L8 does not admit a hand's pick of it, it CARRIES it to her; what is recorded and shown as chosen is what her core
+// answered, whoever chose; a pick she did not take is "carried, refused". In the lines (ivx-hmi f99358e, 1a6b461):
+// decide has "answers":"owner"; a hand's pick is {"carried":{choice,option,by}} with no "admitted"; her word goes in
+// as {"answered":{choice,option,by}} or {"not_taken":{choice,option,reason}} and comes out as
+// {"chosen":{choice,option,by}}, once, or {"refused":{...,"carried":true}}.
+//
+// WHAT FAILS IT: a deed answered more or less than once; a pick of her question that L8 ADMITS; a question with
+// more or less than one "chosen"; a "chosen" that names ANOTHER option than her core answered the deed with (the
+// bar is 0 of 45); a second pick taken by either side after the answer.
 
 import (
 	"bufio"
@@ -213,8 +221,10 @@ func startL8(t *testing.T, fault string) *l8 {
 	return w
 }
 
-// standInWindow: the lines as ivx-hmi's window answers them, after experience/Choices.cpp (one choice open; the
-// first pick admitted is the only one; a closed one does not come back) and ivx-plugin's five additions.
+// standInWindow: the lines as ivx-hmi's window answers them, after experience/Choices.cpp (one choice open; a closed
+// one does not come back; a choice that its owner answers: a hand's pick is carried and the options are off the
+// window until her word; what she answered is chosen, once; what she did not take is refused and may be picked
+// again) and tests/dial/README.md.
 type standInWindow struct {
 	out     io.Writer
 	profile string
@@ -224,8 +234,8 @@ type standInWindow struct {
 	marked  string
 	closed  map[string]bool // "owner/id"
 	painted int
-	// fault, planted by a test of this driver: "comes back": a closed choice is taken again;
-	// "twice": a choice that was picked stays open
+	// fault, planted by a test of this driver: "carried is chosen": the pick it carried is said as chosen at once
+	// and her word no more (the fault of the first run, 15 of 45); "admitted": a carried pick is recorded as admitted
 	fault string
 }
 
@@ -233,6 +243,9 @@ type standInChoice struct {
 	id, owner string
 	options   []string
 	until     time.Time
+	answers   bool   // its owner answers: a hand's pick is carried, not admitted
+	onWay, by string // the pick that was carried and is not answered yet, and whose hand it was
+	said      bool   // (a planted fault) what was chosen was said already
 }
 
 func (s *standInWindow) say(name string, v any) {
@@ -241,7 +254,7 @@ func (s *standInWindow) say(name string, v any) {
 }
 
 func (s *standInWindow) face() {
-	if s.open == nil || !s.viewed {
+	if s.open == nil || !s.viewed || s.open.onWay != "" {
 		s.say("face", nil)
 		return
 	}
@@ -279,14 +292,27 @@ func (s *standInWindow) choose(choice, option, by string) {
 		no("no such option")
 		return
 	}
-	if s.fault != "twice" {
-		s.close()
+	if s.open.answers { // her question: carried to her, the options off the window until her word
+		if by == "voice" {
+			no("its owner hears that itself")
+			return
+		}
+		if s.fault == "admitted" {
+			s.say("admitted", map[string]any{"choice": choice, "option": option, "by": by})
+		}
+		s.say("carried", map[string]any{"choice": choice, "option": option, "by": by})
+		s.open.onWay, s.open.by = option, by
+		s.face()
+		if s.fault == "carried is chosen" && !s.open.said {
+			s.open.said = true
+			s.say("chosen", map[string]any{"choice": choice, "option": option, "by": by})
+		}
+		return
 	}
+	s.close()
 	s.say("admitted", map[string]any{"choice": choice, "option": option, "by": by})
 	s.say("carried", map[string]any{"choice": choice, "option": option})
-	if s.fault != "twice" {
-		s.face()
-	}
+	s.face()
 }
 
 func (s *standInWindow) run(in io.Reader) {
@@ -335,13 +361,13 @@ func (s *standInWindow) run(in io.Reader) {
 					no("nothing to choose")
 				case ms <= 0:
 					no("expired")
-				case s.fault != "comes back" && (s.closed[owner+"/"+id] || s.open != nil && s.open.owner == owner && s.open.id == id):
+				case s.closed[owner+"/"+id] || s.open != nil && s.open.owner == owner && s.open.id == id:
 					no("offered before")
 				case s.open != nil && s.open.owner != owner:
 					no("another choice is open")
 				default:
 					s.close()
-					s.open = &standInChoice{id: id, owner: owner, options: options, until: time.Now().Add(time.Duration(ms) * time.Millisecond)}
+					s.open = &standInChoice{id: id, owner: owner, options: options, until: time.Now().Add(time.Duration(ms) * time.Millisecond), answers: str("answers") == "owner"}
 					s.marked = options[0]
 					s.say("admitted_choice", map[string]any{"choice": id})
 					s.face()
@@ -350,7 +376,7 @@ func (s *standInWindow) run(in io.Reader) {
 				s.choose(str("choice"), str("option"), "voice")
 			case "touch":
 				option, painted := str("option"), false
-				if s.open != nil && s.viewed {
+				if s.open != nil && s.viewed && s.open.onWay == "" {
 					for _, o := range s.open.options {
 						painted = painted || o == option
 					}
@@ -376,9 +402,35 @@ func (s *standInWindow) run(in io.Reader) {
 			case "press":
 				if s.open == nil {
 					s.say("refused", map[string]any{"choice": "", "option": "", "by": "dial", "reason": "no choice is open"})
+				} else if s.open.onWay != "" {
+					s.say("refused", map[string]any{"choice": "", "option": s.marked, "by": "dial", "reason": "not painted"})
 				} else {
 					s.choose(s.open.id, s.marked, "dial")
 				}
+			case "answered": // her core's word: that, and nothing else, is what was chosen
+				if s.open == nil || s.open.id != str("choice") || !s.open.answers {
+					s.say("ignored", map[string]any{"line": "answered", "reason": "not the open choice"})
+					break
+				}
+				by, painted := str("by"), s.open.onWay == ""
+				if by == "tapped" && s.open.onWay == str("option") {
+					by = s.open.by // whose hand it was is known of the pick that was carried
+				}
+				if !s.open.said {
+					s.say("chosen", map[string]any{"choice": s.open.id, "option": str("option"), "by": by})
+				}
+				s.close()
+				if painted {
+					s.face()
+				}
+			case "not_taken": // she did not take the pick that was carried: it may be picked again
+				if s.open == nil || s.open.id != str("choice") || s.open.onWay == "" || s.open.onWay != str("option") {
+					s.say("ignored", map[string]any{"line": "not_taken", "reason": "nothing of that is on its way"})
+					break
+				}
+				s.say("refused", map[string]any{"choice": s.open.id, "option": s.open.onWay, "by": s.open.by, "reason": str("reason"), "carried": true})
+				s.open.onWay, s.open.by = "", ""
+				s.face()
 			case "closed":
 				if s.open != nil && s.open.id == str("choice") {
 					s.close()
@@ -395,31 +447,28 @@ func (s *standInWindow) run(in io.Reader) {
 
 // t15tally: one part of the run, counted.
 type t15tally struct {
-	questions, once, admittedOnce, same, differ, coreRefused int
-	shown                                                    []time.Duration // how long the window showed another option than her core's
+	questions, once, chosenOnce, same, differ, carried, coreRefused, notTaken int
 }
 
 func (c t15tally) String() string {
-	longest := time.Duration(0)
-	for _, d := range c.shown {
-		longest = max(longest, d)
-	}
-	s := fmt.Sprintf("%d questions: the deed answered once in %d, L8 admitted one pick in %d, L8's option her core's in %d, ANOTHER in %d, her core refused the pick L8 carried in %d",
-		c.questions, c.once, c.admittedOnce, c.same, c.differ, c.coreRefused)
-	if c.differ > 0 {
-		s += fmt.Sprintf("; the window showed the other one up to %v", longest.Round(time.Millisecond))
-	}
-	return s
+	return fmt.Sprintf("%d questions: the deed answered once in %d, L8 says once what was chosen in %d, it is her core's option in %d, ANOTHER in %d; L8 carried %d picks, her core refused %d of them",
+		c.questions, c.once, c.chosenOnce, c.same, c.differ, c.carried, c.coreRefused)
 }
 
 func TestEXP_T15TheOneRunHerCoreAndL8(t *testing.T) { expT15OneRun(t, "") }
 
-// THE DRIVER'S OWN CONTROL: with a fault planted in the stand-in (a choice that was picked stays open) the run fails.
-func TestEXP_T15TheOneRunFindsAChoiceAdmittedTwice(t *testing.T) {
-	if os.Getenv("T15_PLANTED") == "" {
-		t.Skip("T15_PLANTED is not set: a run that must FAIL (the stand-in admits a second pick of one choice)")
+// THE DRIVER'S OWN CONTROL: with a fault planted in the stand-in the run fails. T15_PLANTED names it: "carried is
+// chosen" (the pick L8 carried is said as chosen whatever her core answers: the first run's fault) or "admitted" (a
+// carried pick is recorded as admitted).
+func TestEXP_T15TheOneRunFindsARefusedPickSaidAsChosen(t *testing.T) {
+	fault := os.Getenv("T15_PLANTED")
+	if fault == "" {
+		t.Skip("T15_PLANTED is not set: a run that must FAIL (the stand-in says a pick her core refused as chosen)")
 	}
-	expT15OneRun(t, "twice")
+	if fault != "carried is chosen" && fault != "admitted" {
+		t.Fatalf("T15_PLANTED=%q: carried is chosen, or admitted", fault)
+	}
+	expT15OneRun(t, fault)
 }
 
 func expT15OneRun(t *testing.T, fault string) {
@@ -440,11 +489,14 @@ func expT15OneRun(t *testing.T, fault string) {
 	}
 
 	// HER PANEL TO THE WINDOW, as the shell's presenter does it: a card that opens is handed to the test (which shows
-	// it); one that closes is told to the window at once (by voice: the pick, then the close), unless the test holds
-	// that back to write the lines itself (manual).
+	// it); one that closes is told to the window at once (answered: her core's word, whoever chose; else closed),
+	// unless the test holds that back to write the lines itself (manual).
 	var manual atomic.Bool
 	opened, closedCards := make(chan *panelv1.AskedCard, 64), make(chan *panelv1.AskedCard, 64)
 	choiceOf := func(a *panelv1.AskedCard) string { return a.GetCard() + "/" + a.GetGeneration() }
+	answeredLine := func(a *panelv1.AskedCard) map[string]any {
+		return map[string]any{"answered": map[string]any{"choice": choiceOf(a), "option": a.GetChosen(), "by": a.GetBy()}}
+	}
 	go func() {
 		for {
 			e, err := evs.Recv()
@@ -462,8 +514,8 @@ func expT15OneRun(t *testing.T, fault string) {
 				continue
 			}
 			if !manual.Load() {
-				if a.GetBy() == "said" {
-					w.send(map[string]any{"said": map[string]any{"choice": choiceOf(a), "option": a.GetChosen()}}, map[string]any{"closed": map[string]any{"choice": choiceOf(a)}})
+				if a.GetState() == "answered" {
+					w.send(answeredLine(a))
 				} else {
 					w.send(map[string]any{"closed": map[string]any{"choice": choiceOf(a)}})
 				}
@@ -472,37 +524,36 @@ func expT15OneRun(t *testing.T, fault string) {
 		}
 	}()
 
-	// THE WINDOW TO HER PANEL: what L8 carries (its Chosen callback) after a pick by touch or by the dial is her
-	// panel's choice_answer, with the card's three words. A pick by voice came from her: nothing goes back.
+	// THE WINDOW TO HER PANEL: a pick L8 carries (a touch, the dial's press) is her panel's choice_answer, with the
+	// card's three words. Her panel's answer to that call is her core's verdict: taken (her card then closes as
+	// answered, and that is told above), or refused with words, which go back to the window as not_taken.
 	var mu sync.Mutex
 	cardOf := map[string]*panelv1.AskedCard{} // by choice
 	carried := map[string][]error{}           // by choice: what her panel answered each pick L8 carried
 	go func() {
-		at, by := 0, map[string]string{}
+		at := 0
 		for ctx.Err() == nil {
 			lines := w.since(at)
 			at += len(lines)
 			for _, l := range lines {
-				switch l.name {
-				case "admitted":
-					by[l.s("choice")] = strings.ToLower(l.s("by"))
-				case "carried":
-					if by[l.s("choice")] == "voice" {
-						continue
-					}
-					mu.Lock()
-					a := cardOf[l.s("choice")]
-					mu.Unlock()
-					if a == nil {
-						t.Errorf("the window carried a pick of a choice nobody offered: %s", l.raw)
-						continue
-					}
-					arg, _ := json.Marshal(map[string]string{"card": a.GetCard(), "generation": a.GetGeneration(), "option": l.s("option")})
-					_, err := c.Do(ctx, &panelv1.Action{Action: "choice_answer", Arg: string(arg)})
-					mu.Lock()
-					carried[l.s("choice")] = append(carried[l.s("choice")], err)
-					mu.Unlock()
+				if l.name != "carried" {
+					continue
 				}
+				mu.Lock()
+				a := cardOf[l.s("choice")]
+				mu.Unlock()
+				if a == nil {
+					t.Errorf("the window carried a pick of a choice nobody offered: %s", l.raw)
+					continue
+				}
+				arg, _ := json.Marshal(map[string]string{"card": a.GetCard(), "generation": a.GetGeneration(), "option": l.s("option")})
+				_, err := c.Do(ctx, &panelv1.Action{Action: "choice_answer", Arg: string(arg)})
+				if err != nil {
+					w.send(map[string]any{"not_taken": map[string]any{"choice": l.s("choice"), "option": l.s("option"), "reason": err.Error()}})
+				}
+				mu.Lock()
+				carried[l.s("choice")] = append(carried[l.s("choice")], err)
+				mu.Unlock()
 			}
 			select {
 			case <-w.more:
@@ -559,7 +610,7 @@ func expT15OneRun(t *testing.T, fault string) {
 		revision++
 		w.send(map[string]any{"view": map[string]any{"presentation": "ask", "session": "exp-t15", "activity": "nina", "profile": "driver", "policy": 3,
 			"revision": revision, "text": a.GetQuestion(), "options": shown}})
-		w.send(map[string]any{"decide": map[string]any{"choice": q.choice, "owner": "nina", "options": q.options, "for_ms": 120000}})
+		w.send(map[string]any{"decide": map[string]any{"choice": q.choice, "owner": "nina", "options": q.options, "for_ms": 120000, "answers": "owner"}})
 		if l := w.wait(id+": the choice opened", from, func(l l8line) bool {
 			return (l.name == "admitted_choice" || l.name == "refused_choice") && l.s("choice") == q.choice
 		}); l.name != "admitted_choice" {
@@ -591,7 +642,6 @@ func expT15OneRun(t *testing.T, fault string) {
 	said := func(q question, option string) map[string]any {
 		return map[string]any{"said": map[string]any{"choice": q.choice, "option": option}}
 	}
-	closedLine := func(q question) map[string]any { return map[string]any{"closed": map[string]any{"choice": q.choice}} }
 	closing := func(q question) *panelv1.AskedCard { // her card that closes this question
 		t.Helper()
 		select {
@@ -608,27 +658,31 @@ func expT15OneRun(t *testing.T, fault string) {
 		}
 		return nil
 	}
-	// outcome: what became of one question on both sides, once everything sent is answered. → her core's option
-	// and how it was given, L8's admitted picks, and whether the two name the same option.
-	outcome := func(q question, b *panelv1.AskedCard, tally *t15tally, mustAgree bool) (same bool) {
+	// outcome: what became of one question on both sides, once everything sent is answered: her core's option, and
+	// what L8 says was chosen. They must be the same.
+	outcome := func(q question, b *panelv1.AskedCard, tally *t15tally) (same bool) {
 		t.Helper()
 		w.settled()
-		time.Sleep(150 * time.Millisecond) // a pick L8 carried is at her panel and answered
+		time.Sleep(150 * time.Millisecond) // a pick L8 carried is at her panel and answered, and her word back at the window
+		w.settled()
 		mu.Lock()
 		got := append([]string(nil), answers[q.id]...)
 		back := append([]error(nil), carried[q.choice]...)
 		mu.Unlock()
-		var admitted, refused []l8line
-		var shownFrom, shownTo time.Time
+		var chosen, handed, notTaken []l8line
 		for _, l := range w.since(q.from) {
+			if l.s("choice") != q.choice {
+				continue
+			}
 			switch {
-			case l.name == "admitted" && l.s("choice") == q.choice:
-				admitted = append(admitted, l)
-				shownFrom = l.at
-			case l.name == "refused" && (l.s("choice") == q.choice || l.s("choice") == ""):
-				refused = append(refused, l)
-			case l.name == "face" && !shownFrom.IsZero() && shownTo.IsZero() && l.s("choice") != q.choice:
-				shownTo = l.at
+			case l.name == "admitted":
+				t.Errorf("%s: L8 ADMITTED a pick of a question that is hers to answer: %s", q.id, l.raw)
+			case l.name == "chosen":
+				chosen = append(chosen, l)
+			case l.name == "carried":
+				handed = append(handed, l)
+			case l.name == "refused" && l.m["carried"] == true:
+				notTaken = append(notTaken, l)
 			}
 		}
 		tally.questions++
@@ -640,33 +694,28 @@ func expT15OneRun(t *testing.T, fault string) {
 		if len(got) > 0 && b.GetChosen() != got[0] {
 			t.Errorf("%s: her card closed with %q, the deed was answered %q", q.id, b.GetChosen(), got[0])
 		}
-		if len(admitted) == 1 {
-			tally.admittedOnce++
-		} else {
-			t.Errorf("%s: L8 admitted %d picks of the one choice: %v (refused: %v)", q.id, len(admitted), raws(admitted), raws(refused))
-			return false
+		if len(handed) != len(back) {
+			t.Errorf("%s: L8 carried %d picks, her panel was asked %d times", q.id, len(handed), len(back))
 		}
+		tally.carried += len(handed)
+		tally.notTaken += len(notTaken)
 		for _, err := range back {
 			if err != nil {
 				tally.coreRefused++
 			}
 		}
-		same = admitted[0].s("option") == b.GetChosen()
-		if same {
+		if len(chosen) == 1 {
+			tally.chosenOnce++
+		} else {
+			t.Errorf("%s: L8 says %d times what was chosen: %v (carried: %v)", q.id, len(chosen), raws(chosen), raws(handed))
+			return false
+		}
+		if same = chosen[0].s("option") == b.GetChosen(); same {
 			tally.same++
 		} else {
 			tally.differ++
-			if shownTo.IsZero() {
-				shownTo = time.Now()
-			}
-			tally.shown = append(tally.shown, shownTo.Sub(shownFrom))
-			line := fmt.Sprintf("%s: L8's record says %q by %s; her core answered the deed %q, %s (her panel answered the pick L8 carried: %v)",
-				q.id, admitted[0].s("option"), admitted[0].s("by"), b.GetChosen(), b.GetBy(), back)
-			if mustAgree {
-				t.Error(line)
-			} else {
-				t.Log("COUNTED, not judged: " + line)
-			}
+			t.Errorf("%s: L8 says %q was chosen (by %s); her core answered the deed %q, %s (her panel answered the picks L8 carried: %v)",
+				q.id, chosen[0].s("option"), chosen[0].s("by"), b.GetChosen(), b.GetBy(), back)
 		}
 		return same
 	}
@@ -679,7 +728,7 @@ func expT15OneRun(t *testing.T, fault string) {
 		w.send(said(q, option))
 		w.settled()
 		for _, l := range w.since(from) {
-			if l.name == "admitted" || l.name == "carried" {
+			if l.name == "admitted" || l.name == "carried" || l.name == "chosen" {
 				t.Errorf("%s: after it was answered the window took a second pick: %s", q.id, l.raw)
 			}
 		}
@@ -707,11 +756,18 @@ func expT15OneRun(t *testing.T, fault string) {
 			no = o
 		}
 	}
+	chosenAs := func(q question, option, by string) { // L8's one word of what was chosen, and whose hand or voice it was
+		t.Helper()
+		if l := w.wait(q.id+": what was chosen", q.from, func(l l8line) bool { return l.name == "chosen" && l.s("choice") == q.choice }); l.s("option") != option || l.s("by") != by {
+			t.Errorf("%s: L8 says %s; want %q by %s", q.id, l.raw, option, by)
+		}
+	}
 	w.send(touch(yes))
 	if b := closing(q); b.GetChosen() != yes || b.GetBy() != "tapped" {
 		t.Errorf("a touch: her card closed with %q %q, want %q tapped", b.GetChosen(), b.GetBy(), yes)
-	} else if !outcome(q, b, &alone, true) {
-		t.Error("a touch: the two sides do not name the same option")
+	} else {
+		outcome(q, b, &alone)
+		chosenAs(q, yes, "touch")
 	}
 	after(q, yes)
 	// b. THE DIAL, turned to an option and pressed: the first, and one that is not the first
@@ -721,14 +777,12 @@ func expT15OneRun(t *testing.T, fault string) {
 		if b := closing(q); b.GetChosen() != option || b.GetBy() != "tapped" {
 			t.Errorf("the dial to %q: her card closed with %q %q", option, b.GetChosen(), b.GetBy())
 		} else {
-			outcome(q, b, &alone, true)
-			if l := w.wait("the dial's pick", q.from, func(l l8line) bool { return l.name == "admitted" && l.s("choice") == q.choice }); strings.ToLower(l.s("by")) != "dial" {
-				t.Errorf("the dial's pick was admitted as by %q", l.s("by"))
-			}
+			outcome(q, b, &alone)
+			chosenAs(q, option, "dial")
 		}
 		after(q, option)
 	}
-	// c. BY VOICE: the spoken answer goes to her core; what she closes is told to L8 as a pick by voice
+	// c. BY VOICE: the spoken answer goes to her core, not through L8; what she answered is told to L8 as her word
 	for i, spoken := range []string{"yes", "no"} {
 		q = ask(fmt.Sprintf("voice-%d", i+1))
 		if !car.K.ConfirmFrom(core.ViaRoom, spoken) {
@@ -737,17 +791,15 @@ func expT15OneRun(t *testing.T, fault string) {
 		if b := closing(q); b.GetBy() != "said" {
 			t.Errorf("a spoken %s: her card closed with %q %q", spoken, b.GetChosen(), b.GetBy())
 		} else {
-			outcome(q, b, &alone, true)
-			if l := w.wait("the voice's pick", q.from, func(l l8line) bool { return l.name == "admitted" && l.s("choice") == q.choice }); strings.ToLower(l.s("by")) != "voice" || l.s("option") != b.GetChosen() {
-				t.Errorf("a spoken %s was admitted by L8 as %s", spoken, l.raw)
-			}
+			outcome(q, b, &alone)
+			chosenAs(q, b.GetChosen(), "said")
 			after(q, b.GetChosen())
 		}
 	}
 	t.Logf("a, b, c (one way at a time): %v", alone)
 
 	// d. TOUCH OR DIAL, AND VOICE, AT ONE MOMENT: the same option, and yes against no, ten times each. The voice goes
-	// to her core and the touch to the window, as in a car; each side tells the other what it took.
+	// to her core and the hand's pick to the window, which carries it to her core: she answers one of them.
 	for _, spoken := range []string{"yes", "no"} {
 		for i := 0; i < 10; i++ {
 			q = ask(fmt.Sprintf("moment-%s-%d", spoken, i))
@@ -762,15 +814,15 @@ func expT15OneRun(t *testing.T, fault string) {
 			go func() { defer wg.Done(); <-start; w.send(pick...) }()
 			close(start)
 			wg.Wait()
-			outcome(q, closing(q), &moment, spoken == "yes")
+			outcome(q, closing(q), &moment)
 		}
 	}
 	t.Logf("d (voice and touch or dial at one moment, ten times the same option, ten times yes against no): %v", moment)
 
-	// e. THE TWO LINES IN ONE WRITE, each way round, ten times each (ivx-plugin's order of them): her core has taken
-	// the spoken answer; its pick by voice and a touch reach the window together.
+	// e. THE TWO LINES IN ONE WRITE, each way round, ten times each: her core has taken the spoken answer; her word
+	// of it and a touch reach the window together. The touch that stands first is carried, and she refuses it.
 	manual.Store(true)
-	for _, order := range []string{"said first", "touch first"} {
+	for _, order := range []string{"answered first", "touch first"} {
 		for i := 0; i < 10; i++ {
 			spoken := []string{"yes", "no"}[i%2]
 			q = ask(fmt.Sprintf("written-%s-%d", strings.Fields(order)[0], i))
@@ -778,33 +830,36 @@ func expT15OneRun(t *testing.T, fault string) {
 				t.Fatalf("%s: a spoken %s was not taken", q.id, spoken)
 			}
 			b := closing(q)
-			if order == "said first" {
-				w.send(said(q, b.GetChosen()), touch(yes), closedLine(q))
+			if order == "answered first" {
+				w.send(answeredLine(b), touch(yes))
 			} else {
-				w.send(touch(yes), said(q, b.GetChosen()), closedLine(q))
+				w.send(touch(yes), answeredLine(b))
 			}
-			outcome(q, b, &written, spoken == "yes")
+			outcome(q, b, &written)
 		}
 	}
 	manual.Store(false)
-	t.Logf("e (her pick by voice and a touch in one write, ten times each way round, half of them yes against no): %v", written)
+	t.Logf("e (her word of a spoken answer and a touch in one write, ten times each way round, half of them yes against no): %v", written)
 
-	// A close that comes after the pick finds the choice closed by that pick: the window says so ("not the open
-	// choice", tests/dial/README.md) and that is counted. Any other line it could not follow fails the run.
+	// Her refusal of a carried pick that comes after her answer finds nothing on its way: the window says so and
+	// that is counted. Any other line it could not follow fails the run.
 	late := 0
 	for _, l := range w.since(0) {
 		switch {
 		case l.name != "ignored" || strings.Contains(l.raw, "sync"):
-		case l.s("line") == "closed" && l.s("reason") == "not the open choice":
+		case l.s("line") == "not_taken" && l.s("reason") == "nothing of that is on its way":
 			late++
 		default:
 			t.Errorf("the window ignored a line of the driver: %s", l.raw)
 		}
 	}
-	t.Logf("COUNTED: %d closes found their choice closed already, by its pick (of %d questions)", late, alone.questions+moment.questions+written.questions)
-	if all := alone.differ + moment.differ + written.differ; all > 0 {
-		t.Logf("COUNTED: in %d of %d questions L8's record names another option than the one her core answered the deed with (two places admit; which is the car's truth is not this test's to say)", all, alone.questions+moment.questions+written.questions)
+	all := alone.questions + moment.questions + written.questions
+	refused, told := alone.coreRefused+moment.coreRefused+written.coreRefused, alone.notTaken+moment.notTaken+written.notTaken
+	if refused != told+late {
+		t.Errorf("her core refused %d carried picks; the window recorded %d as carried and refused and found %d with nothing on its way", refused, told, late)
 	}
+	t.Logf("COUNTED: her core refused %d carried picks: %d recorded by L8 as carried and refused, %d came after her answer (of %d questions)", refused, told, late, all)
+	t.Logf("THE BAR: in %d of %d questions L8 names as chosen another option than the one her core answered the deed with", alone.differ+moment.differ+written.differ, all)
 }
 
 func raws(ls []l8line) (out []string) {
