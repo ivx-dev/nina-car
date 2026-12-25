@@ -49,6 +49,10 @@ so she asks for it before her first word, and the music goes down while she spea
 - While a plugin sounds, she sleeps after each reply, and her name comes before each request: a song's words are not the
   person's.
 - `-panel-group` opens her panel's socket to her group (0660), for a view that runs as another user.
+- `-heard-from-lone-seat` (off as a car ships): when exactly one seat is taken (the Vehicle Observer answers and every
+  seat is known), a spoken turn is heard from that seat and has its role: driver owner, front seat member, rear seat
+  guest. Two taken, nobody, a seat not known: as without it, every spoken word is the owner's. Turning it on in a car
+  is the owner's word: a lone person in the rear may then not do what the owner may.
 
 `nina-car-try -ask "play some jazz"` types to her with her own model, and prints what she calls and says.
 

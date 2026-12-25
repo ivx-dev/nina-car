@@ -111,6 +111,9 @@ type Options struct {
 	// she is asked: the owner's to switch on (ivx-controller, 25 December 2026). False (a car as it ships): she
 	// has no such tool, shows the Agenda when asked and says that she cannot read it out yet.
 	AgendaByVoice bool
+	// LoneSeat: when exactly one seat is taken, a turn is heard from that seat and has its role, by the owner's roles
+	// by seat (loneseat.go). Not given (a car as it ships): every spoken word is the owner's.
+	LoneSeat bool
 }
 
 // Car is her composed core.
@@ -221,7 +224,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
 	}
 	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(),
-		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
+		Car: watch.State, CarSource: carstate.SourceSM, Seats: seatsOf(o.LoneSeat),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
 		NoStandingYes: true,
@@ -450,8 +453,20 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	seats := &cabin.Watch{Ask: askSeats(), Fold: fold, Changed: func(answers bool, source string, n int) {
 		L.Append(now(), "sys", "cabin_seats", "", "", map[string]any{"answers": answers, "source": source, "seats": n}, 1)
 	}}
+	var seen []func(cabin.Look)
 	if moods { // her greeting, where her moods run: somebody sits where the cabin was empty (arrival.go)
-		seats.Seen = newArrivals(func(since float64) { k.Arrived(since) }, now, alive).Seen
+		seen = append(seen, newArrivals(func(since float64) { k.Arrived(since) }, now, alive).Seen)
+	}
+	if o.LoneSeat { // one seat taken: a turn is heard from there (loneseat.go)
+		seen = append(seen, func(l cabin.Look) { k.HeardFrom(loneSeat(l)) })
+	}
+	L.Append(now(), "sys", "heard_from", "", "", map[string]any{"lone_seat": o.LoneSeat}, 1)
+	if len(seen) > 0 {
+		seats.Seen = func(l cabin.Look) {
+			for _, f := range seen {
+				f(l)
+			}
+		}
 	}
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
 	if o.Sound {
@@ -725,6 +740,15 @@ func pluginTools(gate *port.Gate, all []port.VoiceTool) dialogue.Tools {
 // counted for anything she asked. When the cabin says where a turn came from (Core.HeardFrom), the seats' own roles
 // go in here, and a seat it does not have is a guest's.
 func UnsensedSeats() *core.Seats { return &core.Seats{Roles: map[string]string{"": core.Owner}} }
+
+// seatsOf: her core's table of seats: the owner's roles by seat where one taken seat says where a turn came from
+// (Options.LoneSeat, loneseat.go), the unsensed table else.
+func seatsOf(loneSeat bool) *core.Seats {
+	if loneSeat {
+		return SeatedSeats()
+	}
+	return UnsensedSeats()
+}
 
 // followTurns gives her dialogue gate the turns its tools' calls belong to, and a person's words to her open question
 // first: when they answer it (a yes, a no), the turn is that answer and asks for nothing else (spend), and what became
