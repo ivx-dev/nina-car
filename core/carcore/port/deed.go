@@ -412,9 +412,10 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			l.settle(d, &core.Carried{Status: "unknown", Text: "whether it came about cannot be seen: " + l.pack.Words(part)})
 			said = append(said, func() { l.sayOver(d.tool, false, l.pack.Words(part)) })
 		case !x.While.of(part):
-			l.settle(d, &core.Carried{Status: "failed", Text: l.pack.Words(part)})
+			// what the person is owed for it is her core's to call (Late): with her wait (core.Config.SentWait) a
+			// failure that comes within it is her answer already, and told here too it would be said twice
 			why := x.Say != nil && part.Get(x.Say).Enum() != 0
-			said = append(said, func() { l.sayProblem(part, why) })
+			l.settle(d, &core.Carried{Status: "failed", Text: l.pack.Words(part), Late: func() { l.sayProblem(part, why) }})
 		case d.due: // not a failure: a radio that waits for a phone call to end plays after it
 			l.settle(d, &core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
 			said = append(said, func() { l.sayOver(d.tool, true, l.pack.Words(part)) })

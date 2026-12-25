@@ -56,6 +56,11 @@ type Options struct {
 	Pages string
 	// Events: her events also written here (JSONL; nil: only to her events file)
 	Events io.Writer
+	// SentWait: how long she waits for what became of a deed that its plugin only took before she answers (nina-core
+	// Config.SentWait): the car confirms a zone's temperature in about 0.2 s (claudia's ten, 25 December 2026: 10 to
+	// 218 ms), and without a wait she was always answered "asked for" and said it as done all the same. 0: no wait,
+	// as a car ships until it is counted with her real model.
+	SentWait time.Duration
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
@@ -197,7 +202,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	var cards atomic.Pointer[func(core.CardView)]
 	// Her moods (moods.go): off, unless her temperament's file is given and holds.
 	moods, temperament := moodsOf(o.Temperament, func(data map[string]any) { L.Append(now(), "sys", "moods", "", "", data, 1) })
-	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament,
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.SentWait,
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
