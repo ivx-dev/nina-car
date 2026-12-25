@@ -1,9 +1,9 @@
-nina-car: Nina in the car (the IVX persona component, her Qt view, later her cabin world)
+nina-car: Nina in the car (her core for the cabin)
 Copyright 2026 ibnHatab
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-Not covered: her faces and scenes (assets/personas/, assets/scenes/): Claudia by anabology (https://claudia.gallery),
-AI-generated, under that character's own terms.
-
-qt/ and assets/ come from nina-kiosk (https://github.com/nina-ai-dev/nina-kiosk, Apache-2.0) with their history.
+Her Qt view and her faces and scenes (qt/, assets/; from nina-kiosk, https://github.com/nina-ai-dev/nina-kiosk,
+Apache-2.0, with their history) were here until 25 December 2026 and live in ivx-hmi (nina-qt/). Her faces and
+scenes there (assets/personas/, assets/scenes/) are not covered by this licence: Claudia by anabology
+(https://claudia.gallery), AI-generated, under that character's own terms.

@@ -1,7 +1,14 @@
 # nina-car
 
-Nina in the car: the persona component of the IVX System UI, her Qt view on her panel's gRPC, and (coming) her own
-core for the cabin. Apache-2.0.
+Nina in the car: her core for the cabin, on her panel's gRPC. Apache-2.0.
+
+**Her Qt view is not here any more.** The desktop app `nina-qt`, the car's window `nina-car` (the persona component of
+the IVX System UI, contract `ivx.persona/1`), the QML module `Nina` and her faces, scenes and icons live in
+[ivx-hmi](https://github.com/ivx-dev/ivx-hmi) under `nina-qt/` (`nina-qt/qt`, `nina-qt/assets`), moved there with
+their history from this repository's main 762a7e3 on 24 December 2026; `qt/` and `assets/` were removed here on
+25 December 2026, when an image built her view from ivx-hmi and it was compared picture by picture with the one
+before. The image's package of her view is `ivx-nina-view` (meta-ivx); her core's recipe stays on this repository.
+The last commit here that has both folders is a29b756.
 
 Nina is split three ways: **nina-core** (common: her event log, her world, her composition and dialogue checks, her
 persona; Apache-2.0), **nina-live** (the Android app first, the plugin host and marketplace, her HTTP panel; GPL-3.0)
@@ -12,8 +19,6 @@ and **nina-car** (this repository). nina-car talks to her core over gRPC only (`
 
 | path | what |
 |---|---|
-| `qt/` | her Qt/QML view (`qt/README.md`): the desktop app `nina-qt` (her profiles, one window each) and the car build (`-DNINA_QT_CAR=ON`): the QML module `Nina` and `nina-car`, the IVX persona component (contract `ivx.persona/1`) |
-| `assets/` | her faces (`personas/`, with their depth maps), her tools' scenes (`scenes/`) and her line icons (`nina-icons.js`) |
 | `core/` | her core (Go, `cmd/nina-car-core`): fsttm-live's dialogue, her panel on gRPC alone (no HTTP listener), nina-core's core. Now her voice and her tasks; the cabin world next |
 
 Coming: the cabin world (vehicle state from IVX's Vehicle Observer, on its ports: only the observer is connected to
@@ -173,22 +178,13 @@ Theia is not needed. With it, a taken address ends her with exit code 78, which 
 
 ## Build and test
 
-Qt 6.8 or later with QtGrpc/QtProtobuf, ShaderTools and Svg (QtImageFormats for her WebP scenes), CMake 3.25, Ninja,
-protoc 3.15 or later:
+Her core: Go, in `core/` (`cmd/nina-car-core`), built as the image builds it with `-tags grpc,nosherpa`; it links
+metis-lang's runtime (libmetis_rt, cgo) and its tests want her rules as the car's image ships them
+(`CAR_PERSONALITY`: a checkout of nina-car-personality-plugin). The CI's `core` job is the recipe, step by step.
 
-    cmake -S qt -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6 [-DFSTTM_LIVE_DIR=/path/to/fsttm-live]
-    cmake --build build && ctest --test-dir build
+Her view: in ivx-hmi, `nina-qt/README.md` and `nina-qt/qt/README.md`.
 
-    cmake -S qt -B build-car -G Ninja -DCMAKE_PREFIX_PATH=/path/to/qt6 -DNINA_QT_CAR=ON
-    cmake --build build-car && ctest --test-dir build-car
-    cmake --install build-car --prefix /usr        # DESTDIR=... for a staging tree
-
-`-DFSTTM_LIVE_DIR` checks that `qt/proto/panel.proto` equals fsttm-live's `api/panel/v1/panel.proto`.
-
-The car build installs `bin/nina-car`, the module `Nina` under `lib/qt6/qml/Nina/` (`NINA_QML_DIR`), her faces and
-icons under `share/nina/www/`, and her component manifest `share/ivx/components/nina.json` (`ivx.persona/1`, its
-`exec` absolute: the prefix installed to). The contract and this layout are frozen.
-
-CI (`.github/workflows/ci.yml`): both builds and their unit tests, the car installed into a stage, and
-[nina-car-tests](https://github.com/nina-ai-dev/nina-car-tests) against them: project `car` (ivx.persona/1 end to end,
-the installed layout and manifest) and project `qt` (the Qt view through its test probe).
+CI (`.github/workflows/ci.yml`): at a push her core's vet and tests. Every four hours and by hand, the long run: her
+view built from ivx-hmi's main (both builds, their unit tests, the car installed into a stage) and
+[nina-car-tests](https://github.com/nina-ai-dev/nina-car-tests) against view and core together: project `car`
+(ivx.persona/1 end to end, the installed layout and manifest) and project `qt` (the Qt view through its test probe).

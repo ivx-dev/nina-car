@@ -1,15 +1,15 @@
-# nina-car CI: the desktop build (nina-qt) and the car build (the module Nina, nina-car), their unit tests (ctest), the
-# car installed into a stage as the IVX image installs it, and nina-car-tests against them: project car
-# (ivx.persona/1 end to end, the installed layout and manifest; core.spec: CarPanel on her core, built here as the
-# core job builds it) and project qt (the Qt view through its probe, on
-# fsttm-live's panel-bridge before the fake panel).
+# nina-car CI: her core (core/). Her Qt view lives in ivx-hmi (nina-qt/, since 25 December 2026; ivx-controller's
+# ruling "one place for her view"): the long run here still builds it, from ivx-hmi's main, with its unit tests
+# (ctest), the car installed into a stage as the IVX image installs it, and nina-car-tests against view and core
+# together: project car (ivx.persona/1 end to end, the installed layout and manifest; core.spec: CarPanel on her core,
+# built here as the core job builds it) and project qt (the Qt view through its probe, on fsttm-live's panel-bridge
+# before the fake panel).
 #
 # A PUSH'S RUN IS MERGE CONSISTENCY (the owner, 24 December 2026: "Can we reduce the CI timing? We need merge
-# consistency, but not full certification"): her core's vet and tests, and the car's build with its tests and its
-# stage. THE LONG THINGS, and everything that compares this repository with ANOTHER repository's main of the moment,
-# run every four hours and by hand (workflow_dispatch), not on a push: the desktop build with its tests and
-# nina-car-tests; the shared messages against ivx's manifests; ivx's ledger of numbers; the car's real radio from
-# ivx-hmi. Another repository's push must not turn this main red. A red there is mended first thing by whoever broke it.
+# consistency, but not full certification"): her core's vet and tests. THE LONG THINGS, and everything that compares
+# this repository with ANOTHER repository's main of the moment, run every four hours and by hand (workflow_dispatch),
+# not on a push: her view from ivx-hmi's main (both builds, their tests) and nina-car-tests; the shared messages
+# against ivx's manifests; ivx's ledger of numbers; the car's real radio from ivx-hmi. Another repository's push must not turn this main red. A red there is mended first thing by whoever broke it.
 # On main a run that has begun ends; of the pushes that wait only the newest is run.
 name: ci
 on:
@@ -30,8 +30,8 @@ concurrency:
 
 env:
   QT_VERSION: "6.12.1"
-  # the fsttm-live revision qt/proto/panel.proto is a copy of (checked equal with -DFSTTM_LIVE_DIR); nina-car-tests
-  # reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
+  # the fsttm-live revision her view's proto/panel.proto (ivx-hmi nina-qt/qt) is a copy of (checked equal with
+  # -DFSTTM_LIVE_DIR); nina-car-tests reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
   FSTTM_LIVE_REF: 914a3527ce48593433864c42fd352add18493bee
   QT_QPA_PLATFORM: offscreen
   # metis-lang's runtime (libmetis_rt, cgo) her core links: nina-core CI's pin
@@ -121,38 +121,9 @@ jobs:
           cd core && go run ./cmd/nina-plugin-check -car "$CAR_PERSONALITY" "$RUNNER_TEMP/radio/web-radio"   # and loaded into her director, as at attach
           RADIO_ROOT="$RUNNER_TEMP/radio" go test -count=1 -v ./carcore/port -run "$RADIO_TESTS" | tee "$RUNNER_TEMP/radio.txt"
           test "$(grep -c '^ *--- PASS' "$RUNNER_TEMP/radio.txt")" = 7   # none left out quietly
-  car:
-    # the car's build (the module Nina, nina-car), its unit tests and its stage, as the IVX image installs it: every push
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: nina-ai-dev/fsttm-live, ref: "${{ env.FSTTM_LIVE_REF }}", path: deps/fsttm-live }
-      - name: tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core weston libwayland-client0 libwayland-cursor0 libwayland-egl1 # weston: ivx-wayland.spec (nopos) on a headless compositor
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          host: linux
-          target: desktop
-          arch: linux_gcc_64
-          modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
-          aqtversion: ">=3.3"
-          cache: true
-      # Go before the build: tst_reconnect builds fsttm-live's panel-bridge as its core
-      - uses: actions/setup-go@v5
-        with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
-      - name: car build
-        run: |
-          cmake -S qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
-          cmake --build build-car
-      - name: car ctest
-        run: ctest --test-dir build-car --output-on-failure
-      - name: car installed into a stage
-        run: DESTDIR=$GITHUB_WORKSPACE/stage cmake --install build-car --prefix /usr
   test:
-    # the long run: the desktop build too, both builds' tests, and nina-car-tests against them
+    # the long run: her view from ivx-hmi's main (nina-qt/), both builds and their tests, and nina-car-tests against
+    # view and core together
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -162,6 +133,8 @@ jobs:
         with: { repository: nina-ai-dev/fsttm-live, ref: "${{ env.FSTTM_LIVE_REF }}", path: deps/fsttm-live }
       - uses: actions/checkout@v4
         with: {repository: metis-lang-dev/metis-lang, ref: '${{ env.PIN_METIS_LANG }}', path: deps/metis-lang}
+      - uses: actions/checkout@v4
+        with: {repository: ivx-dev/ivx-hmi, path: deps/ivx-hmi}   # her view, at its main of the moment
       - name: tools
         run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build protobuf-compiler libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 fonts-dejavu-core weston libwayland-client0 libwayland-cursor0 libwayland-egl1 # weston: ivx-wayland.spec (nopos) on a headless compositor
       - uses: jurplel/install-qt-action@v4
@@ -189,14 +162,14 @@ jobs:
         with: { go-version-file: deps/fsttm-live/go.mod, cache-dependency-path: deps/fsttm-live/go.sum }
       - name: desktop build
         run: |
-          cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
+          cmake -S deps/ivx-hmi/nina-qt/qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
           cmake --build build
           test -x build/tst_google && test -x build/panel-bridge # her Google setup built (Qt NetworkAuth found) and tst_reconnect's core, not left out quietly
       - name: desktop ctest
         run: ctest --test-dir build --output-on-failure
       - name: car build
         run: |
-          cmake -S qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
+          cmake -S deps/ivx-hmi/nina-qt/qt -B build-car -G Ninja -DCMAKE_BUILD_TYPE=Release -DNINA_QT_CAR=ON -DFSTTM_LIVE_DIR=$GITHUB_WORKSPACE/deps/fsttm-live
           cmake --build build-car
       - name: car ctest
         run: ctest --test-dir build-car --output-on-failure
@@ -216,7 +189,7 @@ jobs:
         working-directory: deps/nina-car-tests
         env:
           NINA_CAR: ${{ github.workspace }}/build-car/nina-car
-          NINA_CAR_FIXTURES: ${{ github.workspace }}/qt/tests/fixtures
+          NINA_CAR_FIXTURES: ${{ github.workspace }}/deps/ivx-hmi/nina-qt/qt/tests/fixtures
           NINA_CAR_STAGE: ${{ github.workspace }}/stage
           NINA_QT_APP: ${{ github.workspace }}/build/nina-qt
           NINA_CAR_CORE: ${{ github.workspace }}/nina-car-core
