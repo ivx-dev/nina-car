@@ -124,61 +124,6 @@ func (SeatOccupancy) EnumDescriptor() ([]byte, []int) {
 	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{1}
 }
 
-type CabinAirTaken int32
-
-const (
-	CabinAirTaken_CabinAirTaken_CABIN_AIR_TAKEN_UNKNOWN CabinAirTaken = 0
-	CabinAirTaken_CabinAirTaken_CABIN_AIR_TAKEN         CabinAirTaken = 1
-	CabinAirTaken_CabinAirTaken_CABIN_AIR_READ_ONLY     CabinAirTaken = 2
-	CabinAirTaken_CabinAirTaken_CABIN_AIR_INVALID       CabinAirTaken = 3
-	CabinAirTaken_CabinAirTaken_CABIN_AIR_UNAVAILABLE   CabinAirTaken = 4
-)
-
-// Enum value maps for CabinAirTaken.
-var (
-	CabinAirTaken_name = map[int32]string{
-		0: "CabinAirTaken_CABIN_AIR_TAKEN_UNKNOWN",
-		1: "CabinAirTaken_CABIN_AIR_TAKEN",
-		2: "CabinAirTaken_CABIN_AIR_READ_ONLY",
-		3: "CabinAirTaken_CABIN_AIR_INVALID",
-		4: "CabinAirTaken_CABIN_AIR_UNAVAILABLE",
-	}
-	CabinAirTaken_value = map[string]int32{
-		"CabinAirTaken_CABIN_AIR_TAKEN_UNKNOWN": 0,
-		"CabinAirTaken_CABIN_AIR_TAKEN":         1,
-		"CabinAirTaken_CABIN_AIR_READ_ONLY":     2,
-		"CabinAirTaken_CABIN_AIR_INVALID":       3,
-		"CabinAirTaken_CABIN_AIR_UNAVAILABLE":   4,
-	}
-)
-
-func (x CabinAirTaken) Enum() *CabinAirTaken {
-	p := new(CabinAirTaken)
-	*p = x
-	return p
-}
-
-func (x CabinAirTaken) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (CabinAirTaken) Descriptor() protoreflect.EnumDescriptor {
-	return file_system_vehicle_observer_vehicle_observer_proto_enumTypes[2].Descriptor()
-}
-
-func (CabinAirTaken) Type() protoreflect.EnumType {
-	return &file_system_vehicle_observer_vehicle_observer_proto_enumTypes[2]
-}
-
-func (x CabinAirTaken) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use CabinAirTaken.Descriptor instead.
-func (CabinAirTaken) EnumDescriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{2}
-}
-
 type CarAreaCell struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	LatitudeTenths  int32                  `protobuf:"zigzag32,1,opt,name=latitude_tenths,json=latitudeTenths,proto3" json:"latitude_tenths,omitempty"`
@@ -327,162 +272,6 @@ func (*CarAreaGet) Descriptor() ([]byte, []int) {
 	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{2}
 }
 
-type CabinZone struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Zone          string                 `protobuf:"bytes,1,opt,name=zone,proto3" json:"zone,omitempty"`
-	Celsius       []float32              `protobuf:"fixed32,2,rep,packed,name=celsius,proto3" json:"celsius,omitempty"`
-	SetCelsius    []float32              `protobuf:"fixed32,3,rep,packed,name=set_celsius,json=setCelsius,proto3" json:"set_celsius,omitempty"`
-	FanPercent    []uint32               `protobuf:"varint,4,rep,packed,name=fan_percent,json=fanPercent,proto3" json:"fan_percent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinZone) Reset() {
-	*x = CabinZone{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinZone) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinZone) ProtoMessage() {}
-
-func (x *CabinZone) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinZone.ProtoReflect.Descriptor instead.
-func (*CabinZone) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *CabinZone) GetZone() string {
-	if x != nil {
-		return x.Zone
-	}
-	return ""
-}
-
-func (x *CabinZone) GetCelsius() []float32 {
-	if x != nil {
-		return x.Celsius
-	}
-	return nil
-}
-
-func (x *CabinZone) GetSetCelsius() []float32 {
-	if x != nil {
-		return x.SetCelsius
-	}
-	return nil
-}
-
-func (x *CabinZone) GetFanPercent() []uint32 {
-	if x != nil {
-		return x.FanPercent
-	}
-	return nil
-}
-
-type CabinAir struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Source        CarAreaSource          `protobuf:"varint,1,opt,name=source,proto3,enum=system_vehicle_observer.CarAreaSource" json:"source,omitempty"`
-	Zone          []*CabinZone           `protobuf:"bytes,2,rep,name=zone,proto3" json:"zone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAir) Reset() {
-	*x = CabinAir{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAir) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAir) ProtoMessage() {}
-
-func (x *CabinAir) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAir.ProtoReflect.Descriptor instead.
-func (*CabinAir) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *CabinAir) GetSource() CarAreaSource {
-	if x != nil {
-		return x.Source
-	}
-	return CarAreaSource_CarAreaSource_CAR_AREA_SOURCE_UNKNOWN
-}
-
-func (x *CabinAir) GetZone() []*CabinZone {
-	if x != nil {
-		return x.Zone
-	}
-	return nil
-}
-
-type CabinAirGet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirGet) Reset() {
-	*x = CabinAirGet{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirGet) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirGet) ProtoMessage() {}
-
-func (x *CabinAirGet) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirGet.ProtoReflect.Descriptor instead.
-func (*CabinAirGet) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{5}
-}
-
 type CabinSeat struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Position      string                 `protobuf:"bytes,1,opt,name=position,proto3" json:"position,omitempty"`
@@ -494,7 +283,7 @@ type CabinSeat struct {
 
 func (x *CabinSeat) Reset() {
 	*x = CabinSeat{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[6]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +295,7 @@ func (x *CabinSeat) String() string {
 func (*CabinSeat) ProtoMessage() {}
 
 func (x *CabinSeat) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[6]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +308,7 @@ func (x *CabinSeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CabinSeat.ProtoReflect.Descriptor instead.
 func (*CabinSeat) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{6}
+	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CabinSeat) GetPosition() string {
@@ -553,7 +342,7 @@ type CabinSeats struct {
 
 func (x *CabinSeats) Reset() {
 	*x = CabinSeats{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[7]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +354,7 @@ func (x *CabinSeats) String() string {
 func (*CabinSeats) ProtoMessage() {}
 
 func (x *CabinSeats) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[7]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +367,7 @@ func (x *CabinSeats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CabinSeats.ProtoReflect.Descriptor instead.
 func (*CabinSeats) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{7}
+	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CabinSeats) GetSource() CarAreaSource {
@@ -603,7 +392,7 @@ type CabinSeatsGet struct {
 
 func (x *CabinSeatsGet) Reset() {
 	*x = CabinSeatsGet{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[8]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +404,7 @@ func (x *CabinSeatsGet) String() string {
 func (*CabinSeatsGet) ProtoMessage() {}
 
 func (x *CabinSeatsGet) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[8]
+	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,251 +417,7 @@ func (x *CabinSeatsGet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CabinSeatsGet.ProtoReflect.Descriptor instead.
 func (*CabinSeatsGet) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{8}
-}
-
-type CabinAirSet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Zone          string                 `protobuf:"bytes,1,opt,name=zone,proto3" json:"zone,omitempty"`
-	SetCelsius    []float32              `protobuf:"fixed32,2,rep,packed,name=set_celsius,json=setCelsius,proto3" json:"set_celsius,omitempty"`
-	FanPercent    []uint32               `protobuf:"varint,3,rep,packed,name=fan_percent,json=fanPercent,proto3" json:"fan_percent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirSet) Reset() {
-	*x = CabinAirSet{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirSet) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirSet) ProtoMessage() {}
-
-func (x *CabinAirSet) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirSet.ProtoReflect.Descriptor instead.
-func (*CabinAirSet) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *CabinAirSet) GetZone() string {
-	if x != nil {
-		return x.Zone
-	}
-	return ""
-}
-
-func (x *CabinAirSet) GetSetCelsius() []float32 {
-	if x != nil {
-		return x.SetCelsius
-	}
-	return nil
-}
-
-func (x *CabinAirSet) GetFanPercent() []uint32 {
-	if x != nil {
-		return x.FanPercent
-	}
-	return nil
-}
-
-type CabinAirAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Taken         CabinAirTaken          `protobuf:"varint,1,opt,name=taken,proto3,enum=system_vehicle_observer.CabinAirTaken" json:"taken,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirAnswer) Reset() {
-	*x = CabinAirAnswer{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirAnswer) ProtoMessage() {}
-
-func (x *CabinAirAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirAnswer.ProtoReflect.Descriptor instead.
-func (*CabinAirAnswer) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *CabinAirAnswer) GetTaken() CabinAirTaken {
-	if x != nil {
-		return x.Taken
-	}
-	return CabinAirTaken_CabinAirTaken_CABIN_AIR_TAKEN_UNKNOWN
-}
-
-type CabinAirCan struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Zone          string                 `protobuf:"bytes,1,opt,name=zone,proto3" json:"zone,omitempty"`
-	Celsius       bool                   `protobuf:"varint,2,opt,name=celsius,proto3" json:"celsius,omitempty"`
-	Fan           bool                   `protobuf:"varint,3,opt,name=fan,proto3" json:"fan,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirCan) Reset() {
-	*x = CabinAirCan{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirCan) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirCan) ProtoMessage() {}
-
-func (x *CabinAirCan) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirCan.ProtoReflect.Descriptor instead.
-func (*CabinAirCan) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *CabinAirCan) GetZone() string {
-	if x != nil {
-		return x.Zone
-	}
-	return ""
-}
-
-func (x *CabinAirCan) GetCelsius() bool {
-	if x != nil {
-		return x.Celsius
-	}
-	return false
-}
-
-func (x *CabinAirCan) GetFan() bool {
-	if x != nil {
-		return x.Fan
-	}
-	return false
-}
-
-type CabinAirCans struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Zone          []*CabinAirCan         `protobuf:"bytes,1,rep,name=zone,proto3" json:"zone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirCans) Reset() {
-	*x = CabinAirCans{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirCans) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirCans) ProtoMessage() {}
-
-func (x *CabinAirCans) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirCans.ProtoReflect.Descriptor instead.
-func (*CabinAirCans) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *CabinAirCans) GetZone() []*CabinAirCan {
-	if x != nil {
-		return x.Zone
-	}
-	return nil
-}
-
-type CabinAirCansGet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CabinAirCansGet) Reset() {
-	*x = CabinAirCansGet{}
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CabinAirCansGet) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CabinAirCansGet) ProtoMessage() {}
-
-func (x *CabinAirCansGet) ProtoReflect() protoreflect.Message {
-	mi := &file_system_vehicle_observer_vehicle_observer_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CabinAirCansGet.ProtoReflect.Descriptor instead.
-func (*CabinAirCansGet) Descriptor() ([]byte, []int) {
-	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{13}
+	return file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP(), []int{5}
 }
 
 var File_system_vehicle_observer_vehicle_observer_proto protoreflect.FileDescriptor
@@ -888,18 +433,7 @@ const file_system_vehicle_observer_vehicle_observer_proto_rawDesc = "" +
 	"\x04cell\x18\x02 \x03(\v2$.system_vehicle_observer.CarAreaCellR\x04cell\x12\x13\n" +
 	"\x05age_s\x18\x03 \x01(\rR\x04ageS\"\f\n" +
 	"\n" +
-	"CarAreaGet\"{\n" +
-	"\tCabinZone\x12\x12\n" +
-	"\x04zone\x18\x01 \x01(\tR\x04zone\x12\x18\n" +
-	"\acelsius\x18\x02 \x03(\x02R\acelsius\x12\x1f\n" +
-	"\vset_celsius\x18\x03 \x03(\x02R\n" +
-	"setCelsius\x12\x1f\n" +
-	"\vfan_percent\x18\x04 \x03(\rR\n" +
-	"fanPercent\"\x82\x01\n" +
-	"\bCabinAir\x12>\n" +
-	"\x06source\x18\x01 \x01(\x0e2&.system_vehicle_observer.CarAreaSourceR\x06source\x126\n" +
-	"\x04zone\x18\x02 \x03(\v2\".system_vehicle_observer.CabinZoneR\x04zone\"\r\n" +
-	"\vCabinAirGet\"\x81\x01\n" +
+	"CarAreaGet\"\x81\x01\n" +
 	"\tCabinSeat\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\tR\bposition\x12D\n" +
 	"\toccupancy\x18\x02 \x01(\x0e2&.system_vehicle_observer.SeatOccupancyR\toccupancy\x12\x12\n" +
@@ -908,22 +442,7 @@ const file_system_vehicle_observer_vehicle_observer_proto_rawDesc = "" +
 	"CabinSeats\x12>\n" +
 	"\x06source\x18\x01 \x01(\x0e2&.system_vehicle_observer.CarAreaSourceR\x06source\x126\n" +
 	"\x04seat\x18\x02 \x03(\v2\".system_vehicle_observer.CabinSeatR\x04seat\"\x0f\n" +
-	"\rCabinSeatsGet\"c\n" +
-	"\vCabinAirSet\x12\x12\n" +
-	"\x04zone\x18\x01 \x01(\tR\x04zone\x12\x1f\n" +
-	"\vset_celsius\x18\x02 \x03(\x02R\n" +
-	"setCelsius\x12\x1f\n" +
-	"\vfan_percent\x18\x03 \x03(\rR\n" +
-	"fanPercent\"N\n" +
-	"\x0eCabinAirAnswer\x12<\n" +
-	"\x05taken\x18\x01 \x01(\x0e2&.system_vehicle_observer.CabinAirTakenR\x05taken\"M\n" +
-	"\vCabinAirCan\x12\x12\n" +
-	"\x04zone\x18\x01 \x01(\tR\x04zone\x12\x18\n" +
-	"\acelsius\x18\x02 \x01(\bR\acelsius\x12\x10\n" +
-	"\x03fan\x18\x03 \x01(\bR\x03fan\"H\n" +
-	"\fCabinAirCans\x128\n" +
-	"\x04zone\x18\x01 \x03(\v2$.system_vehicle_observer.CabinAirCanR\x04zone\"\x11\n" +
-	"\x0fCabinAirCansGet*\xa9\x01\n" +
+	"\rCabinSeatsGet*\xa9\x01\n" +
 	"\rCarAreaSource\x12)\n" +
 	"%CarAreaSource_CAR_AREA_SOURCE_UNKNOWN\x10\x00\x12\"\n" +
 	"\x1eCarAreaSource_CAR_AREA_VEHICLE\x10\x01\x12$\n" +
@@ -932,13 +451,7 @@ const file_system_vehicle_observer_vehicle_observer_proto_rawDesc = "" +
 	"\rSeatOccupancy\x12 \n" +
 	"\x1cSeatOccupancy_SEAT_NOT_KNOWN\x10\x00\x12\x1c\n" +
 	"\x18SeatOccupancy_SEAT_TAKEN\x10\x01\x12\x1c\n" +
-	"\x18SeatOccupancy_SEAT_EMPTY\x10\x02*\xd2\x01\n" +
-	"\rCabinAirTaken\x12)\n" +
-	"%CabinAirTaken_CABIN_AIR_TAKEN_UNKNOWN\x10\x00\x12!\n" +
-	"\x1dCabinAirTaken_CABIN_AIR_TAKEN\x10\x01\x12%\n" +
-	"!CabinAirTaken_CABIN_AIR_READ_ONLY\x10\x02\x12#\n" +
-	"\x1fCabinAirTaken_CABIN_AIR_INVALID\x10\x03\x12'\n" +
-	"#CabinAirTaken_CABIN_AIR_UNAVAILABLE\x10\x04b\x06proto3"
+	"\x18SeatOccupancy_SEAT_EMPTY\x10\x02b\x06proto3"
 
 var (
 	file_system_vehicle_observer_vehicle_observer_proto_rawDescOnce sync.Once
@@ -952,42 +465,29 @@ func file_system_vehicle_observer_vehicle_observer_proto_rawDescGZIP() []byte {
 	return file_system_vehicle_observer_vehicle_observer_proto_rawDescData
 }
 
-var file_system_vehicle_observer_vehicle_observer_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_system_vehicle_observer_vehicle_observer_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_system_vehicle_observer_vehicle_observer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_system_vehicle_observer_vehicle_observer_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_system_vehicle_observer_vehicle_observer_proto_goTypes = []any{
-	(CarAreaSource)(0),      // 0: system_vehicle_observer.CarAreaSource
-	(SeatOccupancy)(0),      // 1: system_vehicle_observer.SeatOccupancy
-	(CabinAirTaken)(0),      // 2: system_vehicle_observer.CabinAirTaken
-	(*CarAreaCell)(nil),     // 3: system_vehicle_observer.CarAreaCell
-	(*CarArea)(nil),         // 4: system_vehicle_observer.CarArea
-	(*CarAreaGet)(nil),      // 5: system_vehicle_observer.CarAreaGet
-	(*CabinZone)(nil),       // 6: system_vehicle_observer.CabinZone
-	(*CabinAir)(nil),        // 7: system_vehicle_observer.CabinAir
-	(*CabinAirGet)(nil),     // 8: system_vehicle_observer.CabinAirGet
-	(*CabinSeat)(nil),       // 9: system_vehicle_observer.CabinSeat
-	(*CabinSeats)(nil),      // 10: system_vehicle_observer.CabinSeats
-	(*CabinSeatsGet)(nil),   // 11: system_vehicle_observer.CabinSeatsGet
-	(*CabinAirSet)(nil),     // 12: system_vehicle_observer.CabinAirSet
-	(*CabinAirAnswer)(nil),  // 13: system_vehicle_observer.CabinAirAnswer
-	(*CabinAirCan)(nil),     // 14: system_vehicle_observer.CabinAirCan
-	(*CabinAirCans)(nil),    // 15: system_vehicle_observer.CabinAirCans
-	(*CabinAirCansGet)(nil), // 16: system_vehicle_observer.CabinAirCansGet
+	(CarAreaSource)(0),    // 0: system_vehicle_observer.CarAreaSource
+	(SeatOccupancy)(0),    // 1: system_vehicle_observer.SeatOccupancy
+	(*CarAreaCell)(nil),   // 2: system_vehicle_observer.CarAreaCell
+	(*CarArea)(nil),       // 3: system_vehicle_observer.CarArea
+	(*CarAreaGet)(nil),    // 4: system_vehicle_observer.CarAreaGet
+	(*CabinSeat)(nil),     // 5: system_vehicle_observer.CabinSeat
+	(*CabinSeats)(nil),    // 6: system_vehicle_observer.CabinSeats
+	(*CabinSeatsGet)(nil), // 7: system_vehicle_observer.CabinSeatsGet
 }
 var file_system_vehicle_observer_vehicle_observer_proto_depIdxs = []int32{
-	0,  // 0: system_vehicle_observer.CarArea.source:type_name -> system_vehicle_observer.CarAreaSource
-	3,  // 1: system_vehicle_observer.CarArea.cell:type_name -> system_vehicle_observer.CarAreaCell
-	0,  // 2: system_vehicle_observer.CabinAir.source:type_name -> system_vehicle_observer.CarAreaSource
-	6,  // 3: system_vehicle_observer.CabinAir.zone:type_name -> system_vehicle_observer.CabinZone
-	1,  // 4: system_vehicle_observer.CabinSeat.occupancy:type_name -> system_vehicle_observer.SeatOccupancy
-	0,  // 5: system_vehicle_observer.CabinSeats.source:type_name -> system_vehicle_observer.CarAreaSource
-	9,  // 6: system_vehicle_observer.CabinSeats.seat:type_name -> system_vehicle_observer.CabinSeat
-	2,  // 7: system_vehicle_observer.CabinAirAnswer.taken:type_name -> system_vehicle_observer.CabinAirTaken
-	14, // 8: system_vehicle_observer.CabinAirCans.zone:type_name -> system_vehicle_observer.CabinAirCan
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0, // 0: system_vehicle_observer.CarArea.source:type_name -> system_vehicle_observer.CarAreaSource
+	2, // 1: system_vehicle_observer.CarArea.cell:type_name -> system_vehicle_observer.CarAreaCell
+	1, // 2: system_vehicle_observer.CabinSeat.occupancy:type_name -> system_vehicle_observer.SeatOccupancy
+	0, // 3: system_vehicle_observer.CabinSeats.source:type_name -> system_vehicle_observer.CarAreaSource
+	5, // 4: system_vehicle_observer.CabinSeats.seat:type_name -> system_vehicle_observer.CabinSeat
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_system_vehicle_observer_vehicle_observer_proto_init() }
@@ -1000,8 +500,8 @@ func file_system_vehicle_observer_vehicle_observer_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_system_vehicle_observer_vehicle_observer_proto_rawDesc), len(file_system_vehicle_observer_vehicle_observer_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   14,
+			NumEnums:      2,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
