@@ -414,6 +414,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// is her dialogue's status, which her core does not know. With Options.Notices they go to the car's notices.
 	k.View.Reached = func() bool { return d.Status().Unreachable == "" }
 	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
+	if moods { // a stand-in's own temperament while it stands in, and a mood held (personas.go)
+		who.runMoods(k, temperament)
+	}
 	// her panel's actions her dialogue does not know: a press on one of her cards, and who is here (the owner's)
 	tellCards, press := askedCards(d, k)
 	cards.Store(&tellCards)

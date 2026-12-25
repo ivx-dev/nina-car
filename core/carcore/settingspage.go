@@ -42,9 +42,8 @@ const (
 // settingsActions: her panel's actions a car takes from the page: do not disturb and its times of day (nina-core
 // core/settings.go, core/dnd.go), and who is here (personas.go: the owner's choice among her and those installed
 // who stand in for her). Her look, her temperament and her greeting's switch only where her moods run (moods.go:
-// moodActions), and each one's own voice and attire (personas.go; not its held mood: no stand-in's temperament runs
-// in a car). Not here: the task runner's models (a car has none); plugins, setup and backups, which are another
-// machine's.
+// moodActions), and each one's own voice and attire (personas.go; its held mood where her moods run: moodActions).
+// Not here: the task runner's models (a car has none); plugins, setup and backups, which are another machine's.
 //
 // The sound bubble's five (louder, quieter, sample, bubble_here, bubble_reset) are her dialogue's own; what they
 // set is applied to her voice by the car (sound.Carries). The music does not follow it here: its level is the audio
@@ -89,7 +88,7 @@ func does(moods bool) []string {
 // alternative, chosen_voice, attires, attire}], active, voices}), from the car's ({personas: [{name, said, stands_in,
 // here, voice, face, …}], voices}: her view's typed form, which stays as it is, with the choices beside). The other
 // parts of the event are kept. Nina's own voice, where none is chosen for her, is her voice model's own: the card's
-// line for it reads "default". A persona's moods are not sent: nothing holds one in a car.
+// line for it reads "default". A persona's moods and the one held come only where her moods run.
 func personasAsLive(car []byte) ([]byte, error) {
 	var e map[string]json.RawMessage
 	if err := json.Unmarshal(car, &e); err != nil {
@@ -105,6 +104,8 @@ func personasAsLive(car []byte) ([]byte, error) {
 		Chosen   string   `json:"chosen_voice,omitempty"`
 		Attires  []string `json:"attires,omitempty"`
 		Attire   string   `json:"attire,omitempty"`
+		Moods    []string `json:"moods,omitempty"`
+		Hold     string   `json:"hold,omitempty"`
 	}
 	if len(e["personas"]) > 0 {
 		if err := json.Unmarshal(e["personas"], &who); err != nil {

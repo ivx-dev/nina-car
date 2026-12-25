@@ -3,6 +3,7 @@ package carcore
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -467,5 +468,156 @@ func TestThePagesCardReadsEachOnesChoices(t *testing.T) {
 	}
 	if ok, _ := h.Action("persona_hold", "elio calm"); ok {
 		t.Error("CONTROL: persona_hold is taken by the switch")
+	}
+}
+
+// fakeMoods records what the persona switch asks of her core's temperaments.
+type fakeMoods struct {
+	calls []string
+	held  map[string]string
+	fail  error // of StandIn for a stand-in
+}
+
+func (f *fakeMoods) StandIn(name, path string) error {
+	f.calls = append(f.calls, "stand "+name)
+	if name != "" && f.fail != nil {
+		return f.fail
+	}
+	return nil
+}
+func (f *fakeMoods) HoldMood(name, mood string) error {
+	f.calls = append(f.calls, "hold "+name+"="+mood)
+	if f.held == nil {
+		f.held = map[string]string{}
+	}
+	f.held[name] = mood
+	return nil
+}
+func (f *fakeMoods) HeldMood(name string) string { return f.held[name] }
+
+// since: the calls after the first n, and how many there are now.
+func (f *fakeMoods) since(n int) (string, int) { return strings.Join(f.calls[n:], ", "), len(f.calls) }
+
+// elioTemperament: a stand-in's own temperament: the made-up one with two moods of his own (calm, bold).
+var elioTemperament = strings.NewReplacer("brisk", "calm", "still", "bold").Replace(madeUpTemperament)
+
+// WHERE HER MOODS RUN, A STAND-IN'S MOOD IS HELD (ivx-controller's orders for her core: "personas' voice, hold,
+// attire"; claudia's nina-core core/standin.go): the owner holds one of a stand-in's own moods: kept for it, given to
+// her core at once when it is here and when it comes; let go again. A stand-in's own temperament runs while it
+// stands in, Nina's again when she is back. THE FENCE: Nina's hold is her look, her core's own: asked of her core
+// whoever is here, never kept by the switch and never given again when she returns. CONTROLS: a mood that is not
+// that one's; nobody of that name; a guest; a stand-in's temperament that does not load (he is here all the same,
+// Nina's moods run); a car as it ships (no moods): the action is not the switch's own and no moods are told.
+func TestWhereHerMoodsRunAStandInsMoodIsHeld(t *testing.T) {
+	root := t.TempDir()
+	dir := persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
+	os.WriteFile(filepath.Join(dir, "temperament.yaml"), []byte(elioTemperament), 0o644)
+	d, m := &fakeDialogue{}, &fakeMoods{}
+	h, path := host(t, d, core.Owner, root)
+	h.runMoods(m, temperamentFile(t, madeUpTemperament))
+	h.start()
+	do := func(action, arg string) error {
+		t.Helper()
+		ok, err := h.Action(action, arg)
+		if !ok {
+			t.Fatalf("%s %q is not the switch's own", action, arg)
+		}
+		return err
+	}
+	moods := func(name string) string {
+		ms, _ := published(t, d, name)["moods"].([]string)
+		return strings.Join(ms, ",")
+	}
+	if moods("nina") != "brisk,still" || moods("elio") != "bold,calm" || published(t, d, "elio")["hold"] != nil {
+		t.Fatalf("the moods to hold one of: Nina's %q, his %q, held %v", moods("nina"), moods("elio"), published(t, d, "elio")["hold"])
+	}
+	// held for one who is not here: kept and told to her screens, her core hears of it when he comes
+	_, n := m.since(0)
+	if err := do("persona_hold", "elio calm"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := m.since(n); got != "" || keptAt(t, path).Choices["elio"].Hold != "calm" || published(t, d, "elio")["hold"] != "calm" {
+		t.Fatalf("held for one who is not here: her core was asked %q, kept %+v, published %v", got, keptAt(t, path), published(t, d, "elio"))
+	}
+	if err := do("persona", "elio"); err != nil {
+		t.Fatal(err)
+	}
+	got, n := m.since(n)
+	if got != "stand elio, hold elio=calm" {
+		t.Fatalf("he comes: her core was asked %q", got)
+	}
+	// while he is here: at once
+	if err := do("persona_hold", "elio bold"); err != nil {
+		t.Fatal(err)
+	}
+	if got, n = m.since(n); got != "hold elio=bold" || keptAt(t, path).Choices["elio"].Hold != "bold" {
+		t.Fatalf("held while here: her core was asked %q, kept %+v", got, keptAt(t, path))
+	}
+	// the page's card reads each one's moods and the one held (ivx-hmi plugins/settings: p.moods, p.hold)
+	if car, err := json.Marshal(d.last("personas")); err != nil {
+		t.Fatal(err)
+	} else if live, err := personasAsLive(car); err != nil || !strings.Contains(string(live), `"moods":["bold","calm"],"hold":"bold"`) ||
+		!strings.Contains(string(live), `"moods":["brisk","still"]`) {
+		t.Errorf("the card's lines: %v: %s", err, live)
+	}
+	// CONTROLS: nothing changes
+	for arg, why := range map[string]string{"elio brisk": "not one of Elio's moods", "nina calm": "not one of Nina's moods", "nobody calm": "nobody"} {
+		if err := do("persona_hold", arg); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("CONTROL %q: %v, want a refusal with %q", arg, err, why)
+		}
+	}
+	if got, _ := m.since(n); got != "" || keptAt(t, path).Choices["elio"].Hold != "bold" {
+		t.Fatalf("after the refusals: her core was asked %q, kept %+v", got, keptAt(t, path))
+	}
+	// THE FENCE: Nina's hold while he is here is her core's own (her look): asked of her core, kept by nobody here
+	if err := do("persona_hold", "nina still"); err != nil {
+		t.Fatal(err)
+	}
+	if got, n = m.since(n); got != "hold =still" || len(keptAt(t, path).Choices) != 1 || published(t, d, "nina")["hold"] != "still" {
+		t.Fatalf("Nina's hold: her core was asked %q, kept %+v, published %v", got, keptAt(t, path), published(t, d, "nina"))
+	}
+	// she is back: her own temperament again, and her hold is NOT given again from here
+	if err := do("persona", "nina"); err != nil {
+		t.Fatal(err)
+	}
+	if got, n = m.since(n); got != "stand " {
+		t.Fatalf("Nina back: her core was asked %q, want only that her own temperament runs", got)
+	}
+	// let go
+	if err := do("persona_hold", "elio"); err != nil || len(keptAt(t, path).Choices) != 0 || published(t, d, "elio")["hold"] != nil {
+		t.Fatalf("let go: %v, kept %+v, published %v", err, keptAt(t, path), published(t, d, "elio"))
+	}
+	if got, n = m.since(n); got != "" {
+		t.Errorf("let go for one who is not here: her core was asked %q", got)
+	}
+	// CONTROL: his temperament does not load: he is here all the same, Nina's moods run, and her log says it
+	m.fail = errors.New("no such file")
+	if err := do("persona", "elio"); err != nil || strings.Join(d.names, ",") != "Elio" {
+		t.Fatalf("CONTROL: he comes with a temperament that does not load: %v, names %v", err, d.names)
+	}
+	if got, _ := m.since(n); got != "stand elio, stand " || !strings.Contains(fmt.Sprint(d.last("persona_error")), "its temperament") {
+		t.Errorf("CONTROL: a temperament that does not load: her core was asked %q, her log %v", got, d.last("persona_error"))
+	}
+	// CONTROL: a guest
+	g, _ := host(t, &fakeDialogue{}, core.Guest, root)
+	gm := &fakeMoods{}
+	g.runMoods(gm, temperamentFile(t, madeUpTemperament))
+	g.start()
+	_, n = gm.since(0)
+	if ok, err := g.Action("persona_hold", "elio calm"); !ok || err == nil || len(g.k.Choices) != 0 {
+		t.Errorf("CONTROL: a guest held his mood: %v %v %+v", ok, err, g.k.Choices)
+	}
+	if got, _ := gm.since(n); got != "" {
+		t.Errorf("CONTROL: a guest: her core was asked %q", got)
+	}
+	// CONTROL: a car as it ships
+	d0 := &fakeDialogue{}
+	h0, _ := host(t, d0, core.Owner, root)
+	h0.start()
+	if ok, _ := h0.Action("persona_hold", "elio calm"); ok || published(t, d0, "elio")["moods"] != nil || published(t, d0, "nina")["moods"] != nil {
+		t.Errorf("CONTROL: where her moods do not run: taken %v, moods told %v", ok, published(t, d0, "elio"))
+	}
+	if strings.Contains(strings.Join(does(false), ","), "persona_hold") || !strings.Contains(strings.Join(does(true), ","), "persona_hold") {
+		t.Errorf("what she says she does: without moods %v, with them %v", does(false), does(true))
 	}
 }

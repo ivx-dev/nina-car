@@ -37,7 +37,7 @@ import (
 // moodActions: her panel's actions taken only where her moods run: her look (an artwork pinned, or auto) and her
 // temperament's weights, how long a mood holds and how clearly a new one must win (nina-core core/settings.go).
 // Her greeting's switch is with them (arrival.go): off until the person turns it on, as in Nina Live.
-var moodActions = map[string]bool{"look": true, "temperament": true, "greet": true}
+var moodActions = map[string]bool{"look": true, "temperament": true, "greet": true, "persona_hold": true}
 
 // moodsOf: whether her moods run, and what her core is told (the file, or "-" for none). A file given that cannot be
 // read or does not hold is told to her log and leaves them off.

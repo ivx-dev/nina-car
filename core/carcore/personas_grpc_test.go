@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -147,3 +148,72 @@ func TestWhoIsHereIsChosenOnHerPanel(t *testing.T) {
 		t.Fatal("a persona not installed was taken on her panel")
 	}
 }
+
+// IN A CAR WITH HER MOODS A STAND-IN'S HELD MOOD IS ITS OWN, AND NINA'S LOOK STAYS HERS (the fence: "a stand-in's
+// moods must not change what Nina's own look/temperament settings do when she is back"). Her real core and her real
+// rules: Elio stands in and his mood is held: her core has it and her log's row of the mood names him; Nina's own
+// hold stays none. Nina back: her own hold is what the person sets for her, and his is still kept for him.
+// CONTROL: a car as it ships (no temperament's file): the action is not taken and her log has no mood of anybody.
+func TestInACarAStandInsHeldMoodIsItsOwnAndNinasLookStaysHers(t *testing.T) {
+	root := t.TempDir()
+	dir := persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
+	os.WriteFile(filepath.Join(dir, "temperament.yaml"), []byte(elioTemperament), 0o644)
+	for _, with := range []bool{true, false} {
+		standIn(t, "PARKED")
+		home := startHome(t)
+		o := Options{Home: home, Personas: []string{root}}
+		if with {
+			o.Temperament = temperamentFile(t, madeUpTemperament)
+		}
+		runningWith(t, o, func(car *Car) {
+			car.who.mu.Lock()
+			car.who.d = becomes{car.who.d} // the test's text mind cannot become somebody else (fsttm-live): here it can
+			car.who.mu.Unlock()
+			if ok, err := car.who.Action("persona", "elio"); !ok || err != nil {
+				t.Fatalf("moods %v: persona elio: %v %v", with, ok, err)
+			}
+			ok, err := car.who.Action("persona_hold", "elio calm")
+			if !with {
+				if ok {
+					t.Errorf("CONTROL: a car as it ships took persona_hold: %v", err)
+				}
+				time.Sleep(2500 * time.Millisecond) // two beats: nobody's mood
+				if r := moodRows(t, home); len(r) != 0 {
+					t.Errorf("CONTROL: a car as it ships has a mood in her log: %v", r)
+				}
+				return
+			}
+			if !ok || err != nil {
+				t.Fatalf("persona_hold elio calm: %v %v", ok, err)
+			}
+			if his, hers := car.K.HeldMood("elio"), car.K.HeldMood(""); his != "calm" || hers != "" {
+				t.Fatalf("held: his %q, Nina's %q", his, hers)
+			}
+			named := false
+			for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && !named; time.Sleep(100 * time.Millisecond) {
+				for _, r := range rows(t, home, "persona", "calm") {
+					named = named || strings.Contains(r, `"stands_in":"elio"`)
+				}
+			}
+			if !named {
+				t.Errorf("her log has no row of his held mood: %v", moodRows(t, home))
+			}
+			if ok, err := car.who.Action("persona", "nina"); !ok || err != nil {
+				t.Fatalf("persona nina: %v %v", ok, err)
+			}
+			if hers := car.K.HeldMood(""); hers != "" {
+				t.Errorf("THE FENCE: Nina is back and her own hold is %q after his", hers)
+			}
+			if ok, err := car.who.Action("persona_hold", "nina still"); !ok || err != nil || car.K.HeldMood("") != "still" || car.K.HeldMood("elio") != "calm" {
+				t.Errorf("Nina's own hold: %v %v: hers %q, his %q", ok, err, car.K.HeldMood(""), car.K.HeldMood("elio"))
+			}
+		})
+	}
+}
+
+// becomes: her dialogue with a mind that can become somebody else (the tests' text mind cannot change its system
+// prompt, and the Live one is not in a test): the switch goes through; all else is her real dialogue's.
+type becomes struct{ personaDialogue }
+
+func (becomes) SetPersona(string, []string, string) error { return nil }
+func (becomes) SetVoiceName(string) error                 { return nil }

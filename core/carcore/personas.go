@@ -15,9 +15,14 @@ package carcore
 // the model's own), at once for who is here; `persona_attire NAME ATTIRE` (one of the package's attires; none: the one
 // it wears in a car), which is the folder of its face's frames her view is told. The names and the event's parts are
 // those Nina Live's persona card sends and reads (ivx-hmi plugins/settings), written here anew on nina-core's
-// personas. NOT HERE: `persona_hold` (one of its moods held): no stand-in's temperament runs in a car, and in Nina
-// Live the held mood is kept and shown but applied by nothing; a switch that does nothing is not offered. Nina's own
-// held mood is her look (her core's `look`, where her moods run).
+// personas.
+//
+// `persona_hold NAME MOOD` (one of its moods held; none: it follows its days) ONLY WHERE HER MOODS RUN (moods.go:
+// her temperament's file given; a car as it ships has none): there a stand-in's own temperament runs while it stands
+// in and its hold with it (nina-core core/standin.go, claudia's, 25 December 2026: before it a held mood was kept and
+// shown in Nina Live and applied by nothing), kept for it and back when it comes again. Nina's own hold is her look
+// (her core's setting, one road): it is hers whoever is here, and nothing a stand-in does touches it. Where her
+// moods do not run the action is not the switch's own and the page's row stays away: no switch that does nothing.
 
 import (
 	_ "embed"
@@ -33,6 +38,7 @@ import (
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-core/core"
+	temperaments "github.com/nina-ai-dev/nina-core/persona"
 	"github.com/nina-ai-dev/nina-core/personas"
 )
 
@@ -66,6 +72,14 @@ type personaDialogue interface {
 type choice struct {
 	Voice  string `json:"voice,omitempty"`
 	Attire string `json:"attire,omitempty"`
+	Hold   string `json:"hold,omitempty"` // one of its moods held ("" it follows its days)
+}
+
+// personaMoods is what the switch needs of her core's temperaments (nina-core core/standin.go; a fake in a test).
+type personaMoods interface {
+	StandIn(name, path string) error
+	HoldMood(name, mood string) error
+	HeldMood(name string) string
 }
 
 // kept is the owner's choice and Nina's own voice, kept across her starts.
@@ -121,6 +135,55 @@ type personaHost struct {
 	system  string        // what she was last given
 	path    string
 	k       kept
+	// moods: her core's temperaments, where her moods run (nil: they do not; a held mood is nobody's here), and
+	// ninaMoods: Nina's own moods there (her temperament file's), to choose a hold among
+	moods     personaMoods
+	ninaMoods []string
+}
+
+// runMoods: her moods run in this car (carcore.Open, where her temperament's file holds): a stand-in's temperament
+// runs while it stands in, and a mood can be held. temperament: Nina's file.
+func (h *personaHost) runMoods(m personaMoods, temperament string) {
+	h.moods = m
+	if c, err := temperaments.Load(temperament); err == nil {
+		h.ninaMoods = c.MoodNames()
+	}
+}
+
+// moodsOf: the moods b has to hold one of: Nina's own; a stand-in's temperament's (nil: none that loads).
+func (h *personaHost) moodsOf(b *personas.Bundle) []string {
+	if !b.StandsIn {
+		return h.ninaMoods
+	}
+	if b.TempPath == "" {
+		return nil
+	}
+	c, err := temperaments.Load(b.TempPath)
+	if err != nil {
+		return nil
+	}
+	return c.MoodNames()
+}
+
+// temper: whose temperament runs now that b is here, where her moods run: a stand-in's own, with the hold kept for
+// it; Nina's own again when she is back, her look as her settings have it. One that does not load is said in her log
+// and Nina's moods run meanwhile: who is here does not depend on it.
+func (h *personaHost) temper(b *personas.Bundle) {
+	if h.moods == nil {
+		return
+	}
+	name, path := "", ""
+	if b.StandsIn {
+		name, path = b.Name, b.TempPath
+	}
+	err := h.moods.StandIn(name, path)
+	if err == nil && name != "" && path != "" {
+		err = h.moods.HoldMood(name, h.k.Choices[name].Hold)
+	}
+	if err != nil {
+		h.d.Log("persona_error", map[string]any{"name": b.Name, "err": "its temperament: " + err.Error()})
+		_ = h.moods.StandIn("", "")
+	}
 }
 
 // personaDirs: each folder given, or each folder inside it (a root of installed packages); only those with a
@@ -254,6 +317,7 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 		}
 	}
 	h.d.SetOthers(others)
+	h.temper(b)
 	return nil
 }
 
@@ -277,10 +341,10 @@ func (h *personaHost) start() {
 // personaActions: her panel's actions that are the switch's own.
 var personaActions = map[string]bool{"persona": true, "persona_voice": true, "persona_attire": true}
 
-// Action takes her panel's `persona NAME`, `persona_voice NAME VOICE` and `persona_attire NAME ATTIRE`; any other
-// action is not its own.
+// Action takes her panel's `persona NAME`, `persona_voice NAME VOICE` and `persona_attire NAME ATTIRE`, and where
+// her moods run `persona_hold NAME MOOD`; any other action is not its own.
 func (h *personaHost) Action(action, arg string) (bool, error) {
-	if !personaActions[action] {
+	if !personaActions[action] && !(action == "persona_hold" && h.moods != nil) {
 		return false, nil
 	}
 	if who := h.asksAs(); who != core.Owner {
@@ -334,6 +398,23 @@ func (h *personaHost) choose(action, arg string) error {
 			return fmt.Errorf("persona_attire: %q is not one of %s's attires", val, b.Said)
 		}
 		c.Attire = val
+	case "persona_hold":
+		if val != "" && !oneOf(h.moodsOf(b), val) {
+			return fmt.Errorf("persona_hold: %q is not one of %s's moods", val, b.Said)
+		}
+		if !b.StandsIn { // Nina's hold is her look: her core's own setting, hers whoever is here, and kept there
+			if err := h.moods.HoldMood("", val); err != nil {
+				return err
+			}
+			h.publish()
+			return nil
+		}
+		if h.here(b) { // at once; one who is not here: when it comes (temper)
+			if err := h.moods.HoldMood(b.Name, val); err != nil {
+				return err
+			}
+		}
+		c.Hold = val
 	}
 	h.keep(b.Name, c)
 	if action == "persona_voice" && h.here(b) {
@@ -404,6 +485,16 @@ func (h *personaHost) publish() {
 		}
 		if v := h.voiceOf(b); v != "" && (!b.StandsIn || v != b.Voice.Default) {
 			e["chosen_voice"] = v
+		}
+		if ms := h.moodsOf(b); h.moods != nil && len(ms) > 0 { // where her moods run: its moods, and the one held
+			e["moods"] = ms
+			hold := h.k.Choices[b.Name].Hold
+			if !b.StandsIn {
+				hold = h.moods.HeldMood("")
+			}
+			if hold != "" {
+				e["hold"] = hold
+			}
 		}
 		list = append(list, e)
 	}
