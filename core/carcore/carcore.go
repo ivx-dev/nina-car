@@ -59,8 +59,8 @@ type Options struct {
 	Events io.Writer
 	// SentWait: how long she waits for what became of a deed that its plugin only took before she answers (nina-core
 	// Config.SentWait): the car confirms a zone's temperature in about 0.2 s (claudia's ten, 25 December 2026: 10 to
-	// 218 ms), and without a wait she was always answered "asked for" and said it as done all the same. 0: no wait,
-	// as a car ships until it is counted with her real model.
+	// 218 ms), and without a wait she was always answered "asked for" and said it as done all the same. 0: the
+	// car's, SentWait (600 ms); negative: no wait, the answer is "asked for" and the end is told later.
 	SentWait time.Duration
 	// LogAge, LogRows: her log's history is bounded at her start and once a day (logbound.go): the rows older than
 	// LogAge or beyond the newest LogRows go. 0: the car's (LogAge: 30 days, LogRows: 200,000); negative: that
@@ -219,7 +219,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		told = &notices.Publisher{Wire: askNotices(), Now: now,
 			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
 	}
-	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.SentWait,
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(),
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: UnsensedSeats(),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
@@ -472,6 +472,19 @@ var coreActions = map[string]bool{"dnd": true, "dnd_spans": true}
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
 // configuration and no environment selects another source, so a product cannot read a stand-in's word.)
 var askCar = carstate.AskSM
+
+// SentWait: how long her core waits in a car for what became of a deed its plugin only took, before she answers. The
+// car's default (ivx-controller, 25 December 2026, after claudia's count in a guest: with it ten of ten were said as
+// done and each was confirmed after 4 to 210 ms, her first sound 1.3 to 1.7 s after the ask with it and without; a
+// deed that failed was told once).
+const SentWait = 600 * time.Millisecond
+
+func (o Options) sentWait() time.Duration {
+	if o.SentWait == 0 {
+		return SentWait
+	}
+	return max(o.SentWait, 0)
+}
 
 // askNotices: how the car's notices are asked. (For her tests alone, as askCar is.)
 var askNotices = notices.AskNotices

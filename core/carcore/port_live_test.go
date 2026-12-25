@@ -40,7 +40,10 @@ func portNina(dir string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	car, err := Open(ctx, Options{Home: filepath.Join(dir, "home"), Grpc: "unix:" + filepath.Join(dir, "core.sock"),
-		Rules: []string{filepath.Join(dir, "rules")}, Plugins: []string{filepath.Join(dir, "plugins")}})
+		Rules: []string{filepath.Join(dir, "rules")}, Plugins: []string{filepath.Join(dir, "plugins")},
+		// no wait for what became of a sent deed: these tests follow a deed on the wire, taken ("sent") and then
+		// settled by the plugin's event; with the car's default wait the same deed is answered "done" at once
+		SentWait: -1})
 	if err != nil {
 		return err
 	}
