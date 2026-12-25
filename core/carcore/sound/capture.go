@@ -24,8 +24,15 @@ import (
 // (ivx-plugin, the service's maker, took the names and added: the answer's state is "Opening", never "Granted"; an
 // event of a route that is not her newest is ignored, the one before may end after she asked anew; every refusal she
 // does not know is deaf, with the word in her log: an ivx-audiod without this piece answers InvalidValue. Who says
-// that the person turned to her is the System UI, by an operation of its own, not she: until it exists a refusal
-// NotActivated is lifted by nothing but the person's switch.)
+// that the person turned to her is the System UI, by an operation of its own, not she; the service then tells her
+// on this connection:
+//
+//	event   {event: "AssistantActivated", stream: "nina"}
+//
+// and she asks again (activated). The service keeps what took her microphone across her restarts and its own: started
+// anew after a call or a mute she is refused NotActivated until that event. A request before her stream is
+// registered is refused UnknownStream: she asks only after the registration's answer. ivx-hmi c55c804, audiod/README.md
+// "Who may hear the microphone".)
 //
 // One purpose, Wake: her standing stream hears whether her name is said, and the words after her name are heard on
 // the same open route (ivx-controller's ruling: a second route is not built).
@@ -34,7 +41,8 @@ import (
 // her panel); her microphone, when its grant does not come in a second, stays shut, and says so. The service away:
 // deaf at once, and when it is back she asks again: a grant does not come back by itself. Taken from her by a call,
 // by the person's mute or with the device (and refused for a reason of that kind): she does NOT ask again by
-// herself: only a fresh turning to her does (the person switches her microphone on; Activated). What only failed
+// herself: only a fresh turning to her does (the service's AssistantActivated; the person switches her microphone
+// on; Activated). What only failed
 // (the route did not open in time, the service is not ready) is asked once more after a moment.
 //
 // Every change of what is so is a row in her log (sound_capture {hearing, why}) and is told (Config.Heard). The why
@@ -118,6 +126,7 @@ func (e *ears) activated() {
 	e.held = ""
 	e.mu.Unlock()
 	if had != "" {
+		e.log("sound_capture", map[string]any{"turned_to": true, "held": had})
 		e.wake()
 	}
 }

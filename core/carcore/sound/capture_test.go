@@ -291,3 +291,72 @@ func TestAnEventOfAnotherRouteChangesNothing(t *testing.T) {
 		t.Errorf("an event of another route was taken: asked %d, her log\n%s", a.asked(), r.said())
 	}
 }
+
+func (a *audiod) turnedTo(stream string) {
+	a.mu.Lock()
+	c := a.conn
+	a.mu.Unlock()
+	fmt.Fprintf(c, `{"event": "AssistantActivated", "stream": %q}`, stream)
+}
+
+// THE SERVICE'S WORD THAT THE PERSON TURNED TO HER LIFTS WHAT HELD HER MICROPHONE (ivx-hmi c55c804: the System UI
+// tells the service, the service tells her: {event: "AssistantActivated", stream: "nina"}). Taken by a call, by the
+// mute or with the device, or refused NotActivated at her start (the service keeps it across her restarts): she is
+// deaf and does not ask; told that she was turned to, she asks again and hears. CONTROLS: told of ANOTHER stream
+// she does not ask; told while she hears, she does not ask a second time.
+func TestToldThatThePersonTurnedToHerSheAsksAgain(t *testing.T) {
+	for _, reason := range []string{"TakenByCall", "TakenByMute", "DeviceGone"} {
+		t.Run(reason, func(t *testing.T) {
+			a, r := behind(t, nil)
+			hearing(t, r, "granted")
+			a.capture("Ended", reason)
+			logged(t, r, reason, `{"hearing":false,"why":"`+reason+`"}`)
+			a.turnedTo("radio")
+			time.Sleep(300 * time.Millisecond)
+			if a.asked() != 1 {
+				t.Fatalf("CONTROL: told that the radio was turned to, she asked again: %s", a.seen())
+			}
+			deaf(t, r, "after another stream's word")
+			a.turnedTo("nina")
+			until(t, "asked again after the service's word", func() bool { return a.asked() == 2 })
+			hearing(t, r, "granted again")
+			logged(t, r, "the turning to her", `{"held":"`+reason+`","turned_to":true}`)
+			a.turnedTo("nina")
+			time.Sleep(300 * time.Millisecond)
+			if a.asked() != 2 {
+				t.Fatalf("CONTROL: told again while she hears, she asked again: %s", a.seen())
+			}
+			hearing(t, r, "after a second word while she hears")
+		})
+	}
+	t.Run("NotActivated at her start", func(t *testing.T) {
+		a, r := behind(t, func(a *audiod) { a.capNo = "NotActivated" })
+		logged(t, r, "refused at her start", `{"hearing":false,"why":"NotActivated"}`)
+		deaf(t, r, "refused NotActivated")
+		time.Sleep(2 * onceMore)
+		if a.asked() != 1 {
+			t.Fatalf("refused NotActivated she asked %d times by herself", a.asked())
+		}
+		a.set(func(a *audiod) { a.capNo = "" })
+		a.turnedTo("nina")
+		until(t, "asked again after the service's word", func() bool { return a.asked() == 2 })
+		hearing(t, r, "granted after the turning to her")
+	})
+}
+
+// SHE ASKS FOR HER MICROPHONE ONLY AFTER HER STREAM IS REGISTERED (before it the service refuses UnknownStream,
+// ivx-hmi c55c804): the registration first, its answer, then the request.
+func TestHerMicrophoneIsAskedForAfterHerStreamIsRegistered(t *testing.T) {
+	a, r := behind(t, nil)
+	hearing(t, r, "granted")
+	seen := a.seen()
+	if reg, cap := strings.Index(seen, "RegisterStream"), strings.Index(seen, "RequestCapture"); reg < 0 || cap < reg {
+		t.Errorf("the service saw: %s; want RegisterStream before RequestCapture", seen)
+	}
+	refused, r2 := behind(t, func(a *audiod) { a.no = "InvalidValue" })
+	time.Sleep(400 * time.Millisecond)
+	if refused.asked() != 0 {
+		t.Errorf("her stream's registration refused, and she asked for her microphone: %s", refused.seen())
+	}
+	deaf(t, r2, "her stream not registered")
+}

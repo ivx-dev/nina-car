@@ -238,6 +238,13 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 				}
 				lost(p.Reason)
 			case p.Event == "CaptureStateChanged": // of a route that is not her newest: the one before may end after she asked anew
+			case e != nil && p.Event == "AssistantActivated":
+				// The person turned to her, as the System UI told the service and the service tells her on her own
+				// connection (ivx-hmi c55c804): what took her microphone holds no longer, and she asks again. Told of
+				// another stream: not hers.
+				if p.Stream == hersInTheTable {
+					e.activated()
+				}
 			case p.ID != 0 && p.ID == asked:
 				asked = 0
 				if p.Reason != "None" {
