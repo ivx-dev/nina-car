@@ -120,7 +120,7 @@ func TestThePluginsPartsGoToWhoeverIsHere(t *testing.T) {
 	}
 	parts += "\n\nThe mail."
 	h.refresh()
-	if !strings.Contains(d.system, "The mail.") || strings.Contains(d.system, "You are Nina.") || d.voice != "" {
+	if !strings.Contains(d.system, "The mail.") || strings.Contains(d.system, "You are Nina.") || d.voice != "Enceladus" { // his voice stays
 		t.Fatalf("%q, voice %q", d.system, d.voice)
 	}
 	d.system = ""

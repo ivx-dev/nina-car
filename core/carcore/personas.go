@@ -312,8 +312,17 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 	if err != nil {
 		return err
 	}
-	if err := h.d.SetPersona(system, b.Names, h.voiceOf(b)); err != nil {
+	voice := h.voiceOf(b)
+	if err := h.d.SetPersona(system, b.Names, voice); err != nil {
 		return err
+	}
+	// To the dialogue an empty voice is the voice as it is (fsttm-live SetPersona); here it is her voice model's own:
+	// said so, or Nina comes back in the voice of whoever stood in before her (claudia's look in her guest of image
+	// 20261225070006, after 287d88e: her kept voice right, her voice still the stand-in's)
+	if voice == "" {
+		if err := h.d.SetVoiceName(""); err != nil {
+			return err
+		}
 	}
 	h.system = system
 	var others []string

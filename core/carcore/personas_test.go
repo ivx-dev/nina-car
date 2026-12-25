@@ -30,7 +30,10 @@ func (f *fakeDialogue) SetPersona(system string, names []string, voice string) e
 	if f.fail != nil {
 		return f.fail
 	}
-	f.system, f.names, f.voice = system, names, voice
+	f.system, f.names = system, names
+	if voice != "" { // as the dialogue does it (fsttm-live pkg/dialogue SetPersona): "" is the voice as it is
+		f.voice = voice
+	}
 	return nil
 }
 func (f *fakeDialogue) SetVoiceName(voice string) error {
@@ -650,6 +653,14 @@ func TestNinaComesBackInHerOwnVoiceAfterAStartWithAStandInHere(t *testing.T) {
 	}
 	if d2.voice != "" {
 		t.Errorf("Nina back after a start with Elio here speaks in %q, not her own", d2.voice)
+	}
+
+	path = filepath.Join(t.TempDir(), "persona.json") // and with no start between: Elio, then Nina, in her own voice
+	d4 := &fakeDialogue{}
+	h4 := open(d4, "")
+	h4.Action("persona", "elio")
+	if h4.Action("persona", "nina"); d4.voice != "" {
+		t.Errorf("Nina back from Elio, no start between, speaks in %q, not her own", d4.voice)
 	}
 
 	path = filepath.Join(t.TempDir(), "persona.json") // CONTROL: nothing kept yet, her prefs' voice is hers
