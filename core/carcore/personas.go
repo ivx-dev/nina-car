@@ -263,6 +263,15 @@ const onlyHerTools = "# What you can do here\n\nBeyond talking with the person, 
 	"With no tool you only talk. Never offer, suggest or promise a thing that no tool of yours does, not even as an example of what you could do. " +
 	"Asked what you can do, name only what your tools do. Asked for a thing that none of them does, say in a few words that nothing in the car does that yet."
 
+// notHersToSwitch: two things her model filled in by itself in a guest, both false (claudia's NC-P14, 25 December 2026):
+// "turn your voice off" called her timers' tool, was refused, and she said "Okay, I'll be quiet now" with her voice on;
+// and she said "while you're driving" in a parked car. No tool of hers switches her voice or her microphone yet, and
+// the car's state goes to her rules and never to her model: the charter's line about a moving car was all it had.
+// Here and not in the charter: that file is written once, so an updated car would keep the old one. NOT COUNTED YET.
+const notHersToSwitch = "Your own voice and microphone are switched by hand, with the keys \"voice\" and \"mic\" on your panel. No tool of yours switches them. " +
+	"Asked to turn your voice or your microphone on or off, call no tool and say which key does it; never say that you are quiet, off or on again because of it.\n\n" +
+	"You are not told whether the car is parked or moving. Never say that it is, nor that the person is driving, unless a tool's answer says so. Keep what you ask of them easy for a driver, and do not give driving as the reason."
+
 // aRemark: a remark about the car or the way is a statement, and she asks before she acts on one. The protocol's text
 // says of a statement "start, set or change nothing they did not ask for"; her model still named a remark a request
 // and quoted it, so nothing held it: the radio began unasked for "It is so quiet in here." (claudia, her real model:
@@ -273,7 +282,7 @@ const aRemark = "A remark about how it is in the car or on the way (\"this is a 
 	"it asks for nothing. Answer it in words; you may offer one thing that a tool of yours does. Call that tool only after they say yes to your offer."
 
 func withPlugins(system string, plugins func() string) string {
-	system = strings.TrimRight(system, "\n") + "\n\n" + onlyHerTools + "\n"
+	system = strings.TrimRight(system, "\n") + "\n\n" + onlyHerTools + "\n\n" + notHersToSwitch + "\n"
 	if plugins != nil {
 		if p := plugins(); p != "" { // with tools comes what every call of one carries: her gate's arguments (Acts)
 			return system + "\n" + prompts.Acts() + "\n" + aRemark + "\n\n" + p + "\n"
