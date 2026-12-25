@@ -19,3 +19,4 @@ github.com/nina-ai-dev/nina-car/core/carcore TestPortLiveInstalledLater | PORT_S
 # page's own tests.)
 
 github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34NoticesAndSettingsTogether | NOTICES_NODE and NOTICES_CONFIG are not set: ivx-hmi's notices node is not built in this run | on the maintainer's machine, by nina-controller before a push that changes her notices or her settings (the node from ivx-hmi's Bazel build: @notices//apps/NoticesPlugin/main:notices); in no CI
+github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34ANoticeAfterHerDeath | NOTICES_NODE and NOTICES_CONFIG are not set: ivx-hmi's notices node is not built in this run | on the maintainer's machine, by nina-controller before a push that changes her notices (the node from ivx-hmi's Bazel build: @notices//apps/NoticesPlugin/main:notices); in no CI
