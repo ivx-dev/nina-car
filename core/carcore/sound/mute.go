@@ -13,18 +13,24 @@ import (
 //
 //	muted_ms  how long the microphone was kept silent
 //	loud_ms   how much of the last second or so of it (idle + tail: after the last piece of her voice came) was loud
-//	cut_ms    how long the sound that was still going on when it opened had gone on already: the beginning of a
-//	          sentence that fell under the silence (0: it was quiet when it opened)
+//	cut_ms    how long the sound that was still going on when it opened had gone on already, as far back as the
+//	          silence is kept (kept: 30 s): the beginning of a sentence that fell under the silence (0: it was quiet
+//	          when it opened)
 //	peak      the loudest sample of that last second, of full scale
 //	missed_start  true, and only then there: a sound BEGAN under the silence and was still going on when the
-//	          microphone opened: cut_ms at least 100 (beganOver), and its beginning found inside that last second (a
+//	          microphone opened: cut_ms at least 100 (beganOver), and its beginning found inside the silence (a
 //	          pause before it). Then her dialogue is told (Her.HomeMissedStart): if it is a person speaking, their
-//	          turn lacks its beginning. A sound that was there all through that second is the cabin's (the radio,
-//	          the road), not a sentence's beginning: not said.
+//	          turn lacks its beginning. A sound that was there from the silence's own beginning, or all through
+//	          what is kept of it, is the cabin's (the road, music), not a sentence's beginning: not said.
 //
-// What a level cannot tell: speech from music (a beat that rises in the last half second is said too), and, where
-// her microphone hears her own voice, a person who begins less than a pause (200 ms) after her last sound from her
-// voice itself: then the sound is one with hers, reaches back through that second, and is NOT said.
+// The walk back goes over the whole silence and not its last second: a person who speaks into a pause of her answer
+// has spoken for a second and a half and more when her microphone opens (IVX, 25 December 2026, nine of eighteen
+// sentences: s-fd30baf8 evidence/first-word-open-400ms.txt; a look over 1.1 s took each of them for the cabin).
+//
+// What a level cannot tell: speech from another sound with pauses (speech on the radio that goes on at the opening is
+// said too; music without pauses is not), and, where her microphone hears her own voice, a person who begins less
+// than a pause (200 ms) after her last sound from her voice itself: then the sound is one with hers, and it is said
+// only if her own voice had a pause before.
 //
 // Loud is a frame with a sample over 2 per cent of full scale (loudOver). Where her microphone hears her own voice (a car's
 // speakers, no headphones) her last words are loud too: there loud_ms counts them, and cut_ms is an upper bound
@@ -36,11 +42,12 @@ const (
 	beganOver = 100 * time.Millisecond // a sound cut for at least this long is a beginning missed (missed_start)
 	frameTime = 20 * time.Millisecond  // one frame of her microphone (frame bytes)
 	lastOnes  = int((idle + tail) / frameTime)
+	kept      = int(30 * time.Second / frameTime) // how much of the silence is kept to find a sound's beginning in
 )
 
 type muted struct {
 	frames int
-	last   [lastOnes]int16 // each of the last frames' loudest sample; the newest at frames-1
+	last   [kept]int16 // each of the last frames' loudest sample; the newest at frames-1
 }
 
 // took: a frame of the microphone that she did not get.
@@ -58,7 +65,7 @@ func (m *muted) took(pcm []byte) {
 	if peak > 32767 {
 		peak = 32767
 	}
-	m.last[m.frames%lastOnes] = int16(peak)
+	m.last[m.frames%kept] = int16(peak)
 	m.frames++
 }
 
@@ -68,18 +75,20 @@ func (m *muted) opened() (row map[string]any, ok bool) {
 	if m.frames == 0 {
 		return nil, false
 	}
-	n := min(m.frames, lastOnes)
+	n := min(m.frames, kept)
 	over := int16(loudOver)
 	loud, peak := 0, int16(0)
 	cut, quiet, on := 0, 0, false // walking back from the newest frame
 	walking, began := true, false // began: the walk came to the pause before the sound that was going on
-	for back := 0; back < n; back++ {
-		p := m.last[(m.frames-1-back)%lastOnes]
-		if p > peak {
-			peak = p
-		}
-		if p > over {
-			loud++
+	for back := 0; back < n && (walking || back < lastOnes); back++ {
+		p := m.last[(m.frames-1-back)%kept]
+		if back < lastOnes { // the numbers of the last second or so
+			if p > peak {
+				peak = p
+			}
+			if p > over {
+				loud++
+			}
 		}
 		if !walking {
 			continue

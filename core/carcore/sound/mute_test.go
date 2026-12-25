@@ -38,14 +38,24 @@ func TestWhatTheSilenceHeld(t *testing.T) {
 		{"the sound ended 120 ms before it opened: nothing cut", []part{q(64), L(30), q(6)}, 2000, 600, 0, 0.5, false},
 		{"a pause of 100 ms inside the sentence does not end it", []part{q(75), L(10), q(5), L(10)}, 2000, 400, 500, 0.5, true},
 		{"a pause of 240 ms: the sentence began after it", []part{q(68), L(10), q(12), L(10)}, 2000, 400, 200, 0.5, true},
-		{"loud all along: the last 1.1 s are counted, no more; the cabin's, no beginning", []part{L(200)}, 4000, 1100, 1100, 0.5, false},
+		{"loud all along: loud_ms counts the last 1.1 s, no more; the cabin's, no beginning", []part{L(200)}, 4000, 1100, 4000, 0.5, false},
+		{"loud for longer than is kept (30 s): the cabin's", []part{q(100), L(1600)}, 34000, 1100, 30000, 0.5, false},
+		{"it began 29 s before: still found", []part{q(100), L(1450)}, 31000, 1100, 29000, 0.5, true},
 		{"her own voice early in a long silence is not in the last 1.1 s", []part{L(100), q(60)}, 3200, 0, 0, 0.01, false},
 		{"shorter than 1.1 s, loud when the silence began: no beginning found", []part{L(3), q(2), L(5)}, 200, 160, 200, 0.5, false},
 		{"cut for 100 ms: a beginning missed", []part{q(95), L(5)}, 2000, 100, 100, 0.5, true},
 		{"cut for 80 ms: under the floor", []part{q(96), L(4)}, 2000, 80, 80, 0.5, false},
-		{"it began less than a pause after the last second began: no beginning found", []part{q(50), L(50)}, 2000, 1000, 1000, 0.5, false},
-		{"it began just after a pause at the last second's beginning", []part{q(55), L(45)}, 2000, 900, 900, 0.5, true},
-		{"her voice, 100 ms, then a person: one sound with hers, not told apart", []part{L(80), q(5), L(15)}, 2000, 1000, 1100, 0.5, false},
+		{"it began a second before: found beyond the last 1.1 s", []part{q(50), L(50)}, 2000, 1000, 1000, 0.5, true},
+		{"it began less than a pause after the silence did: no beginning found", []part{q(9), L(91)}, 2000, 1100, 1820, 0.5, false},
+		{"it began just a pause after the silence did", []part{q(10), L(90)}, 2000, 1100, 1800, 0.5, true},
+		{"her voice from the silence's beginning, 100 ms, then a person: one sound with hers, not told apart", []part{L(80), q(5), L(15)}, 2000, 1000, 2000, 0.5, false},
+		{"her voice after a pause, 100 ms, then a person: one sound with hers, and it began under the silence", []part{q(20), L(60), q(5), L(15)}, 2000, 1000, 1600, 0.5, true},
+		// IVX's nine sentences into a pause of her answer (s-fd30baf8 evidence/first-word-open-400ms.txt, 25 December
+		// 2026): her answer of about ten seconds, the person speaking for 1.35 to 2.11 s when her microphone opened,
+		// with a short quiet inside the sentence (loud_ms 920 to 1040 of the last 1100)
+		{"IVX 6: 1.35 s into a sentence at the opening", []part{q(418), L(40), q(3), L(25)}, 9720, 1040, 1360, 0.5, true},
+		{"IVX 16: 2.11 s into a sentence at the opening", []part{q(425), L(60), q(9), L(37)}, 10620, 920, 2120, 0.5, true},
+		{"IVX 9 and 12: the sentence ended before the opening", []part{q(380), L(90), q(23)}, 9860, 640, 0, 0.5, false},
 	} {
 		var m muted
 		for _, p := range c.parts {

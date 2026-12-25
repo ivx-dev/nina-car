@@ -53,19 +53,22 @@ func (r *run) missed() int { r.h.mu.Lock(); defer r.h.mu.Unlock(); return r.h.mi
 
 // A PERSON WHO BEGINS UNDER THE SILENCE: 150 ms after her last sound, a quarter of a second before her microphone
 // opens. The beginning of the sentence is lost; the car says so to her dialogue before the first frame of it
-// (HomeMissedStart), once, and her log's row has missed_start. CONTROLS: a person who begins after her microphone
-// has opened, a cabin that is loud all along, and a quiet one: nothing is said.
+// (HomeMissedStart), once, and her log's row has missed_start. And A PERSON WHO SPEAKS WHILE SHE STILL DOES (into a
+// pause of her answer: IVX's nine sentences, 25 December 2026): 1.6 s into the sentence when her microphone opens,
+// longer than the last second of the silence: said too. CONTROLS: a person who begins after her microphone has
+// opened, a cabin that is loud all along, and a quiet one: nothing is said.
 func TestTheCarSaysThatASentenceBeganUnderTheSilence(t *testing.T) {
-	const reply = 400 * time.Millisecond
 	for name, c := range map[string]struct {
 		before bool          // loud before her reply and all through it
-		begins time.Duration // the person begins this long after her last sound has played; 0: never
+		reply  time.Duration // how long she speaks
+		begins time.Duration // the person begins this long after her last sound has played (before it: negative); 0: never
 		want   bool
 	}{
-		"a person begins under the silence":        {false, 150 * time.Millisecond, true},
-		"a person begins after it has opened":      {false, 900 * time.Millisecond, false},
-		"the cabin is loud all along":              {true, 0, false},
-		"nobody says anything, the cabin is quiet": {false, 0, false},
+		"a person begins under the silence":        {false, 400 * time.Millisecond, 150 * time.Millisecond, true},
+		"a person speaks while she still does":     {false, 2 * time.Second, -1200 * time.Millisecond, true},
+		"a person begins after it has opened":      {false, 400 * time.Millisecond, 900 * time.Millisecond, false},
+		"the cabin is loud all along":              {true, 400 * time.Millisecond, 0, false},
+		"nobody says anything, the cabin is quiet": {false, 400 * time.Millisecond, 0, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mic := heldMic(t)
@@ -77,10 +80,10 @@ func TestTheCarSaysThatASentenceBeganUnderTheSilence(t *testing.T) {
 				defer r.h.mu.Unlock()
 				return on && len(r.h.frames) > 10 && v != nil && r.h.over != nil
 			})
-			if c.begins > 0 { // her last sound plays the reply's length, a piece and the lead from now
-				time.AfterFunc(reply+20*time.Millisecond+lead+c.begins, func() { mic.loud.Store(true) })
+			if c.begins != 0 { // her last sound plays the reply's length, a piece and the lead from now
+				time.AfterFunc(c.reply+20*time.Millisecond+lead+c.begins, func() { mic.loud.Store(true) })
 			}
-			r.speaks(reply, true, true)
+			r.speaks(c.reply, true, true)
 			until(t, "her log's row of the silence", func() bool { return len(r.rows("sound_mute")) == 1 })
 			time.Sleep(700 * time.Millisecond) // past a late beginning
 			row := r.rows("sound_mute")[0]
