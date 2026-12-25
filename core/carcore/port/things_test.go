@@ -254,6 +254,33 @@ func TestAThingThePluginDoesNotHave(t *testing.T) {
 	}
 }
 
+// A plugin that answers and lists none of its things (a car's climate with its vehicle broker away, seen in the
+// emulator on 25 December 2026: "Climate has no "driver". It has: ." and she asked which zone was meant): she is told
+// that it has nothing to act on just now, not to ask which; nothing is called.
+func TestAPluginThatListsNoThings(t *testing.T) {
+	n := newAir()
+	l, _ := airLife(t, n)
+	n.mu.Lock()
+	n.zones = nil
+	n.mu.Unlock()
+	for _, zone := range []string{"driver", ""} {
+		st, text := air(l, "air_set", zone, map[string]any{"celsius": 22})
+		if st != "refused" || !strings.Contains(text, "Test Air lists nothing to act on just now") || strings.Contains(text, "It has:") ||
+			!strings.Contains(text, "do not ask which is meant") {
+			t.Errorf("zone %q: %s %q", zone, st, text)
+		}
+	}
+	if n.made("AirSet") != 0 {
+		t.Errorf("AirSet called %d times with no zones", n.made("AirSet"))
+	}
+	n.mu.Lock()
+	n.zones = []string{"driver", "passenger", "rear"}
+	n.mu.Unlock()
+	if st, text := air(l, "air_set", "driver", map[string]any{"celsius": 22}); st != "sent" || n.made("AirSet driver") != 1 {
+		t.Errorf("CONTROL, its zones back: %s %q, %d calls", st, text, n.made("AirSet driver"))
+	}
+}
+
 // Its rules read the thing the deed is about: the rear is off and the driver's is on, so "off" for the rear is refused
 // by its rules and not called, and for the driver's it is done.
 func TestItsRulesReadTheThingTheDeedIsAbout(t *testing.T) {

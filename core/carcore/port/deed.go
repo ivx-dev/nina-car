@@ -112,6 +112,10 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 			keys := l.pack.ThingKeys(s)
 			has := strings.Join(keys, ", ")
 			switch {
+			case len(keys) == 0:
+				// It answered and lists nothing (a car's climate whose vehicle broker is away): there is nothing to
+				// choose from, so she is not told to ask which is meant.
+				return "refused", nothingToActOn(l.inst.Title)
 			case thing != "":
 				return "refused", fmt.Sprintf("Not done: %s has no %q. It has: %s. Say so, or ask which is meant; do not choose one.", l.inst.Title, thing, has)
 			case len(keys) > 0 && l.a.cfg.Core.PackageJudged(l.inst.Rules(), verbOf(l.pack, t), args):
@@ -203,6 +207,9 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		}
 		if l.pack.Element(s, thing) == nil {
 			has := strings.Join(l.pack.ThingKeys(s), ", ")
+			if has == "" {
+				return core.Carried{Status: "failed", Text: nothingToActOn(l.inst.Title)}, nil
+			}
 			if thing == "" {
 				return core.Carried{Status: "failed", Text: fmt.Sprintf("this needs %q, which of %s's it is about, and none was said. It has: %s. "+
 					"Ask the person which is meant; do not choose one.", name, l.inst.Title, has)}, nil
@@ -513,4 +520,9 @@ func (l *life) read(ctx context.Context, _ string, args map[string]any) (string,
 	frame, _ := args["frame"].(map[string]any)
 	b, err := json.Marshal(map[string]any{"atoms": l.pack.Atoms(verb, l.pack.Part(t, s, l.pack.ThingOf(t, frame)))})
 	return string(b), err
+}
+
+// nothingToActOn: what she is told when the plugin answered and lists none of its things.
+func nothingToActOn(title string) string {
+	return fmt.Sprintf("Not done: %s lists nothing to act on just now, so nothing was asked of it. Say so; do not ask which is meant.", title)
 }
