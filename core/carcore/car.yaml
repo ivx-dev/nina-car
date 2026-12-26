@@ -13,9 +13,9 @@ audio:
   ref: -1
 
 dialog:
-  start_asleep: false
-  wake:
-    mode: cloud                          # no local spotter model in the car core
+  start_asleep: true                     # until her name, which the car itself hears (carcore/wake.go sets both
+  wake:                                  # again at each start: neither is a choice in a car)
+    mode: local
 
 prefs:
   mic: false

@@ -116,6 +116,8 @@ type Options struct {
 	// Temperament: her temperament's file (nina-core persona, the form of Nina Live's catalog/persona.yaml). Given,
 	// her moods run in the car as in Nina Live (moods.go). "" (a car as it ships today): they do not.
 	Temperament string
+	// WakeModels: the folder of her wake word's models; "" WakeModels (wake.go). Without them she has no microphone.
+	WakeModels string
 	// AgendaByVoice: her model is given her tool for what is coming (agendacard.go: agenda_coming), so that she
 	// says what the Agenda card shows. It sends the titles of the account's events to her model in the cloud when
 	// she is asked: the owner's to switch on (ivx-controller, 25 December 2026). False (a car as it ships): she
@@ -137,7 +139,9 @@ type Car struct {
 	own  []port.VoiceTool // her voice's tools that are this process's own (what is coming)
 	gate *port.Gate       // her dialogue gate around every tool
 	ears *sound.Sound
-	out  io.Closer // her events' file (bounded.go)
+	// deafFor: why her microphone is closed for as long as she runs (noWakeWord; "": it is not)
+	deafFor string
+	out     io.Closer // her events' file (bounded.go)
 	// waited: what Run started and waited for at its end, by name (a test reads it after Run)
 	waited []string
 	told   *notices.Publisher // nil: her unsaid notes go to no notices (Options.Notices)
@@ -177,10 +181,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if err := writeMissing(filepath.Join(filepath.Dir(cfgPath), "charter.md"), defaultCharter, 0o644); err != nil {
 		return nil, err
 	}
+	if err := untilHerName(cfgPath); err != nil {
+		return nil, err
+	}
 	cfg, err := dialogue.LoadConfig(cfgPath)
 	if err != nil {
 		return nil, err
 	}
+	byHerName(cfg, o.WakeModels)
 	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil { // not there (fsttm-live's own default): the car's
 		cfg.Charter = filepath.Join(filepath.Dir(cfgPath), "charter.md")
 	}
@@ -200,7 +208,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if err != nil {
 		return nil, err
 	}
-	writers := []io.Writer{out}
+	spotter := &spotterSeen{}
+	writers := []io.Writer{out, spotter}
 	if o.Events != nil {
 		writers = append(writers, o.Events)
 	}
@@ -404,6 +413,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
+	deafFor := ""
+	if !spotter.ready.Load() {
+		deafFor = noWakeWord
+		deafen(d)
+	}
+	// which of her two listeners are at work (wake.go): her name alone, and at the head of a sentence. With the first
+	// alone "Nina, play the radio" in one breath mostly passes her by; without the first she has no microphone.
+	L.Append(now(), "sys", "wake_word", "", "", map[string]any{"name": deafFor == "", "sentence": deafFor == "" && cfg.Dialog.Wake.KWS != "", "models": cfg.Dialog.Wake.Model}, 1)
 	// With no key nothing can hear the person or answer them (her ears, her wake and her voice are the cloud's): her
 	// status says so, and her panel shows it in place of its invitation to speak (the owner met "Say Nina" in a guest
 	// with no key and asked what was broken, 24 December 2026). A car's words: nobody types a key into a car's page;
@@ -492,10 +509,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told, deafFor: deafFor}
 	if o.Sound {
 		record, play := sound.PipeWire()
-		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard,
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard, Closed: deafFor,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})

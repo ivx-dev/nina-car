@@ -28,6 +28,7 @@ func main() {
 	hears := flag.Bool("sound", false, "a microphone and a voice on this device, through PipeWire (pw-record, pw-play); without it she is typed to")
 	audioPort := flag.String("audio-port", "", "with -sound: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
 	audioCapture := flag.Bool("audio-capture", false, "with -sound and -audio-port: her microphone reaches her only while the audio service has granted her a route; without a grant she is deaf and says so (off in every image: no audio service has the capture's operations yet)")
+	wakeModels := flag.String("wake", carcore.WakeModels, "the folder of her wake word's models; without them she has no microphone (nothing she hears leaves the car before her name)")
 	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
 	micTail := flag.Duration("mic-tail", 0, "with -sound: her microphone stays silent this long after the last sound of her voice has played (the room, the sound card's buffers); 0: 400ms; under 250ms it opens when her dialogue says the reply is complete, about that long after")
 	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
@@ -69,7 +70,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
 	}

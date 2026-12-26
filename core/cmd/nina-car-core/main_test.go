@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -204,12 +205,24 @@ func TestHerPanelForHerGroup(t *testing.T) {
 	run(0o600)
 }
 
+// goModule: where a module of this build is on this machine, fetched when it is not there.
+func goModule(t *testing.T, mod string) string {
+	t.Helper()
+	out, err := exec.Command("go", "mod", "download", "-json", mod).Output()
+	var m struct{ Dir string }
+	if err != nil || json.Unmarshal(out, &m) != nil || m.Dir == "" {
+		t.Fatalf("%s: %v %s", mod, err, out)
+	}
+	return m.Dir
+}
+
 // With -sound her microphone is recorded once the person has switched it on, by pw-record, and not before.
 func TestHerMicrophoneIsThePersons(t *testing.T) {
 	d, s := t.TempDir(), sock(t)
 	os.WriteFile(filepath.Join(d, "pw-record"), []byte("#!/bin/sh\necho \"$@\" >> "+d+"/ran\nexec cat /dev/zero\n"), 0o755)
-	cmd := exec.Command(bin, "-home", home(t, fakeMind(t), "prefs:\n  mic: false\n"), "-grpc", "unix:"+s, "-sound")
-	cmd.Env = append(os.Environ(), "PATH="+d+":"+os.Getenv("PATH"))
+	cmd := exec.Command(bin, "-home", home(t, fakeMind(t), "prefs:\n  mic: false\n"), "-grpc", "unix:"+s, "-sound", "-wake", filepath.Join(goModule(t, "github.com/nina-ai-dev/fsttm-live"), "models", "oww"))
+	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+	cmd.Env = append(os.Environ(), "PATH="+d+":"+os.Getenv("PATH"), "ORT_LIB="+filepath.Join(goModule(t, "github.com/k2-fsa/sherpa-onnx-go-linux"), "lib", arch+"-unknown-linux-gnu", "libonnxruntime.so"))
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

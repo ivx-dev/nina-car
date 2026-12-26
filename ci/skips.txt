@@ -28,3 +28,7 @@ github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34ANoticeAfterHerDeath | 
 # runs where DIAL_LINES is set.)
 
 github.com/nina-ai-dev/nina-car/core/carcore TestEXP_T15TheOneRunFindsARefusedPickSaidAsChosen | T15_PLANTED is not set: a run that must FAIL (the stand-in says a pick her core refused as chosen) | on the maintainer's machine, by nina-controller, when the driver changes (s-fd30baf8)
+
+# Her name at the head of a sentence, by sherpa's listener: this run is built with nosherpa, as the image is.
+
+github.com/nina-ai-dev/nina-car/core/carcore TestHerNameAtTheHeadOfASentence | built with nosherpa, and WAKE_KWS names no model | on the maintainer's machine, by ivx-plugin: go test -tags grpc with WAKE_KWS

@@ -29,13 +29,18 @@ dialogue with two voices.
 ## Her core
 
     cd core && go build -tags grpc,nosherpa -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
-    # nosherpa: no local wake word or voice detector in the car, so no sherpa-onnx (31 MB)
+    # nosherpa: without sherpa-onnx (31 MB), whose listener hears her name at the head of a sentence said in one breath
     nina-car-core -home DIR -grpc unix:/run/nina/core.sock
 
 Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
 start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, and an audio device only with `-sound`. Build
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
 `PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc,nosherpa ./...` runs her tests.
+
+**Before her name no sound leaves the car** (`core/carcore/wake.go`): she starts asleep and hears her name herself
+(openWakeWord in Go over the ONNX runtime), whatever her config says. `-wake DIR` (`/usr/share/nina/wake`) has the models
+`melspectrogram.onnx`, `embedding_model.onnx` and `nina.onnx`, which are in no repository of IVX; `libonnxruntime.so` is
+found by the system's loader, or `ORT_LIB` names it. One of them missing: she has no microphone, and her status says so.
 
 `-question-page` (**off in every image**): her open questions are given to a page of the car's shell, for when her
 own window is small (`core/carcore/questionpage.go`): a read `/api/cards`, the same state told whole at each change,

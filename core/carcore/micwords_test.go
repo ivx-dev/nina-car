@@ -16,7 +16,7 @@ import (
 func TestEveryWhySheIsDeafHasItsWords(t *testing.T) {
 	theirs := []string{"UnknownApp", "NotAllowed", "Muted", "NoDevice", "InCall", "NoCall", "InUse", "NotActivated", "NotReady",
 		"TakenByCall", "TakenByMute", "DeviceGone", "OwnerGone", "Released", "Failed"}
-	hers := []string{"Off", "NoService", "ServiceAway", "Asked", "NoAnswer", "NoRoute"}
+	hers := []string{"Off", "NoService", "ServiceAway", "Asked", "NoAnswer", "NoRoute", noWakeWord}
 	silent := map[string]bool{"Off": true, "Asked": true, "Released": true}
 	for _, why := range append(theirs, append(hers, "InvalidValue", "SomethingNew", "")...) {
 		w := deafWords(false, why)

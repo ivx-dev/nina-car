@@ -66,8 +66,11 @@ type Config struct {
 	// what is so, at each change: whether she hears, and why not (nil: her log's row only).
 	Capture bool
 	Heard   func(hearing bool, why string)
-	Level   func() float64 // dB over her voice as recorded (Carries); nil: as recorded
-	Log     func(kind string, data map[string]any)
+	// Closed: why her microphone is never opened, whatever the person switches; Heard is told it while the switch is
+	// on. "": it is not closed.
+	Closed string
+	Level  func() float64 // dB over her voice as recorded (Carries); nil: as recorded
+	Log    func(kind string, data map[string]any)
 }
 
 // PipeWire's programs, as the image has them.
@@ -160,6 +163,10 @@ func (s *Sound) Run(ctx context.Context) {
 // mic: her microphone runs only while the person has it switched on: off, nothing is recorded.
 func (s *Sound) mic(ctx context.Context) {
 	defer s.c.Her.HomeMic(false)
+	if s.c.Closed != "" {
+		s.closed(ctx)
+		return
+	}
 	said := ""
 	for ctx.Err() == nil {
 		if !s.micOn() {
@@ -176,6 +183,25 @@ func (s *Sound) mic(ctx context.Context) {
 			s.c.Log("sound_mic", map[string]any{"error": said})
 		}
 		wait(ctx, 2*time.Second)
+	}
+}
+
+// closed: nothing is recorded, ever; while the person has her microphone switched on she says why she does not hear.
+func (s *Sound) closed(ctx context.Context) {
+	for was := false; ctx.Err() == nil; wait(ctx, 200*time.Millisecond) {
+		on, _ := s.c.Switches()
+		if on == was {
+			continue
+		}
+		was = on
+		why := "Off"
+		if on {
+			why = s.c.Closed
+			s.c.Log("sound_mic", map[string]any{"closed": why})
+		}
+		if s.c.Heard != nil {
+			s.c.Heard(false, why)
+		}
 	}
 }
 

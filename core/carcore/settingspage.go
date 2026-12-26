@@ -53,7 +53,7 @@ var settingsActions = map[string]bool{"dnd": true, "dnd_spans": true, "persona":
 
 // settingsPrefs: the preferences the page may change: the two rows her settings card shows where the machine has them,
 // and how far her voice carries.
-var settingsPrefs = map[string]bool{"wake_word": true, "noise_filter": true, "bubble": true}
+var settingsPrefs = map[string]bool{"noise_filter": true, "bubble": true}
 
 // settingsFacts: the kinds of her state's facts the page's cards read (a card appears only when its part comes), and
 // settingsParts: the parts of "settings" a car has ("market" is the car's own view of her packages: packagescard.go).

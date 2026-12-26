@@ -21,6 +21,8 @@ var micWords = map[string]string{
 	"TakenByCall": micCall,
 	"TakenByMute": "The car's microphone was muted, so I stopped listening.",
 	"DeviceGone":  "The car's microphone is gone, so I can't hear you.",
+	// she cannot hear her name by herself, so her microphone stays closed (wake.go)
+	noWakeWord: "My wake word does not work in this car, so I am not listening.",
 	// refused when she asked
 	"InCall":       micCall,
 	"Muted":        "The car's microphone is muted, so I can't hear you.",

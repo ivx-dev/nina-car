@@ -32,6 +32,11 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if os.Getenv("ORT_LIB") == "" { // the runtime is looked for once in a process, by whichever car is first in it
+		if lib, err := ortLib(); err == nil {
+			os.Setenv("ORT_LIB", lib)
+		}
+	}
 	os.Exit(m.Run())
 }
 

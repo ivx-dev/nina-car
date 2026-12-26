@@ -167,7 +167,7 @@ func TestTheSettingsPageSendsOfHerStateWhatACarHas(t *testing.T) {
 		t.Errorf("who can be here: %v", list)
 	}
 	// what she does from the page in this car, by name: the page shows the rows that work
-	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "persona_voice", "persona_attire", "noise_filter", "wake_word",
+	if !sameSet(st.Does, "dnd", "dnd_spans", "persona", "persona_voice", "persona_attire", "noise_filter", // her wake word is no choice in a car (wake.go)
 		"bubble", "bubble_here", "bubble_reset", "louder", "quieter", "sample") {
 		t.Errorf("what she does in a car: %v", st.Does)
 	}
