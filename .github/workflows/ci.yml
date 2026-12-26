@@ -1,6 +1,6 @@
 # nina-car CI: her core (core/). Her Qt view lives in ivx-hmi (nina-qt/, since 25 December 2026; ivx-controller's
 # ruling "one place for her view"): the long run here still builds it, from ivx-hmi's main, with its unit tests
-# (ctest), the car installed into a stage as the IVX image installs it, and nina-car-tests against view and core
+# (ctest), the car installed into a stage as the IVX image installs it, and ivx-testing against view and core
 # together: project car (ivx.persona/1 end to end, the installed layout and manifest; core.spec: CarPanel on her core,
 # built here as the core job builds it) and project qt (the Qt view through its probe, on fsttm-live's panel-bridge
 # before the fake panel).
@@ -8,7 +8,7 @@
 # A PUSH'S RUN IS MERGE CONSISTENCY (the owner, 24 December 2026: "Can we reduce the CI timing? We need merge
 # consistency, but not full certification"): her core's vet and tests. THE LONG THINGS, and everything that compares
 # this repository with ANOTHER repository's main of the moment, run every four hours and by hand (workflow_dispatch),
-# not on a push: her view from ivx-hmi's main (both builds, their tests) and nina-car-tests; the shared messages
+# not on a push: her view from ivx-hmi's main (both builds, their tests) and ivx-testing; the shared messages
 # against ivx's manifests; ivx's ledger of numbers; the car's real radio from ivx-hmi. Another repository's push must not turn this main red. A red there is mended first thing by whoever broke it.
 # On main a run that has begun ends; of the pushes that wait only the newest is run.
 name: ci
@@ -31,7 +31,7 @@ concurrency:
 env:
   QT_VERSION: "6.12.1"
   # the fsttm-live revision her view's proto/panel.proto (ivx-hmi nina-qt/qt) is a copy of (checked equal with
-  # -DFSTTM_LIVE_DIR); nina-car-tests reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
+  # -DFSTTM_LIVE_DIR); ivx-testing reads this line for its own runs: keep it one line, "FSTTM_LIVE_REF: <sha>"
   FSTTM_LIVE_REF: 15d0f9e6be1cf040b245a4c077d7ae1b43d91a1a
   QT_QPA_PLATFORM: offscreen
   # metis-lang's runtime (libmetis_rt, cgo) her core links: nina-core CI's pin
@@ -122,7 +122,7 @@ jobs:
           RADIO_ROOT="$RUNNER_TEMP/radio" go test -count=1 -v ./carcore/port -run "$RADIO_TESTS" | tee "$RUNNER_TEMP/radio.txt"
           test "$(grep -c '^ *--- PASS' "$RUNNER_TEMP/radio.txt")" = 7   # none left out quietly
   test:
-    # the long run: her view from ivx-hmi's main (nina-qt/), both builds and their tests, and nina-car-tests against
+    # the long run: her view from ivx-hmi's main (nina-qt/), both builds and their tests, and ivx-testing against
     # view and core together
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -146,7 +146,7 @@ jobs:
           modules: qtgrpc qtshadertools qtimageformats qtnetworkauth
           aqtversion: ">=3.3"
           cache: true
-      # her core for nina-car-tests' core.spec, as the core job builds it (libmetis_rt, -tags grpc,nosherpa, the runtime by rpath)
+      # her core for ivx-testing's core.spec, as the core job builds it (libmetis_rt, -tags grpc,nosherpa, the runtime by rpath)
       - uses: actions/setup-go@v5
         with: {go-version-file: core/go.mod, cache-dependency-path: core/go.sum}
       - name: nina-car-core
@@ -175,18 +175,18 @@ jobs:
         run: ctest --test-dir build-car --output-on-failure
       - name: car installed into a stage
         run: DESTDIR=$GITHUB_WORKSPACE/stage cmake --install build-car --prefix /usr
-      # nina-car-tests: its specs and fake panel; the web view the "two views, one presenter" specs open (nina-kiosk's
+      # ivx-testing: its specs and fake panel; the web view the "two views, one presenter" specs open (nina-kiosk's
       # www); the host plugin's web folder beside the tests' checkout (fake/paths.mjs pluginWeb)
       - uses: actions/checkout@v4
-        with: { repository: nina-ai-dev/nina-car-tests, path: deps/nina-car-tests }
+        with: { repository: ivx-dev/ivx-testing, path: deps/ivx-testing }
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-kiosk, path: deps/nina-kiosk }
       - uses: actions/checkout@v4
         with: { repository: nina-ai-dev/nina-host-plugin, path: deps/nina-host-plugin }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: deps/nina-car-tests/package-lock.json }
-      - name: nina-car-tests (car, qt)
-        working-directory: deps/nina-car-tests
+        with: { node-version: 22, cache: npm, cache-dependency-path: deps/ivx-testing/package-lock.json }
+      - name: ivx-testing (car, qt)
+        working-directory: deps/ivx-testing
         env:
           NINA_CAR: ${{ github.workspace }}/build-car/nina-car
           NINA_CAR_FIXTURES: ${{ github.workspace }}/deps/ivx-hmi/nina-qt/qt/tests/fixtures
@@ -208,4 +208,4 @@ jobs:
           exit ${rc:-0}
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: playwright, path: deps/nina-car-tests/test-results, if-no-files-found: ignore }
+        with: { name: playwright, path: deps/ivx-testing/test-results, if-no-files-found: ignore }

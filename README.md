@@ -214,5 +214,5 @@ Her view: in ivx-hmi, `nina-qt/README.md` and `nina-qt/qt/README.md`.
 
 CI (`.github/workflows/ci.yml`): at a push her core's vet and tests. Every four hours and by hand, the long run: her
 view built from ivx-hmi's main (both builds, their unit tests, the car installed into a stage) and
-[nina-car-tests](https://github.com/nina-ai-dev/nina-car-tests) against view and core together: project `car`
+[ivx-testing](https://github.com/ivx-dev/ivx-testing) (the car's tests; nina-car-tests until 27 December 2026) against view and core together: project `car`
 (ivx.persona/1 end to end, the installed layout and manifest) and project `qt` (the Qt view through its test probe).
