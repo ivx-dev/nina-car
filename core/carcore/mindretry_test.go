@@ -1,0 +1,204 @@
+package carcore
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	nlog "github.com/nina-ai-dev/nina-core/log"
+)
+
+// awayMind: a mind whose network is away until up is set; her status says what a dialogue's would.
+type awayMind struct {
+	mu        sync.Mutex
+	up        bool
+	why       string // her status's unreachable while not reached
+	connected bool
+	tries     []time.Time
+	logged    []string
+}
+
+func (f *awayMind) reach() mindReach {
+	return mindReach{
+		unreachable: func() string {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.connected {
+				return ""
+			}
+			return f.why
+		},
+		connect: func(context.Context) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.tries = append(f.tries, time.Now())
+			if !f.up {
+				return errors.New("dial: no route")
+			}
+			f.connected = true
+			return nil
+		},
+		log: func(kind string, _ map[string]any) { f.mu.Lock(); f.logged = append(f.logged, kind); f.mu.Unlock() },
+	}
+}
+
+func (f *awayMind) count() (int, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.tries), append([]string(nil), f.logged...)
+}
+
+func fastMind(t *testing.T, first, most time.Duration) {
+	was1, was2 := mindFirst, mindMost
+	mindFirst, mindMost = first, most
+	t.Cleanup(func() { mindFirst, mindMost = was1, was2 })
+}
+
+// While she is unreachable for the network her mind is tried again, the wait doubling to its most; when the network
+// comes back she is reached within the wait, without a restart; her log says each change once. CONTROL: no tries while
+// she is reached.
+func TestHerMindIsTriedAgainWithBackoff(t *testing.T) {
+	fastMind(t, 20*time.Millisecond, 80*time.Millisecond)
+	f := &awayMind{why: "I can't reach my mind just now."}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go tryMind(ctx, f.reach())
+	time.Sleep(400 * time.Millisecond)
+	n, logged := f.count()
+	// 20, then 40, then 80 each: about 20+40+80+80+80 = 300 ms for five; at most seven in 400 ms, at least four
+	if n < 4 || n > 7 {
+		t.Fatalf("%d tries in 400 ms with waits 20, 40, then 80 ms", n)
+	}
+	f.mu.Lock()
+	for i := 3; i < len(f.tries); i++ {
+		if gap := f.tries[i].Sub(f.tries[i-1]); gap < 70*time.Millisecond {
+			t.Fatalf("try %d came %v after the last: the wait does not stay at its most", i, gap)
+		}
+	}
+	f.up = true
+	f.mu.Unlock()
+	if len(logged) != 1 || logged[0] != "mind_unreached" {
+		t.Fatalf("her log while away: %v, want one mind_unreached", logged)
+	}
+	deadline := time.Now().Add(200 * time.Millisecond) // within the longest wait, and some
+	for f.reach().unreachable() != "" {
+		if time.Now().After(deadline) {
+			t.Fatal("the network came back, and she was not reached within the wait")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	reached, logged := f.count()
+	if logged[len(logged)-1] != "mind_reached" {
+		t.Fatalf("her log after she is reached: %v", logged)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if n, _ := f.count(); n != reached {
+		t.Fatalf("CONTROL: reached, her mind was tried %d more times", n-reached)
+	}
+}
+
+// With no key nothing is tried: only placing a key mends it, and her status already says so.
+func TestHerMindIsNotTriedWithoutAKey(t *testing.T) {
+	fastMind(t, 10*time.Millisecond, 20*time.Millisecond)
+	f := &awayMind{why: noKeyWords}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go tryMind(ctx, f.reach())
+	time.Sleep(120 * time.Millisecond)
+	if n, logged := f.count(); n != 0 || len(logged) != 0 {
+		t.Fatalf("with no key: %d tries, log %v", n, logged)
+	}
+	f.mu.Lock()
+	f.why = "I can't reach my mind just now." // CONTROL: the network's words are tried
+	f.mu.Unlock()
+	time.Sleep(60 * time.Millisecond)
+	if n, _ := f.count(); n == 0 {
+		t.Fatal("CONTROL: unreachable for the network, and nothing was tried")
+	}
+}
+
+// The car whole, with her real dialogue: her mind away at her start (its own key file not there yet, as a network
+// that is not there: her mind cannot be dialled, and the car has its key), so her status says unreachable in the
+// network's words and her panel says so; it comes back (the file is placed), and within the wait she is reached, her
+// status cleared and her panel's too, with no restart. CONTROL: while it is away her status stays unreachable.
+func TestACarReachesHerMindWhenTheNetworkComesBack(t *testing.T) {
+	fastMind(t, 50*time.Millisecond, 200*time.Millisecond)
+	home, mindKey := homeWithMindAway(t)
+	runningCar(t, home, nil, func(c *Car) {
+		why := c.D.Status().Unreachable
+		if why == "" || why == noKeyWords {
+			t.Fatalf("her mind away at her start: her status's unreachable is %q, want the network's words", why)
+		}
+		time.Sleep(400 * time.Millisecond) // several tries, all failing
+		if s := c.D.Status(); s.Unreachable == "" || s.Mind {
+			t.Fatalf("CONTROL: her mind still away, and her status says mind %v, unreachable %q", s.Mind, s.Unreachable)
+		}
+		if err := os.WriteFile(mindKey, []byte("KEY=test-only\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for c.D.Status().Unreachable != "" {
+			if time.Now().After(deadline) {
+				t.Fatalf("the network came back, and her status still says %q", c.D.Status().Unreachable)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		status, body, err := c.D.PanelCall(context.Background(), "GET", "/api/state", nil)
+		var st struct{ Status map[string]any }
+		if err != nil || status != 200 || json.Unmarshal(body, &st) != nil {
+			t.Fatalf("her panel's state: %d %v", status, err)
+		}
+		if u, _ := st.Status["unreachable"].(string); u != "" {
+			t.Fatalf("her panel still says unreachable: %q", u)
+		}
+		kinds := map[string]int{}
+		for wait := time.Now().Add(time.Second); kinds["mind_reached"] == 0 && time.Now().Before(wait); time.Sleep(10 * time.Millisecond) {
+			kinds = map[string]int{} // the row comes just after her status is read clear: by this test's look too
+			c.Log.Read(context.Background(), 0, func(e nlog.Event) error {
+				if strings.HasPrefix(e.Kind, "mind_") {
+					kinds[e.Kind]++
+				}
+				return nil
+			}, "sys")
+		}
+		if kinds["mind_unreached"] != 1 || kinds["mind_reached"] != 1 {
+			t.Fatalf("her log's rows of her mind's reach: %v, want one of each", kinds)
+		}
+	})
+}
+
+// homeWithMindAway: a car's home with its key, whose mind has a key file of its own that is not there yet.
+func homeWithMindAway(t *testing.T) (home, mindKey string) {
+	t.Helper()
+	home = startHome(t)
+	carKey, mindKey := filepath.Join(home, "car.key"), filepath.Join(home, "mind.env")
+	if err := os.WriteFile(carKey, []byte("test-only\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := os.ReadFile(ConfigPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, keyed, minded := strings.Split(string(cfg), "\n"), 0, 0
+	for i, l := range lines {
+		switch {
+		case strings.HasPrefix(l, "key:"):
+			lines[i], keyed = "key: "+carKey, keyed+1
+		case strings.HasPrefix(l, "  mind_url:"):
+			lines[i], minded = l+"\n  mind_key: "+mindKey, minded+1
+		}
+	}
+	if keyed != 1 || minded != 1 {
+		t.Fatalf("her config has changed its form: %d key lines, %d mind_url lines", keyed, minded)
+	}
+	if err := os.WriteFile(ConfigPath(home), []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home, mindKey
+}

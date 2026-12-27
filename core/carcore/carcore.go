@@ -612,6 +612,11 @@ func (c *Car) Run(ctx context.Context) error {
 		defer unheard()
 		followTurns(ctx, turns, c.gate.G.Observe, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
 	})
+	// her mind tried again while she is unreachable for the network (mindretry.go)
+	start("her mind, tried again", func() {
+		tryMind(ctx, mindReach{unreachable: func() string { return c.D.Status().Unreachable }, connect: c.D.Mind.Connect,
+			log: func(kind string, data map[string]any) { c.Log.Append(now(), "sys", kind, "", "", data, 1) }})
+	})
 	listens, deaf := c.D.Ev.Subscribe()
 	start("who is here, told again", func() {
 		defer deaf()
