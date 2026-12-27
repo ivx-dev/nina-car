@@ -72,6 +72,17 @@ systemd-modules-load). Its log: DAY/NIGHT changes and the Databroker's coming an
   turn, unmuted with it.
 - Not with `-sound` (refused). Her voice's stream has media.role Assistant, her microphone's Communication.
 
+### The array's own settings (`nina-car-respeaker`, since 27 December 2026)
+
+    nina-car-respeaker AGCONOFF 0 AGCGAIN 1     # root, when 2886:0018 appears (udev): set, read back, "NAME VALUE"
+
+- With `-audio respeaker` her microphone stays open while she speaks, so the array's echo canceller decides whether she
+  hears herself. Its firmware AGC (on at power-up, as found on the Pi) lifts the residual echo with the voice: on 27
+  December her own voice paused her every few seconds. The calibration (fsttm-live scripts/calib/README.md) runs with
+  AGCONOFF 0 and AGCGAIN 1.
+- Exit 0: read back as set. 1: a value read back is another. 2: a bad argument or a USB error. 3: no array, silent.
+- The AGC is the array's: calls and Android Auto use the same processed channel, so their level changes with it too.
+
 ### Before: the car's own sound (`-sound`, package sound), until the image moves to `-audio`
 
     ExecStart=... -sound ... -mic-source ivx_respeaker_speech_ref -mic-channels 2 -mic-speech 0 -mic-ref 1
