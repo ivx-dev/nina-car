@@ -10,7 +10,7 @@ import pathlib, subprocess, sys
 here = pathlib.Path(__file__).resolve().parent
 V = here / "vss.go"
 M = [
- (V, "TestPublishGoesToItsPathWithTheToken", "the token is not sent", 'return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+l.token)', "return ctx"),
+ (V, "TestPublishGoesToItsPathWithTheToken", "the token is not sent", 'return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+l.token)', 'return metadata.AppendToOutgoingContext(ctx, "x-unused", "")'),
  (V, "TestPublishGoesToItsPathWithTheToken", "the value is published at another path", "Signal: &kuksa.SignalID_Path{Path: path}", "Signal: &kuksa.SignalID_Path{Path: value}"),
  (V, "TestNoTokenSendsNone", "an empty token is sent", 'if l.token == "" {\n\t\treturn ctx', 'if false {\n\t\treturn ctx'),
  (V, "TestHeardWhileFreshThenGone", "a value is kept past Fresh", " || l.now().Sub(h.at) > Fresh", ""),

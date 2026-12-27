@@ -13,7 +13,7 @@ here = pathlib.Path(__file__).resolve().parent
 AP, PAGE, DOOR, CORE = here / "appearance.go", here / "settingspage.go", here / "pagedoor.go", here / "carcore.go"
 M = [
  (AP, "TestAppearanceAutoByDefault", "the default is light", 'a := &appearance{path: path, tell: tell, choice: "auto"}', 'a := &appearance{path: path, tell: tell, choice: "light"}'),
- (AP, "TestAppearanceKeptAcrossHerStarts", "the choice is not read back", "if json.Unmarshal(b, &kept) == nil && appearanceChoices[kept.Choice] {", "if false {"),
+ (AP, "TestAppearanceKeptAcrossHerStarts", "the choice is not read back", "if json.Unmarshal(b, &kept) == nil && appearanceChoices[kept.Choice] {", "if json.Unmarshal(b, &kept) == nil && false {"),
  (AP, "TestAppearanceKeptAcrossHerStarts", "the same choice is told again", "\t\tif was != asked.Choice {\n\t\t\ta.told()", "\t\tif _ = was; true {\n\t\t\ta.told()"),
  (AP, "TestAppearanceKeptAcrossHerStarts", "the file is readable by all", "os.WriteFile(tmp, append(b, '\\n'), 0o600)", "os.WriteFile(tmp, append(b, '\\n'), 0o644)"),
  (AP, "TestAppearanceRefusals", "a choice that is none is kept", "\t\tif !appearanceChoices[asked.Choice] {", "\t\tif false {"),
@@ -25,7 +25,7 @@ M = [
  (PAGE, "TestAppearanceIsTheCarsOwnPath", "the page is not told the event", '"personas": true, "appearance": true}', '"personas": true}'),
  (AP, "TestAppearanceSensesDayAndNight", "the state lacks day and night", 'return pageJSON(map[string]any{"choice": a.choice, "daynight": a.daynight})', 'return pageJSON(map[string]any{"choice": a.choice})'),
  (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door is its owner's alone", "\t\tmode = 0o660", "\t\tmode = 0o600"),
- (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door keeps its maker's group", "if err := os.Chown(made, -1, gid); err != nil {", "if err := error(nil); err != nil {"),
+ (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door keeps its maker's group", "if err := os.Chown(made, -1, gid); err != nil {", "if err := os.Chown(made, -1, -1+0*gid); err != nil {"),
  (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a group that is none is let pass", "\t\tg, err := user.LookupGroup(d.group)\n\t\tif err != nil {", "\t\tg, err := user.LookupGroup(d.group)\n\t\tif g == nil {\n\t\t\tg = &user.Group{Gid: \"-1\"}\n\t\t}\n\t\tif false && err != nil {"),
  (CORE, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door carries every page", "\t\tif o.PagesGroup == \"\" {\n\t\t\tdoor = settingsDoor", "\t\tif true {\n\t\t\tdoor = settingsDoor"),
  (CORE, "TestInACarHerPagesHaveNoDoorButTheia", "a desktop's door is not every page's", "\t\tif o.PagesGroup == \"\" {\n\t\t\tdoor = settingsDoor", "\t\tif false {\n\t\t\tdoor = settingsDoor"),
