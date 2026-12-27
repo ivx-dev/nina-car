@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
@@ -54,6 +55,14 @@ func (f *awayMind) count() (int, []string) {
 	return len(f.tries), append([]string(nil), f.logged...)
 }
 
+// goTry: tryMind until the test ends; it has returned before fastMind's waits are put back (cleanups run last first).
+func goTry(t *testing.T, m mindReach) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { tryMind(ctx, m); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+}
+
 func fastMind(t *testing.T, first, most time.Duration) {
 	was1, was2 := mindFirst, mindMost
 	mindFirst, mindMost = first, most
@@ -66,9 +75,7 @@ func fastMind(t *testing.T, first, most time.Duration) {
 func TestHerMindIsTriedAgainWithBackoff(t *testing.T) {
 	fastMind(t, 20*time.Millisecond, 80*time.Millisecond)
 	f := &awayMind{why: "I can't reach my mind just now."}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tryMind(ctx, f.reach())
+	goTry(t, f.reach())
 	time.Sleep(400 * time.Millisecond)
 	n, logged := f.count()
 	// 20, then 40, then 80 each: about 20+40+80+80+80 = 300 ms for five; at most seven in 400 ms, at least four
@@ -107,9 +114,7 @@ func TestHerMindIsTriedAgainWithBackoff(t *testing.T) {
 func TestHerMindIsNotTriedWithoutAKey(t *testing.T) {
 	fastMind(t, 10*time.Millisecond, 20*time.Millisecond)
 	f := &awayMind{why: noKeyWords}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go tryMind(ctx, f.reach())
+	goTry(t, f.reach())
 	time.Sleep(120 * time.Millisecond)
 	if n, logged := f.count(); n != 0 || len(logged) != 0 {
 		t.Fatalf("with no key: %d tries, log %v", n, logged)
@@ -201,4 +206,41 @@ func homeWithMindAway(t *testing.T) (home, mindKey string) {
 		t.Fatal(err)
 	}
 	return home, mindKey
+}
+
+// A car's levels (carLevels): as Nina Live hears on the same array, set over her own config's; her voice's level is not
+// taken; the barge by level only with the array's reference. CONTROL: without the reference her barge is as configured.
+func TestACarTellsAVoiceAsNinaLiveOnTheArray(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dialogue.yaml")
+	if err := os.WriteFile(path, defaultConfig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	load := func() *dialogue.Config {
+		cfg, err := dialogue.LoadConfig(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	plain, mono, array := load(), load(), load()
+	for _, cfg := range []*dialogue.Config{mono, array} { // a home's own values, other than the car's
+		cfg.Audio.VADMode, cfg.Audio.Hang, cfg.Audio.MinLevel, cfg.Audio.MaxUtt = 1, time.Second, -60, time.Minute
+	}
+	carLevels(mono, false)
+	carLevels(array, true)
+	for name, cfg := range map[string]*dialogue.Config{"mono": mono, "array": array} {
+		a := cfg.Audio
+		if a.VADMode != 3 || a.Hang != 700*time.Millisecond || a.MinLevel != -38 || a.MaxUtt != 25*time.Second {
+			t.Fatalf("%s: vad %d, hang %v, min %v, max %v", name, a.VADMode, a.Hang, a.MinLevel, a.MaxUtt)
+		}
+		if a.Level != plain.Audio.Level {
+			t.Fatalf("%s: her voice's level changed from %v to %v", name, plain.Audio.Level, a.Level)
+		}
+	}
+	if array.Audio.Barge != -1 || array.Audio.BargeLevel != -38 {
+		t.Fatalf("with the reference: barge %v, barge_level %v, want -1 and -38", array.Audio.Barge, array.Audio.BargeLevel)
+	}
+	if mono.Audio.Barge != plain.Audio.Barge || mono.Audio.BargeLevel != plain.Audio.BargeLevel {
+		t.Fatalf("CONTROL: without the reference her barge changed: %v %v", mono.Audio.Barge, mono.Audio.BargeLevel)
+	}
 }
