@@ -11,7 +11,9 @@ import (
 
 var paris = Place{Lat: 48.8566, Lon: 2.3522, Known: true}
 
-func utc(y int, m time.Month, d, h, min int) time.Time { return time.Date(y, m, d, h, min, 0, 0, time.UTC) }
+func utc(y int, m time.Month, d, h, min int) time.Time {
+	return time.Date(y, m, d, h, min, 0, 0, time.UTC)
+}
 
 // crossing: the first minute from `from` at which the sun alone says `to`, scanning a day.
 func crossing(t *testing.T, p Place, from time.Time, to Mode) time.Time {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -40,6 +41,8 @@ type pageDoor struct {
 	mu    sync.Mutex
 	pages map[uint32]*doorPage
 	srv   *grpc.Server
+	// group: a car's door (Options.PagesGroup): its socket 0660 in this group; "": its owner's alone, 0600
+	group string
 }
 
 type doorPage struct {
@@ -164,7 +167,8 @@ func (d *pageDoor) desc() *grpc.ServiceDesc {
 
 // serve: the door at addr until ctx ends. A socket of this machine only ("unix:/path"), its owner's alone: a port
 // would be open to whoever reaches it, and nothing here asks who calls. It is its owner's from its first moment: made
-// in a folder of the owner's alone (0700), made 0600, and only then put at its path.
+// in a folder of the owner's alone (0700), made 0600, and only then put at its path. A car's door (group): made 0660 in
+// that group, also before it is put at its path; a group she is not in refuses the door.
 func (d *pageDoor) serve(ctx context.Context, addr string) (net.Listener, error) {
 	path, ok := strings.CutPrefix(addr, "unix:")
 	if !ok || path == "" {
@@ -182,7 +186,21 @@ func (d *pageDoor) serve(ctx context.Context, addr string) (net.Listener, error)
 		return nil, fmt.Errorf("carcore: her pages' door at %s: %w", addr, err)
 	}
 	l.(*net.UnixListener).SetUnlinkOnClose(false)
-	if err := os.Chmod(made, 0o600); err != nil {
+	mode := os.FileMode(0o600)
+	if d.group != "" {
+		g, err := user.LookupGroup(d.group)
+		if err != nil {
+			l.Close()
+			return nil, fmt.Errorf("carcore: her pages' door's group %q: %w", d.group, err)
+		}
+		gid, _ := strconv.Atoi(g.Gid)
+		if err := os.Chown(made, -1, gid); err != nil {
+			l.Close()
+			return nil, fmt.Errorf("carcore: her pages' door's group %q: %w", d.group, err)
+		}
+		mode = 0o660
+	}
+	if err := os.Chmod(made, mode); err != nil {
 		l.Close()
 		return nil, err
 	}

@@ -40,6 +40,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/notices"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
+	"github.com/nina-ai-dev/nina-car/core/carcore/vss"
 )
 
 //go:embed car.yaml
@@ -55,6 +56,11 @@ type Options struct {
 	Grpc string
 	// Pages: her pages' own door (pagedoor.go), where no IVI Core asks for them: a desktop's Nina Qt. "" none.
 	Pages string
+	// PagesGroup: the door is a car's (ivx-docs IVX-HMI-DAY §4, revisor's ruling (c'), 27 December 2026): her settings
+	// page alone is on it, for Nina Qt's day and night (/api/appearance and its event), since her typed panel is
+	// fsttm-live's and carries no appearance; every other page is IVI Core's, over Theia. Its socket is 0660 in this
+	// group, which Nina Qt's user alone is in beside hers. "": a desktop's door, its owner's alone (0600), every page.
+	PagesGroup string
 	// Events: her events also written here (JSONL; nil: only to her events file)
 	Events io.Writer
 	// SentWait: how long she waits for what became of a deed that its plugin only took before she answers (nina-core
@@ -355,12 +361,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// What is coming (agendacard.go): Nina Live's Agenda, served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina). No calendar is signed in in a car yet: her timers alone, and it says so.
 	// Her pages' own door (pagedoor.go), where no IVI Core asks for them (a desktop's Nina Qt): opened only when Pages
-	// is given, which a car's unit never gives; her pages there are answered over Theia alone.
-	var door *pageDoor
+	// is given. A car's door (PagesGroup) carries her settings page alone (settingsDoor); every other page there is
+	// answered over Theia alone (door stays nil for them).
+	var door, settingsDoor *pageDoor
 	if o.Pages != "" {
-		door = newPageDoor()
-		if _, err := door.serve(ctx, o.Pages); err != nil {
+		settingsDoor = newPageDoor()
+		settingsDoor.group = o.PagesGroup
+		if _, err := settingsDoor.serve(ctx, o.Pages); err != nil {
 			return nil, err
+		}
+		if o.PagesGroup == "" {
+			door = settingsDoor
 		}
 	}
 	var own []port.VoiceTool // her tools that are her process's own: of a card served here
@@ -470,8 +481,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		serveKeyboard(agent, d.PanelCall, d.Subscribe,
 			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
+	// Day and night as the person chose it, and as the car senses it (appearance.go): told at her start, at a choice,
+	// and at each change of DayNightMode heard on the Databroker, when this car has one (vss: IVX_VEHICLE_BROKER).
+	look := openAppearance(AppearancePath(o.Home), d.Log)
+	look.told()
+	if to, ok := vss.FromEnv(); ok {
+		go hearDayNight(ctx, to, look, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
-	if serves || door != nil {
+	if serves || settingsDoor != nil {
 		var a *port.Agent
 		if serves {
 			a = agent
@@ -481,8 +499,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			st := watch.State()
 			return st == carstate.Parked, st != carstate.StateUnknown
 		}
-		serveSettings(ctx, a, door, d.PanelCall, d.Subscribe,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods, askUCM(), parked)
+		serveSettings(ctx, a, settingsDoor, d.PanelCall, d.Subscribe,
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods, askUCM(), parked, look)
 	}
 	// Her questions on a page of the shell, for when her own window is small (questionpage.go). Off in every image.
 	if asks := agent != nil && port.Serves(o.Plugins, questionPageName, questionPageID); o.QuestionPage && (asks || door != nil) {
@@ -514,7 +532,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: door, own: own, told: told, deafFor: deafFor}
+	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
 	if o.Sound {
 		record, play := sound.PipeWire()
 		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard, Closed: deafFor,

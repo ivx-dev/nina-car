@@ -19,7 +19,8 @@ import (
 func main() {
 	home := flag.String("home", "", "her home: everything she keeps is under it (her process's HOME)")
 	grpcAddr := flag.String("grpc", "", "her panel's address: unix:/path (or host:port)")
-	pagesAddr := flag.String("pages", "", "her pages' own door where no IVI Core asks for them (a desktop's Nina Qt): unix:/path, never a port; not given in a car")
+	pagesAddr := flag.String("pages", "", "her pages' own door where no IVI Core asks for them (a desktop's Nina Qt): unix:/path, never a port. In a car only with -pages-group: there it carries her settings page alone, for Nina Qt's day and night, since her typed panel (fsttm-live's, pinned) has no appearance")
+	pagesGroup := flag.String("pages-group", "", "with -pages in a car: the door is the car's, her settings page alone on it, its socket 0660 in this group (Nina Qt's user and hers alone)")
 	personaDirs := flag.String("personas", "", "the persona packages installed for the car: folders, colon separated (each a package or a folder of them)")
 	rulesDirs := flag.String("rules", "", "the plugins of her rules installed for the car: folders, colon separated (each a plugin or a folder of them); she starts only on one built on the car's director")
 	pluginDir := flag.String("plugins", "", "the folder of the image's plugins (IVX: "+port.ImagePlugins+"): each attaches to her port (Theia); none: no port")
@@ -69,7 +70,7 @@ func main() {
 			log.Print(why)
 		}
 	}
-	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
+	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, PagesGroup: *pagesGroup, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
 		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)

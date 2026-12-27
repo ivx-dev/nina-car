@@ -77,8 +77,8 @@ func (p Place) Valid() bool {
 
 // Judge keeps the mode with its hysteresis. The zero value starts at night with no value heard.
 type Judge struct {
-	mode    Mode      // "" until a value: Now says night
-	pending Mode      // the side the sun has gone to and since when ("" none)
+	mode    Mode // "" until a value: Now says night
+	pending Mode // the side the sun has gone to and since when ("" none)
 	since   time.Time
 	// Hold: 0 is the package's Hold
 	Hold time.Duration

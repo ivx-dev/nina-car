@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/user"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,7 +40,7 @@ func TestWithNoIVICoreHerSettingsPageIsAnsweredAtHerOwnDoor(t *testing.T) {
 	}
 	a := &asked{status: 200, out: `{"facts":{"settings":{"dnd":{"on":false}}}}`}
 	evs := make(chan map[string]any, 4)
-	serveSettings(ctx, nil, door, a.call, func() (<-chan map[string]any, func()) { return evs, func() {} }, func(string, map[string]any) {}, false, nil, nil)
+	serveSettings(ctx, nil, door, a.call, func() (<-chan map[string]any, func()) { return evs, func() {} }, func(string, map[string]any) {}, false, nil, nil, nil)
 
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -99,9 +102,11 @@ func TestWithNoIVICoreHerSettingsPageIsAnsweredAtHerOwnDoor(t *testing.T) {
 	}
 }
 
-// IN A CAR THE DOOR IS NOT OPENED (ivx-controller's wire rule: no second door beside Theia in the car): without Pages,
-// as the image's unit starts her, her core has no pages' door and nothing of hers listens but her panel's socket; with
-// Pages (a desktop's Nina Qt) the door is there, the owner's alone (0600), and answers her settings page.
+// IN A CAR WITHOUT PAGES THE DOOR IS NOT OPENED (ivx-controller's wire rule: no second door beside Theia in the car;
+// since 27 December 2026 a car's door for her settings page alone is allowed by revisor's ruling (c'), IVX-HMI-DAY:
+// TestACarsDoorCarriesHerSettingsPageAlone): without Pages her core has no pages' door and nothing of hers listens but
+// her panel's socket; with Pages (a desktop's Nina Qt) the door is there, the owner's alone (0600), and answers her
+// settings page.
 func TestInACarHerPagesHaveNoDoorButTheia(t *testing.T) {
 	home, rules := startHome(t), []string{shipped(t, true)}
 	var run string
@@ -137,6 +142,12 @@ func TestInACarHerPagesHaveNoDoorButTheia(t *testing.T) {
 		var out np.PageAnswer
 		if err := conn.Invoke(ctx, "/nina.car.pages.v1.Pages/Call", &np.PageCall{Path: "/api/state"}, &out); err != nil || out.Status != 200 {
 			t.Fatalf("her settings page at the door: %v %d %s", err, out.Status, out.Body)
+		}
+		actx := metadata.AppendToOutgoingContext(context.Background(), "plugin", strconv.Itoa(agendaCardID))
+		actx, acancel := context.WithTimeout(actx, 10*time.Second)
+		defer acancel()
+		if err := conn.Invoke(actx, "/nina.car.pages.v1.Pages/Call", &np.PageCall{Path: "/api/state"}, &out); err != nil {
+			t.Fatalf("the Agenda is not on a desktop's door: %v", err)
 		}
 	})
 }
@@ -316,5 +327,66 @@ func TestWithNoIVICoreWhatIsComingIsToldAgainWhenItChanges(t *testing.T) {
 	then := state("after the change")
 	if one, _ := then[0].(map[string]any); len(then) != 2 || one["what"] != "call" {
 		t.Fatalf("after the change: %v", then)
+	}
+}
+
+// A CAR'S DOOR (revisor's ruling (c'), 27 December 2026: Nina Qt's day and night, since her typed panel is fsttm-live's
+// and has no appearance): with Pages and PagesGroup the socket is 0660 in that group, her settings page answers
+// /api/appearance there, and no other page is on it: the Agenda (whose page a desktop's door carries) is refused.
+func TestACarsDoorCarriesHerSettingsPageAlone(t *testing.T) {
+	// a group of this process other than its first: a socket is made in the first, so only another shows the chown
+	gids, _ := os.Getgroups()
+	var g *user.Group
+	for _, id := range gids {
+		if id != os.Getgid() {
+			if found, err := user.LookupGroupId(strconv.Itoa(id)); err == nil {
+				g = found
+				break
+			}
+		}
+	}
+	if g == nil {
+		t.Skip("this process is in no second group")
+	}
+	home, rules := startHome(t), []string{shipped(t, true)}
+	d, err := os.MkdirTemp("/tmp", "ncp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	sock := filepath.Join(d, "pages.sock")
+	runningWith(t, Options{Home: home, Rules: rules, Pages: "unix:" + sock, PagesGroup: g.Name}, func(c *Car) {
+		fi, err := os.Stat(sock)
+		if err != nil || fi.Mode().Perm() != 0o660 {
+			t.Fatalf("a car's door: %v %v, want 0660", fi, err)
+		}
+		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || strconv.Itoa(int(st.Gid)) != g.Gid {
+			t.Fatalf("a car's door's group is not %s", g.Name)
+		}
+		conn, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		call := func(plugin uint32, path, body string) (*np.PageAnswer, error) {
+			ctx, cancel := context.WithTimeout(metadata.AppendToOutgoingContext(context.Background(), "plugin", strconv.Itoa(int(plugin))), 10*time.Second)
+			defer cancel()
+			var out np.PageAnswer
+			err := conn.Invoke(ctx, "/nina.car.pages.v1.Pages/Call", &np.PageCall{Path: path, Body: []byte(body)}, &out)
+			return &out, err
+		}
+		if out, err := call(settingsPageID, "/api/appearance", `{"do":"state"}`); err != nil || out.Status != 200 || string(out.Body) != `{"choice":"auto"}` {
+			t.Fatalf("her settings page's appearance at a car's door: %v %+v", err, out)
+		}
+		if out, err := call(agendaCardID, "/api/state", ""); err == nil {
+			t.Fatalf("the Agenda is on a car's door: %+v", out)
+		}
+	})
+	if _, err := newPageDoor().serve(context.Background(), ""); err == nil {
+		t.Fatal("CONTROL: an empty address is taken")
+	}
+	bad := &pageDoor{pages: map[uint32]*doorPage{}, group: "no-such-group-nina"}
+	if _, err := bad.serve(context.Background(), "unix:"+filepath.Join(d, "x.sock")); err == nil {
+		t.Fatal("a group that is none was taken")
 	}
 }

@@ -140,9 +140,9 @@ func TestHeardWhileFreshThenGone(t *testing.T) {
 	go l.Listen(ctx, []string{"Vehicle.CurrentLocation.Latitude", "Vehicle.Cabin.Infotainment.HMI.DayNightMode"},
 		func(path string, _ *kuksa.Value) { got <- path })
 	b.send <- map[string]*kuksa.Datapoint{
-		"Vehicle.CurrentLocation.Latitude":             {Value: &kuksa.Value{TypedValue: &kuksa.Value_Double{Double: 60.17}}},
+		"Vehicle.CurrentLocation.Latitude":            {Value: &kuksa.Value{TypedValue: &kuksa.Value_Double{Double: 60.17}}},
 		"Vehicle.Cabin.Infotainment.HMI.DayNightMode": {Value: &kuksa.Value{TypedValue: &kuksa.Value_String_{String_: "DAY"}}},
-		"Vehicle.CurrentLocation.Longitude":            {}, // a path with no value yet
+		"Vehicle.CurrentLocation.Longitude":           {}, // a path with no value yet
 	}
 	for i := 0; i < 2; i++ {
 		select {

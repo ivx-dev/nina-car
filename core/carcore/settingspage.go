@@ -24,7 +24,8 @@ import (
 // (dialogue.PanelCall: the routes and the JSON a browser gets from Nina Live, written once); what her panel tells its
 // pages goes out as it is. Nothing here reads what a setting means.
 //
-// One path is the car's own and not her panel's: `/api/software`, the car's software at Theia's UCM (software.go).
+// Two paths are the car's own and not her panel's: `/api/software`, the car's software at Theia's UCM (software.go), and
+// `/api/appearance`, day and night as the person chose it (appearance.go), whose event `appearance` the page is told too.
 //
 // What is the car's own is three lists, and they are all of the car's policy for the page: the paths a page may ask,
 // the actions and preferences a car takes, and the parts of her state a car sends. What is on none of them is
@@ -62,7 +63,7 @@ var settingsPrefs = map[string]bool{"noise_filter": true, "bubble": true}
 // A part of a home or of another machine (backups, the setup's steps, a messenger's groups, a screen that stays
 // still, an account's line, a home's plugins) is not sent, whoever may one day fill it.
 var (
-	settingsFacts = map[string]bool{"settings": true, "personas": true}
+	settingsFacts = map[string]bool{"settings": true, "personas": true, "appearance": true}
 	settingsParts = map[string]bool{"ev": true, "name": true, "persona": true, "dnd": true, "greet": true,
 		"personas": true, "weights": true, "min_stay": true, "advantage": true, "task_models": true, "market": true}
 )
@@ -146,7 +147,9 @@ type settingsPage struct {
 	// ucm: who is asked of the car's software (software.go); parked: whether the car stands as her car watch says
 	ucm    imageAsker
 	parked func() (yes, known bool)
-	mu    sync.Mutex
+	// look: day and night as the person chose it (appearance.go); nil: the path is not the car's
+	look *appearance
+	mu   sync.Mutex
 	n     uint64 // the number of the last event
 }
 
@@ -162,6 +165,9 @@ func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (ui
 	route, _, _ := strings.Cut(path, "?")
 	if route == "/api/software" && len(body) > 0 && p.ucm != nil {
 		return software(ctx, p.ucm, body, p.parked)
+	}
+	if route == "/api/appearance" && len(body) > 0 && p.look != nil {
+		return p.look.answer(body)
 	}
 	method := "GET"
 	switch {
@@ -303,8 +309,8 @@ func (p *settingsPage) state() *np.PageState {
 func serveSettings(ctx context.Context, a *port.Agent, door *pageDoor,
 	call func(ctx context.Context, method, path string, body []byte) (int, []byte, error),
 	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any), moods bool,
-	ucm imageAsker, parked func() (yes, known bool)) {
-	p := &settingsPage{start: doorStart(), call: call, log: log, moods: moods, ucm: ucm, parked: parked}
+	ucm imageAsker, parked func() (yes, known bool), look *appearance) {
+	p := &settingsPage{start: doorStart(), call: call, log: log, moods: moods, ucm: ucm, parked: parked, look: look}
 	var node *theia.Node
 	if a != nil {
 		n := a.Serve(port.Served{ID: settingsPageID, Name: settingsPageName, Version: settingsPageVersion,
