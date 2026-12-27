@@ -36,6 +36,7 @@ func main() {
 	micRef := flag.Int("mic-ref", -1, "with -mic-source: the echo reference's channel (what the array plays); her microphone is shut while her sound is in it, unless the person speaks over her; -1: none")
 	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
 	micFloor := flag.Float64("mic-floor", 0, "with -sound: voiced frames quieter than this (dBFS) are not a voice; 0: the car's -38 (the ReSpeaker array); a laptop's own microphone: -60, as Nina Live there")
+	audioFile := flag.String("audio", "", "a file with an 'audio:' part in Nina Live's keys (device, out, channels, ref, echo_cancel, barge_level ...): her dialogue opens her microphone and speaker itself, as Nina Live does, never shut while she speaks; not with -sound")
 	micTail := flag.Duration("mic-tail", 0, "with -sound: her microphone stays silent this long after the last sound of her voice has played (the room, the sound card's buffers); 0: 400ms; under 250ms it opens when her dialogue says the reply is complete, about that long after")
 	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
 	agendaByVoice := flag.Bool("agenda-by-voice", false, "her model is given her tool for what is coming (the Agenda's list): the titles of the account's events then go to her model in the cloud when she is asked; not given (a car as it ships): she shows the Agenda and says that she cannot read it out yet")
@@ -53,6 +54,9 @@ func main() {
 	}
 	if *grpcAddr == "" {
 		log.Fatal("nina-car-core: -grpc unix:/path is needed (her panel's only door)")
+	}
+	if *audioFile != "" && *hears {
+		log.Fatal("nina-car-core: -audio or -sound, not both (her dialogue's own microphone, or the car's)")
 	}
 	if err := os.MkdirAll(*home, 0o700); err != nil {
 		log.Fatal(err)
@@ -76,7 +80,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, PagesGroup: *pagesGroup, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
 	}

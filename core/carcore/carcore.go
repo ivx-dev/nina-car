@@ -120,6 +120,12 @@ type Options struct {
 	// laptop's own microphone gives a softly said word far lower: Nina Live there hears from -60, and at -38 Nina Qt
 	// on a PC lost the "Hey" of "Hey Nina" (the user, 27 December 2026)
 	MicFloor float64
+	// Audio: a file with an "audio:" part in Nina Live's own keys (device, out, channels, speech, ref, echo_cancel,
+	// barge_level, ...): given, her dialogue opens her microphone and her speaker itself, as Nina Live does (fsttm-live's
+	// capture and speaker), and the car's own sound (Sound, package sound) is not started. Its microphone is never
+	// shut while she speaks, so a voice over hers is a barge-in (N09-1071: SYSTEM →(K,G) BOTHs); her echo is the
+	// canceller's to take away, before her endpointer (the user, 27 December 2026: Nina Qt as Nina Live on the PC)
+	Audio string
 	// QuestionPage: her open questions are given to a page of the car's shell, and a press on it comes back
 	// (questionpage.go); off: the node is not there.
 	QuestionPage bool
@@ -205,6 +211,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	byHerName(cfg, o.WakeModels)
 	carLevels(cfg, o.MicSource != "" && o.MicChannels > 1, o.MicFloor)
+	if o.Audio != "" {
+		if err := byDialogue(cfg, o.Audio); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil { // not there (fsttm-live's own default): the car's
 		cfg.Charter = filepath.Join(filepath.Dir(cfgPath), "charter.md")
 	}
@@ -543,7 +554,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 	}
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
-	if o.Sound {
+	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
 			record = sound.PipeWireFrom(o.MicSource, o.MicChannels)
@@ -922,6 +933,28 @@ func writeMissing(path string, b []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.WriteFile(path, b, mode)
+}
+
+// byDialogue: her microphone and speaker are her dialogue's own (Options.Audio): the file's "audio:" part over her
+// config's, key by key, in fsttm-live's names (what it does not name stays the car's: carLevels).
+func byDialogue(cfg *dialogue.Config, path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("her audio: %w", err)
+	}
+	var part struct {
+		Audio yaml.Node `yaml:"audio"`
+	}
+	if err := yaml.Unmarshal(b, &part); err != nil {
+		return fmt.Errorf("her audio %s: %w", path, err)
+	}
+	if part.Audio.Kind != yaml.MappingNode {
+		return fmt.Errorf("her audio %s: no audio part", path)
+	}
+	if err := part.Audio.Decode(&cfg.Audio); err != nil {
+		return fmt.Errorf("her audio %s: %w", path, err)
+	}
+	return nil
 }
 
 // carFloor: the ReSpeaker array's (carLevels).

@@ -2,6 +2,7 @@ package carcore
 
 import (
 	"context"
+	"fmt"
 	"encoding/json"
 	"errors"
 	"os"
@@ -270,4 +271,61 @@ func mustLoad(t *testing.T, path string) *dialogue.Config {
 		t.Fatal(err)
 	}
 	return cfg
+}
+
+// Her dialogue's own microphone and speaker (-audio): Nina Live's audio part, key by key over the car's levels; what it
+// does not name stays the car's. CONTROL: no file, and her config's device is the car's "none"; a file with no audio
+// part is refused, not taken as "nothing to change".
+func TestHerDialogueHearsAsNinaLive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dialogue.yaml")
+	if err := os.WriteFile(path, defaultConfig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, plain := mustLoad(t, path), mustLoad(t, path)
+	carLevels(cfg, false, 0)
+	carLevels(plain, false, 0)
+	live := filepath.Join(t.TempDir(), "audio.yaml")
+	os.WriteFile(live, []byte("audio:\n  device: pulse:nina_ec_source\n  out: pulse:nina_ec_sink\n  channels: 1\n  ref: -1\n  echo_cancel: 'aec_method=webrtc'\n  barge_level: -52\n  min_level: -60\n"), 0o600)
+	if err := byDialogue(cfg, live); err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Audio
+	if a.Device != "pulse:nina_ec_source" || a.Out != "pulse:nina_ec_sink" || a.EchoCancel != "aec_method=webrtc" || a.BargeLevel != -52 || a.MinLevel != -60 {
+		t.Fatalf("Nina Live's audio not taken: %+v", a)
+	}
+	if a.VADMode != 3 || a.Hang != 700*time.Millisecond {
+		t.Fatalf("what it does not name is not the car's: vad %d hang %v", a.VADMode, a.Hang)
+	}
+	if plain.Audio.Device != "none" {
+		t.Fatalf("CONTROL: without it her device is %q, want the car's none", plain.Audio.Device)
+	}
+	empty := filepath.Join(t.TempDir(), "empty.yaml")
+	os.WriteFile(empty, []byte("dialog: {}\n"), 0o600)
+	if err := byDialogue(mustLoad(t, path), empty); err == nil {
+		t.Fatal("a file with no audio part was taken")
+	}
+}
+
+// With -audio the car's own sound is not started (her microphone is her dialogue's, never shut while she speaks).
+// CONTROL: with Sound alone it is.
+func TestWithHerOwnAudioTheCarsSoundIsNotStarted(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "audio.yaml")
+	os.WriteFile(file, []byte("audio:\n  device: none\n"), 0o600)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d, _ := os.MkdirTemp("/tmp", "nca")
+	defer os.RemoveAll(d)
+	for _, c := range []struct {
+		o    Options
+		ears bool
+	}{{Options{Home: startHome(t), Sound: true, Audio: file}, false}, {Options{Home: startHome(t), Sound: true}, true}} {
+		c.o.Grpc = "unix:" + filepath.Join(d, fmt.Sprintf("core%v.sock", c.ears))
+		car, err := Open(ctx, c.o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (car.ears != nil) != c.ears {
+			t.Fatalf("audio %q: the car's own sound started %v, want %v", c.o.Audio, car.ears != nil, c.ears)
+		}
+	}
 }
