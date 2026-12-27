@@ -20,14 +20,16 @@ import (
 // card on her settings page (ivx-hmi plugins/settings/web/car.js, ivx-appearance-card) and kept by her, the presenter,
 // in the car's one profile (the owner's: her home). Asked of her at `/api/appearance`, as the software is:
 //
-//	{do: "state"}                              -> {choice}
+//	{do: "state"}                              -> {choice, daynight}
 //	{do: "set", choice: "auto"|"light"|"dark"} -> {done: true, choice} | {done: false, reason} | {error}
 //
 // With it she tells what the car senses, DayNightMode (VSS Vehicle.Cabin.Infotainment.HMI.DayNightMode, DAY or NIGHT,
 // from its provider, cmd/nina-car-daynight), as she hears it on the Databroker. Both go out in her stream as one event,
 // `appearance` {choice, daynight}, at her start, at a choice kept, and at each change of day and night; daynight is
 // "day" or "night", or "" while she has heard none. Who shows it is the System UI (system-ui/Appearance.h): her persona
-// line tells it (contract 4, `look` and `daynight`). Nothing here decides what the screen shows.
+// line tells it (contract 4, `look` and `daynight`). The event is not kept for a stream that begins later, so the state
+// carries daynight too: one who listens asks it after its stream begins (Nina Qt at each connection), and misses no
+// change. Nothing here decides what the screen shows.
 
 // AppearancePath: where the choice is kept, under her home.
 func AppearancePath(home string) string {
@@ -95,7 +97,7 @@ func (a *appearance) answer(body []byte) (uint32, []byte) {
 	case "state":
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		return pageJSON(map[string]any{"choice": a.choice})
+		return pageJSON(map[string]any{"choice": a.choice, "daynight": a.daynight})
 	case "set":
 		if !appearanceChoices[asked.Choice] {
 			return pageJSON(map[string]any{"done": false, "reason": "the choices are Auto, Light and Dark"})

@@ -116,6 +116,13 @@ func TestAppearanceSensesDayAndNight(t *testing.T) {
 	if told.got[1]["choice"] != "auto" {
 		t.Fatalf("the event lacks the choice: %v", told.got[1])
 	}
+	// one who listens later reads it in the state: the event is not kept for a stream that begins after it
+	if got := ask(t, a, `{"do":"state"}`); got["daynight"] != "night" || got["choice"] != "auto" {
+		t.Fatalf("the state after NIGHT: %v, want daynight night", got)
+	}
+	if got := ask(t, openAppearance(filepath.Join(t.TempDir(), "b.json"), told.tell), `{"do":"state"}`); got["daynight"] != "" {
+		t.Fatalf("the state before any DayNightMode: %v, want daynight empty", got)
+	}
 }
 
 func TestAppearanceIsTheCarsOwnPath(t *testing.T) {
@@ -128,7 +135,7 @@ func TestAppearanceIsTheCarsOwnPath(t *testing.T) {
 			return 200, []byte(`{}`), nil
 		}}
 	status, out := p.answer(context.Background(), "/api/appearance", []byte(`{"do":"state"}`))
-	if status != 200 || asked != 0 || string(out) != `{"choice":"auto"}` {
+	if status != 200 || asked != 0 || string(out) != `{"choice":"auto","daynight":""}` {
 		t.Fatalf("%d %s, her panel asked %d times", status, out, asked)
 	}
 	if ev := p.event(map[string]any{"ev": "appearance", "choice": "dark", "daynight": "night"}); ev == nil || ev.Name != "ev" {

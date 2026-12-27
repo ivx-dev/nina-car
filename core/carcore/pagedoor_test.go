@@ -375,7 +375,7 @@ func TestACarsDoorCarriesHerSettingsPageAlone(t *testing.T) {
 			err := conn.Invoke(ctx, "/nina.car.pages.v1.Pages/Call", &np.PageCall{Path: path, Body: []byte(body)}, &out)
 			return &out, err
 		}
-		if out, err := call(settingsPageID, "/api/appearance", `{"do":"state"}`); err != nil || out.Status != 200 || string(out.Body) != `{"choice":"auto"}` {
+		if out, err := call(settingsPageID, "/api/appearance", `{"do":"state"}`); err != nil || out.Status != 200 || string(out.Body) != `{"choice":"auto","daynight":""}` {
 			t.Fatalf("her settings page's appearance at a car's door: %v %+v", err, out)
 		}
 		if out, err := call(agendaCardID, "/api/state", ""); err == nil {

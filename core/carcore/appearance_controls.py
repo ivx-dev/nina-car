@@ -23,6 +23,7 @@ M = [
  (AP, "TestAppearanceSensesDayAndNight", "another word is taken", '\tif word == "" {\n\t\treturn\n\t}', '\tif word == "" {\n\t\tword = mode\n\t}'),
  (PAGE, "TestAppearanceIsTheCarsOwnPath", "the path is sent to her panel", 'if route == "/api/appearance" && len(body) > 0 && p.look != nil {', "if false {"),
  (PAGE, "TestAppearanceIsTheCarsOwnPath", "the page is not told the event", '"personas": true, "appearance": true}', '"personas": true}'),
+ (AP, "TestAppearanceSensesDayAndNight", "the state lacks day and night", 'return pageJSON(map[string]any{"choice": a.choice, "daynight": a.daynight})', 'return pageJSON(map[string]any{"choice": a.choice})'),
  (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door is its owner's alone", "\t\tmode = 0o660", "\t\tmode = 0o600"),
  (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a car's door keeps its maker's group", "if err := os.Chown(made, -1, gid); err != nil {", "if err := error(nil); err != nil {"),
  (DOOR, "TestACarsDoorCarriesHerSettingsPageAlone", "a group that is none is let pass", "\t\tg, err := user.LookupGroup(d.group)\n\t\tif err != nil {", "\t\tg, err := user.LookupGroup(d.group)\n\t\tif g == nil {\n\t\t\tg = &user.Group{Gid: \"-1\"}\n\t\t}\n\t\tif false && err != nil {"),
