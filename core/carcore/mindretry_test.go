@@ -226,8 +226,8 @@ func TestACarTellsAVoiceAsNinaLiveOnTheArray(t *testing.T) {
 	for _, cfg := range []*dialogue.Config{mono, array} { // a home's own values, other than the car's
 		cfg.Audio.VADMode, cfg.Audio.Hang, cfg.Audio.MinLevel, cfg.Audio.MaxUtt = 1, time.Second, -60, time.Minute
 	}
-	carLevels(mono, false)
-	carLevels(array, true)
+	carLevels(mono, false, 0)
+	carLevels(array, true, 0)
 	for name, cfg := range map[string]*dialogue.Config{"mono": mono, "array": array} {
 		a := cfg.Audio
 		if a.VADMode != 3 || a.Hang != 700*time.Millisecond || a.MinLevel != -38 || a.MaxUtt != 25*time.Second {
@@ -243,4 +243,31 @@ func TestACarTellsAVoiceAsNinaLiveOnTheArray(t *testing.T) {
 	if mono.Audio.Barge != plain.Audio.Barge || mono.Audio.BargeLevel != plain.Audio.BargeLevel {
 		t.Fatalf("CONTROL: without the reference her barge changed: %v %v", mono.Audio.Barge, mono.Audio.BargeLevel)
 	}
+}
+
+// A machine's own floor (-mic-floor): a laptop's microphone hears from -60, as Nina Live there (at -38 Nina Qt on a PC
+// lost the "Hey" of "Hey Nina", 27 December 2026); the rest of the car's levels stay. CONTROL: 0 is the array's -38.
+func TestAMachineSetsItsOwnFloor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dialogue.yaml")
+	if err := os.WriteFile(path, defaultConfig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	laptop, car := mustLoad(t, path), mustLoad(t, path)
+	carLevels(laptop, false, -60)
+	carLevels(car, false, 0)
+	if a := laptop.Audio; a.MinLevel != -60 || a.VADMode != 3 || a.Hang != 700*time.Millisecond || a.MaxUtt != 25*time.Second {
+		t.Fatalf("a laptop's floor: min %v, vad %d, hang %v, max %v", a.MinLevel, a.VADMode, a.Hang, a.MaxUtt)
+	}
+	if car.Audio.MinLevel != -38 {
+		t.Fatalf("CONTROL: no floor given: %v, want the array's -38", car.Audio.MinLevel)
+	}
+}
+
+func mustLoad(t *testing.T, path string) *dialogue.Config {
+	t.Helper()
+	cfg, err := dialogue.LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
 }
