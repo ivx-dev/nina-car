@@ -8,7 +8,7 @@ every fault is seen.
 import pathlib, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
-DN = here / "daynight.go"
+DN, PR = here / "daynight.go", here / "provider.go"
 M = [
  (DN, "TestWinterDay", "the hour angle's sign is flipped", "ha := (solar/4 - 180)", "ha := (180 - solar/4 + 90)"),
  (DN, "TestSummerDay", "the declination's sign is flipped", "decl := 0.006918 - 0.399912*math.Cos(g)", "decl := -0.006918 + 0.399912*math.Cos(g)"),
@@ -20,6 +20,11 @@ M = [
  (DN, "TestNoFix", "the observer's area is not a fallback", "\tcase area.Valid():\n\t\tat = area\n", ""),
  (DN, "TestNoFix", "before any value it is day", "\t\treturn Night\n\t}\n\treturn j.mode", "\t\treturn Day\n\t}\n\treturn j.mode"),
  (DN, "TestNoFix", "neither source clears the mode", "\t\tj.pending = \"\"\n\t\treturn j.Now(), false", "\t\tj.mode = \"\"\n\t\treturn j.Now(), false"),
+ (PR, "TestProviderPublishesEveryTickNightFirst", "it publishes only at a change", "if err := s.Publish(ctx, m); err != nil {", "if err := error(nil); m != last && err != nil {"),
+ (PR, "TestProviderSaysAChangeOnce", "a change is said at every tick", "if m != last {", "if true {"),
+ (PR, "TestProviderAsksTheAreaOnlyWithoutAFix", "the area is asked at every tick", "(asked.IsZero() || now.Sub(asked) >= AreaEvery)", "true"),
+ (PR, "TestProviderAsksTheAreaOnlyWithoutAFix", "the area is asked with a fix too", "if !fix.Valid() && (", "if ("),
+ (PR, "TestProviderTriesAgainAfterAFailure", "a failed publish is not said", "s.Failed(err)", "_ = err"),
 ]
 
 def run(case):
