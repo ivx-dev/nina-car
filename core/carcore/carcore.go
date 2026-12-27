@@ -12,7 +12,7 @@ package carcore
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"fmt"
 	"io"
 	"os"
@@ -151,15 +151,16 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	D    *dialogue.Dialogue
-	K    *core.Core
-	Log  *nlog.Log
-	opts Options
-	who  *personaHost
-	port *port.Agent      // nil: no plugins given
-	own  []port.VoiceTool // her voice's tools that are this process's own (what is coming)
-	gate *port.Gate       // her dialogue gate around every tool
-	ears *sound.Sound
+	D     *dialogue.Dialogue
+	K     *core.Core
+	Log   *nlog.Log
+	opts  Options
+	who   *personaHost
+	port  *port.Agent      // nil: no plugins given
+	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
+	gate  *port.Gate       // her dialogue gate around every tool
+	ears  *sound.Sound
+	voice *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
 	// deafFor: why her microphone is closed for as long as she runs (noWakeWord; "": it is not)
 	deafFor string
 	out     io.Closer // her events' file (bounded.go)
@@ -564,6 +565,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 	}
+	if o.Audio != "" && o.AudioPort != "" {
+		car.voice = sound.NewVoiceTurn(o.AudioPort, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
 	return car, nil
 }
 
@@ -677,6 +681,15 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	start("the car's state", func() { c.car.Run(ctx) }) // asked at her start and from then on
 	start("the seats", func() { c.seats.Run(ctx) })
+	if c.voice != nil {
+		start("her voice's turn", func() { c.voice.Run(ctx) })
+		start("her voice's turn, wanted", func() {
+			holdVoiceTurn(ctx, c.voice.Want, func() bool {
+				st := c.D.Status()
+				return voiceWanted(st.Speaking, st.Replying, c.D.Prefs().Voice)
+			}, voiceLook, voiceTail)
+		})
+	}
 	if c.ears != nil {
 		heard := make(chan struct{})
 		go func() { c.ears.Run(ctx); close(heard) }()
@@ -937,10 +950,13 @@ func writeMissing(path string, b []byte, mode os.FileMode) error {
 
 // byDialogue: her microphone and speaker are her dialogue's own (Options.Audio): the file's "audio:" part over her
 // config's, key by key, in fsttm-live's names (what it does not name stays the car's: carLevels).
+// path: a file, or the name of one of the car's own (carAudio: respeaker, pipewire).
 func byDialogue(cfg *dialogue.Config, path string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("her audio: %w", err)
+	b, err := carAudio.ReadFile("audio/" + path + ".yaml")
+	if strings.ContainsRune(path, '/') || err != nil {
+		if b, err = os.ReadFile(path); err != nil {
+			return fmt.Errorf("her audio: %w", err)
+		}
 	}
 	var part struct {
 		Audio yaml.Node `yaml:"audio"`
@@ -956,6 +972,12 @@ func byDialogue(cfg *dialogue.Config, path string) error {
 	}
 	return nil
 }
+
+// carAudio: the car's own audio parts, by name (-audio NAME): respeaker (the array's speech and reference, its echo
+// cancelled by the array) and pipewire (a PipeWire microphone with no reference: an emulator's).
+//
+//go:embed audio/*.yaml
+var carAudio embed.FS
 
 // carFloor: the ReSpeaker array's (carLevels).
 const carFloor = -38

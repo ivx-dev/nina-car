@@ -2,9 +2,9 @@ package carcore
 
 import (
 	"context"
-	"fmt"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -315,11 +315,17 @@ func TestWithHerOwnAudioTheCarsSoundIsNotStarted(t *testing.T) {
 	defer cancel()
 	d, _ := os.MkdirTemp("/tmp", "nca")
 	defer os.RemoveAll(d)
-	for _, c := range []struct {
-		o    Options
-		ears bool
-	}{{Options{Home: startHome(t), Sound: true, Audio: file}, false}, {Options{Home: startHome(t), Sound: true}, true}} {
-		c.o.Grpc = "unix:" + filepath.Join(d, fmt.Sprintf("core%v.sock", c.ears))
+	port := filepath.Join(d, "audio.sock") // ivx-audiod's: her voice's turn is asked there by whichever plays it
+	for i, c := range []struct {
+		o           Options
+		ears, voice bool
+	}{
+		{Options{Home: startHome(t), Sound: true, Audio: file}, false, false},
+		{Options{Home: startHome(t), Sound: true}, true, false},
+		{Options{Home: startHome(t), Audio: file, AudioPort: port}, false, true},
+		{Options{Home: startHome(t), Sound: true, AudioPort: port}, true, false}, // the car's sound asks for it itself
+	} {
+		c.o.Grpc = "unix:" + filepath.Join(d, fmt.Sprintf("core%d.sock", i))
 		car, err := Open(ctx, c.o)
 		if err != nil {
 			t.Fatal(err)
@@ -327,5 +333,35 @@ func TestWithHerOwnAudioTheCarsSoundIsNotStarted(t *testing.T) {
 		if (car.ears != nil) != c.ears {
 			t.Fatalf("audio %q: the car's own sound started %v, want %v", c.o.Audio, car.ears != nil, c.ears)
 		}
+		if (car.voice != nil) != c.voice {
+			t.Fatalf("audio %q port %q: her voice's own turn %v, want %v", c.o.Audio, c.o.AudioPort, car.voice != nil, c.voice)
+		}
+	}
+}
+
+// The car's own audio parts, by name: the array's two channels with its reference and a barge by margin (its echo the
+// array's to cancel: no echo_cancel, which needs PulseAudio's pactl, not in a car), and a plain PipeWire microphone with
+// a barge by level. Both are PipeWire's own streams. CONTROL: a name that is none of them is a path, and refused.
+func TestTheCarsOwnAudioByName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dialogue.yaml")
+	if err := os.WriteFile(path, defaultConfig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	array, plain := mustLoad(t, path), mustLoad(t, path)
+	if err := byDialogue(array, "respeaker"); err != nil {
+		t.Fatal(err)
+	}
+	if a := array.Audio; a.Device != "pipewire:ivx_respeaker_speech_ref" || a.Channels != 2 || a.Speech != 0 || a.Ref != 1 ||
+		a.Out != "pipewire:" || a.Barge != 12 || a.BargeLevel != 0 || a.EchoCancel != "" {
+		t.Fatalf("respeaker: %+v", a)
+	}
+	if err := byDialogue(plain, "pipewire"); err != nil {
+		t.Fatal(err)
+	}
+	if a := plain.Audio; a.Device != "pipewire:" || a.Channels != 1 || a.Ref != -1 || a.Out != "pipewire:" || a.Barge != -1 || a.BargeLevel != -38 {
+		t.Fatalf("pipewire: %+v", a)
+	}
+	if err := byDialogue(mustLoad(t, path), "no-such-audio"); err == nil {
+		t.Fatal("CONTROL: a name that is none of the car's was taken")
 	}
 }

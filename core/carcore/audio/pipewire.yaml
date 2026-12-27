@@ -1,0 +1,10 @@
+# Her microphone and voice on a PipeWire device with no echo canceller and no reference (-audio pipewire: an emulator's
+# virtual microphone, headphones): her dialogue's own, through PipeWire's own streams; never shut while she speaks.
+audio:
+  device: "pipewire:" # the session manager's microphone, by its role (Communication)
+  channels: 1
+  speech: 0
+  ref: -1
+  out: "pipewire:"
+  barge: -1 # no reference
+  barge_level: -38 # dBFS: a voice this loud over hers is the person's

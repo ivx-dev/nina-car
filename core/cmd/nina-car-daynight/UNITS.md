@@ -51,7 +51,28 @@ systemd-modules-load). Its log: DAY/NIGHT changes and the Databroker's coming an
   `appearance` events, and nothing else (ivx-hmi `nina-qt/qt/src/doorlook.h`).
 - Without IVX_VEHICLE_BROKER her core hears no DayNightMode; the appearance setting still works, and Auto stays dark.
 
-## Her core's microphone: the array's two channels (`nina-car-core.service`)
+## Her core's microphone and voice: her dialogue's own, never shut (`nina-car-core.service`, since 27 December 2026)
+
+    ExecStart=... -audio respeaker ...      # a car with the ReSpeaker array
+    ExecStart=... -audio pipewire ...       # the emulator: a PipeWire microphone, no reference
+
+- Built with `-tags grpc,nosherpa,pipewire` (or `grpc,pipewire` with the wake word's sentence listener): fsttm-live's
+  `pipewire:` device, PipeWire's own streams through libpipewire (the recipe's DEPENDS gains `pipewire`; at run time
+  `libpipewire-0.3.so.0`, already in the image). Without the tag she starts deaf: her log says
+  `capture_error` "built without PipeWire" and tries again.
+- `-audio NAME` takes one of her own audio parts (carcore/audio/NAME.yaml, in Nina Live's keys); a path takes a file.
+  Her dialogue opens the microphone and her voice itself, as Nina Live does: the microphone is never shut while she
+  speaks, so a voice over hers is a barge-in (FSTTM: SYSTEM →(K,G) BOTHs), by the array's reference (`barge: 12` dB)
+  or, with no reference, by level (`barge_level: -38`).
+- respeaker: the array cancels her echo itself (its channel 0); no echo canceller is loaded. pipewire: none either
+  (an emulator's virtual microphone has no room).
+- Keep `-audio-port /run/ivx/audio.sock`: ivx-audiod keeps her voice muted until her unit has the turn, and with
+  `-audio` her core asks for it itself while she speaks or replies with her voice on (carcore/voiceturn.go), the
+  microphone not asked for. Checked in a guest on 27 December 2026: her unit's Assistant stream muted without the
+  turn, unmuted with it.
+- Not with `-sound` (refused). Her voice's stream has media.role Assistant, her microphone's Communication.
+
+### Before: the car's own sound (`-sound`, package sound), until the image moves to `-audio`
 
     ExecStart=... -sound ... -mic-source ivx_respeaker_speech_ref -mic-channels 2 -mic-speech 0 -mic-ref 1
 

@@ -1,0 +1,12 @@
+# Her microphone and voice in a car with the ReSpeaker array (-audio respeaker): her dialogue's own, as Nina Live's
+# (fsttm-live's capture and speaker), through PipeWire's own streams; never shut while she speaks.
+audio:
+  # the array's two channels as one PipeWire source (the board's configuration package): [0] its processed speech,
+  # its echo cancelled by the array itself, [1] what it plays, the echo reference
+  device: pipewire:ivx_respeaker_speech_ref
+  channels: 2
+  speech: 0
+  ref: 1
+  out: "pipewire:" # her voice: the session manager's choice, by its role (Assistant)
+  barge: 12 # dB: a voice this far over what the reference says comes back of hers is the person's (FSTTM's barge-in)
+  barge_level: 0 # with a reference: not by level alone

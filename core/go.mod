@@ -6,7 +6,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
-	github.com/nina-ai-dev/fsttm-live v0.0.0-20261227172806-0304ac8dcd24
+	github.com/nina-ai-dev/fsttm-live v0.0.0-20261227174737-fc2a954d2d3c
 	github.com/nina-ai-dev/nina-core v0.0.0-20261225123159-383ff7a34d45
 	github.com/perotheia/theia/go v0.0.0-20261227082457-505f44fc3824
 	golang.org/x/sys v0.50.0

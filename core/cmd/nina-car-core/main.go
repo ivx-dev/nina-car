@@ -27,7 +27,7 @@ func main() {
 	installedDir := flag.String("installed-plugins", port.InstalledPlugins, "the folder of the plugins installed on the device: read only where -platform allows it")
 	platform := flag.String("platform", port.PlatformFile, "what the image says of itself: whether plugins may be installed")
 	hears := flag.Bool("sound", false, "a microphone and a voice on this device, through PipeWire (pw-record, pw-play); without it she is typed to")
-	audioPort := flag.String("audio-port", "", "with -sound: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
+	audioPort := flag.String("audio-port", "", "with -sound or -audio: the audio service's socket, where she asks for her turn (IVX: /run/ivx/audio.sock)")
 	audioCapture := flag.Bool("audio-capture", false, "with -sound and -audio-port: her microphone reaches her only while the audio service has granted her a route; without a grant she is deaf and says so (off in every image: no audio service has the capture's operations yet)")
 	wakeModels := flag.String("wake", carcore.WakeModels, "the folder of her wake word's models; without them she has no microphone (nothing she hears leaves the car before her name)")
 	micSource := flag.String("mic-source", "", "with -sound: her microphone from this PipeWire source (the ReSpeaker array's 2 channels: ivx_respeaker_speech_ref); empty: the default source, mono")

@@ -29,6 +29,7 @@ dialogue with two voices.
 ## Her core
 
     cd core && go build -tags grpc,nosherpa -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
+    # a car's image adds pipewire (-tags grpc,nosherpa,pipewire: libpipewire-0.3) for -audio respeaker / pipewire
     # nosherpa: without sherpa-onnx (31 MB), whose listener hears her name at the head of a sentence said in one breath
     nina-car-core -home DIR -grpc unix:/run/nina/core.sock
 
