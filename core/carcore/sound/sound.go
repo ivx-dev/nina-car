@@ -256,11 +256,11 @@ func (s *Sound) record(ctx context.Context) error {
 		if !hearing {
 			continue
 		}
-		// shut while her own voice may come back: by the reference where there is one (her sound at the speaker, unless
-		// the person speaks over it), else by the times after her last piece
+		// shut while her own voice may come back (the times after her last piece); in that window, where there is a
+		// reference, only while her sound is at the speaker and the person does not speak over it
 		pass, shut := [][]byte{buf}, !s.c.Duplex && time.Now().UnixNano() < s.quiet.Load()
 		if ref >= 0 && !s.c.Duplex {
-			pass, shut = by.frame(buf, refRMS)
+			pass, shut = by.frame(buf, refRMS, shut)
 		}
 		if shut {
 			under.took(buf)

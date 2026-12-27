@@ -57,7 +57,9 @@ systemd-modules-load). Its log: DAY/NIGHT changes and the Databroker's coming an
 
 - `ivx_respeaker_speech_ref`: a 2-channel PipeWire source of the ReSpeaker array, [FL RR] = its channel 0 (processed
   speech) and channel 5 (what it plays, the echo reference), made by the board's configuration package (v4).
-- With it her microphone is shut only while her sound is in the reference, opens the moment it is gone, and lets the
+- The reference carries all the array plays (music, the phone's sound): it is read in her turn only. Out of her turn
+  nothing is shut (the array's canceller takes music out of the speech channel), as on Nina Live.
+- With it her microphone, in her turn, is shut only while her sound is in the reference, opens the moment it is gone, and lets the
   person's voice over hers through (carcore/sound/reference.go). Without the flags: the default source, mono, shut by
   times after her voice, as before.
 - Her car config's levels are set by her core at each start, whatever the source (carLevels): vad_mode 3, hang 700ms,

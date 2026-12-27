@@ -86,7 +86,10 @@ const (
 	bargeOf, bargeIn = 15, 8
 )
 
-// gate: her microphone by the reference. Her sound not at the speaker: every frame passes. At the speaker: shut,
+// gate: her microphone by the reference, in her turn only (hers: the times after her voice say it may come back). The
+// reference carries all the array plays, music and the phone's sound too: out of her turn it shuts nothing, as on Nina
+// Live, where the reference is read only for a barge-in while she speaks (the array's canceller takes the music out of
+// the speech channel; "Nina" over the radio is heard). In her turn: her sound not at the speaker, every frame passes. At the speaker: shut,
 // unless the person speaks over her (bargeIn of bargeOf frames clearly above her echo); then the frames held since
 // that began pass at once (the person's first syllable too), and it stays open until her sound has stopped.
 type gate struct {
@@ -98,7 +101,7 @@ type gate struct {
 }
 
 // frame: what of this speech frame (and those held) reaches her, and whether her microphone is shut for it.
-func (g *gate) frame(speech []byte, refRMS int) (pass [][]byte, shut bool) {
+func (g *gate) frame(speech []byte, refRMS int, hers bool) (pass [][]byte, shut bool) {
 	if !g.played.begun {
 		g.env = -120 // silence before the first frame, as the reference's
 	}
@@ -106,7 +109,7 @@ func (g *gate) frame(speech []byte, refRMS int) (pass [][]byte, shut bool) {
 	if g.env = math.Max(dbfs(refRMS), g.env-bargeFall); g.env < -120 {
 		g.env = -120
 	}
-	if !heard {
+	if !heard || !hers {
 		g.hist, g.held, g.barged = g.hist[:0], nil, false
 		return [][]byte{speech}, false
 	}
