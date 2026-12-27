@@ -2,8 +2,11 @@
 // children of her process: so they are in her unit, by which ivx-audiod knows whose sound it is. A playing stream is
 // muted there until its owner has the turn, so her voice asks for it first (focus.go); the music goes down meanwhile.
 //
-// The car has no echo canceller yet. While she speaks, and a moment after, the microphone gives her silence, or she
-// would hear herself and answer. So she cannot be interrupted by voice (Config.Duplex lifts it, for headphones).
+// The car has no echo canceller of its own. While she speaks, and a moment after, the microphone gives her silence, or
+// she would hear herself and answer. So she cannot be interrupted by voice (Config.Duplex lifts it, for headphones).
+// With the ReSpeaker array's two channels (Config.Channels, Speech, Ref: its processed speech and what it plays) the
+// reference says when her sound is at the speaker: shut only then, open the moment it is gone, and the person's voice
+// over hers passes (reference.go). The times below are for a microphone with no reference.
 //
 // How long after: her dialogue says when the last piece of a reply has come (Her.HomeVoiceOver), and the player's
 // stream says when the last sound of it has played; her microphone opens a tail after that (Config.Tail). Until her
@@ -56,10 +59,13 @@ type Her interface {
 type Config struct {
 	Her      Her
 	Switches func() (mic, voice bool)
-	Record   []string // writes s16le mono 16 kHz to its stdout
-	Play     []string // plays s16le mono 24 kHz from its stdin
-	Focus    string   // ivx-audiod's socket; empty: no turn is asked for
-	Duplex   bool
+	Record   []string // writes s16le 16 kHz to its stdout: mono, or Channels interleaved
+	// Channels: of Record's frames (0, 1: mono); Speech: the channel she hears; Ref: the echo reference's channel, by
+	// which her microphone is shut while her sound plays (reference.go). Ref is read only with two channels or more.
+	Channels, Speech, Ref int
+	Play                  []string // plays s16le mono 24 kHz from its stdin
+	Focus                 string   // ivx-audiod's socket; empty: no turn is asked for
+	Duplex                bool
 	// Tail: her microphone stays silent this long after the last sound of her voice has played; 0: 400 ms
 	Tail time.Duration
 	// Capture: her microphone reaches her only while the audio service has granted her a route (capture.go). Heard:
@@ -219,13 +225,22 @@ func (s *Sound) record(ctx context.Context) error {
 	}
 	defer cmd.Wait()
 	defer cancel()
-	silence, buf := make([]byte, frame), make([]byte, frame)
+	n, ref := s.c.Channels, -1
+	if n < 1 {
+		n = 1
+	}
+	if n > 1 {
+		ref = s.c.Ref
+	}
+	silence, buf, raw := make([]byte, frame), make([]byte, frame), make([]byte, frame*n)
+	var by gate     // her microphone by the reference channel (reference.go)
 	shown := false  // her status says her microphone is on
 	var under muted // what the microphone had while it was kept silent for her
 	for first := true; ; first = false {
-		if _, err := io.ReadFull(out, buf); err != nil {
+		if _, err := io.ReadFull(out, raw); err != nil {
 			return err
 		}
+		refRMS := split(raw, buf, n, s.c.Speech, ref)
 		if !s.micOn() {
 			return nil
 		}
@@ -241,7 +256,13 @@ func (s *Sound) record(ctx context.Context) error {
 		if !hearing {
 			continue
 		}
-		if !s.c.Duplex && time.Now().UnixNano() < s.quiet.Load() {
+		// shut while her own voice may come back: by the reference where there is one (her sound at the speaker, unless
+		// the person speaks over it), else by the times after her last piece
+		pass, shut := [][]byte{buf}, !s.c.Duplex && time.Now().UnixNano() < s.quiet.Load()
+		if ref >= 0 && !s.c.Duplex {
+			pass, shut = by.frame(buf, refRMS)
+		}
+		if shut {
 			under.took(buf)
 			s.c.Her.HomeFrame(silence)
 		} else {
@@ -251,7 +272,9 @@ func (s *Sound) record(ctx context.Context) error {
 				}
 				s.c.Log("sound_mute", row) // what the silence held, in numbers (mute.go)
 			}
-			s.c.Her.HomeFrame(buf)
+			for _, f := range pass {
+				s.c.Her.HomeFrame(f)
+			}
 		}
 	}
 }

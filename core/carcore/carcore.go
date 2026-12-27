@@ -111,6 +111,11 @@ type Options struct {
 	AudioCapture bool
 	// Duplex: she hears while she speaks (headphones, or an echo canceller before her microphone)
 	Duplex bool
+	// MicSource: her microphone from this PipeWire source of MicChannels channels, MicSpeech the one she hears and
+	// MicRef the echo reference (sound/reference.go): the ReSpeaker array's [processed speech, what it plays]. "": the
+	// default source, mono, shut by times after her voice
+	MicSource                      string
+	MicChannels, MicSpeech, MicRef int
 	// QuestionPage: her open questions are given to a page of the car's shell, and a press on it comes back
 	// (questionpage.go); off: the node is not there.
 	QuestionPage bool
@@ -195,6 +200,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, err
 	}
 	byHerName(cfg, o.WakeModels)
+	carLevels(cfg, o.MicSource != "" && o.MicChannels > 1)
 	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil { // not there (fsttm-live's own default): the car's
 		cfg.Charter = filepath.Join(filepath.Dir(cfgPath), "charter.md")
 	}
@@ -535,7 +541,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
 	if o.Sound {
 		record, play := sound.PipeWire()
-		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard, Closed: deafFor,
+		if o.MicSource != "" {
+			record = sound.PipeWireFrom(o.MicSource, o.MicChannels)
+		}
+		car.ears = sound.New(sound.Config{Her: d, Record: record, Play: play, Channels: o.MicChannels, Speech: o.MicSpeech, Ref: o.MicRef, Focus: o.AudioPort, Duplex: o.Duplex, Tail: o.MicTail, Capture: o.AudioCapture, Heard: car.heard, Closed: deafFor,
 			Switches: func() (bool, bool) { p := d.Prefs(); return p.Mic, p.Voice },
 			Level:    func() float64 { p := d.Prefs(); return sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset) },
 			Log:      func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
@@ -909,4 +918,18 @@ func writeMissing(path string, b []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.WriteFile(path, b, mode)
+}
+
+// carLevels: how her dialogue tells a voice in a car, set at each start (her config is written once and kept, so a car's
+// home made before them gets them too; nobody edits a car's). As Nina Live hears on the same ReSpeaker array (the owner's
+// working card, 27 December 2026): VAD mode 3, hang 700 ms, voiced frames under -38 dBFS not a voice, an utterance at
+// most 25 s. Her voice's own level (audio.level) is the car's (sound/loudness.go), not taken. With the array's echo
+// reference (ref): her microphone gives her the person's voice over hers only (sound/reference.go), and HomeFrame
+// carries no reference, so her barge-in is by level (fsttm-live audio.barge -1, barge_level -38: 8 of 15 voiced frames
+// that loud while she speaks).
+func carLevels(cfg *dialogue.Config, ref bool) {
+	cfg.Audio.VADMode, cfg.Audio.Hang, cfg.Audio.MinLevel, cfg.Audio.MaxUtt = 3, 700*time.Millisecond, -38, 25*time.Second
+	if ref {
+		cfg.Audio.Barge, cfg.Audio.BargeLevel = -1, -38
+	}
 }

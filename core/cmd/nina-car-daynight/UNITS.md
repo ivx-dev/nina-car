@@ -51,6 +51,19 @@ systemd-modules-load). Its log: DAY/NIGHT changes and the Databroker's coming an
   `appearance` events, and nothing else (ivx-hmi `nina-qt/qt/src/doorlook.h`).
 - Without IVX_VEHICLE_BROKER her core hears no DayNightMode; the appearance setting still works, and Auto stays dark.
 
+## Her core's microphone: the array's two channels (`nina-car-core.service`)
+
+    ExecStart=... -sound ... -mic-source ivx_respeaker_speech_ref -mic-channels 2 -mic-speech 0 -mic-ref 1
+
+- `ivx_respeaker_speech_ref`: a 2-channel PipeWire source of the ReSpeaker array, [FL RR] = its channel 0 (processed
+  speech) and channel 5 (what it plays, the echo reference), made by the board's configuration package (v4).
+- With it her microphone is shut only while her sound is in the reference, opens the moment it is gone, and lets the
+  person's voice over hers through (carcore/sound/reference.go). Without the flags: the default source, mono, shut by
+  times after her voice, as before.
+- Her car config's levels are set by her core at each start, whatever the source (carLevels): vad_mode 3, hang 700ms,
+  min_level -38, max_utterance 25s; with the reference also barge -1 and barge_level -38. Her voice's level is not
+  changed. Nothing to add to the unit for them.
+
 ## Nina Qt: her manifest
 
 `share/ivx/components/nina.json` gains `env.NINA_PAGES` = `unix:/run/nina/pages.sock` (CMake `-DNINA_IVX_PAGES`). It must
