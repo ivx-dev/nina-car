@@ -6,3 +6,7 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 Her Qt view and her faces and scenes (qt/, assets/; from nina-kiosk, https://github.com/nina-ai-dev/nina-kiosk,
 Apache-2.0, with their history) were here until 25 December 2026 and live in ivx-hmi (nina-qt/), whose NOTICE names
 the terms of her faces and scenes.
+
+core/carcore/vss/proto/ and the Go made of it (core/carcore/vss/kuksa/) are Eclipse KUKSA's kuksa.val.v2 API
+(https://github.com/eclipse-kuksa/kuksa-databroker), Copyright (c) 2024 Contributors to the Eclipse Foundation,
+Apache-2.0, copied from ivx-hmi vehicle/link/proto.
