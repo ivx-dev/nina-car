@@ -476,8 +476,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		if serves {
 			a = agent
 		}
+		// The car's software (software.go): UCM is asked, and whether the car stands is her car watch's word
+		parked := func() (bool, bool) {
+			st := watch.State()
+			return st == carstate.Parked, st != carstate.StateUnknown
+		}
 		serveSettings(ctx, a, door, d.PanelCall, d.Subscribe,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods)
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, moods, askUCM(), parked)
 	}
 	// Her questions on a page of the shell, for when her own window is small (questionpage.go). Off in every image.
 	if asks := agent != nil && port.Serves(o.Plugins, questionPageName, questionPageID); o.QuestionPage && (asks || door != nil) {

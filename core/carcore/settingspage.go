@@ -24,6 +24,8 @@ import (
 // (dialogue.PanelCall: the routes and the JSON a browser gets from Nina Live, written once); what her panel tells its
 // pages goes out as it is. Nothing here reads what a setting means.
 //
+// One path is the car's own and not her panel's: `/api/software`, the car's software at Theia's UCM (software.go).
+//
 // What is the car's own is three lists, and they are all of the car's policy for the page: the paths a page may ask,
 // the actions and preferences a car takes, and the parts of her state a car sends. What is on none of them is
 // answered 404 with the reason in her panel's own form, {"error": …}, which the card shows on its line.
@@ -141,6 +143,9 @@ type settingsPage struct {
 	log  func(kind string, data map[string]any)
 	// moods: her moods run in this car (moods.go): her look and her temperament are taken from the page
 	moods bool
+	// ucm: who is asked of the car's software (software.go); parked: whether the car stands as her car watch says
+	ucm    imageAsker
+	parked func() (yes, known bool)
 	mu    sync.Mutex
 	n     uint64 // the number of the last event
 }
@@ -155,6 +160,9 @@ func refusal(status uint32, why string) (uint32, []byte) {
 // (her panel's POST), none a read.
 func (p *settingsPage) answer(ctx context.Context, path string, body []byte) (uint32, []byte) {
 	route, _, _ := strings.Cut(path, "?")
+	if route == "/api/software" && len(body) > 0 && p.ucm != nil {
+		return software(ctx, p.ucm, body, p.parked)
+	}
 	method := "GET"
 	switch {
 	case route == "/api/state" && len(body) == 0:
@@ -294,8 +302,9 @@ func (p *settingsPage) state() *np.PageState {
 // (pagedoor.go); with both, both.
 func serveSettings(ctx context.Context, a *port.Agent, door *pageDoor,
 	call func(ctx context.Context, method, path string, body []byte) (int, []byte, error),
-	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any), moods bool) {
-	p := &settingsPage{start: doorStart(), call: call, log: log, moods: moods}
+	events func() (<-chan map[string]any, func()), log func(kind string, data map[string]any), moods bool,
+	ucm imageAsker, parked func() (yes, known bool)) {
+	p := &settingsPage{start: doorStart(), call: call, log: log, moods: moods, ucm: ucm, parked: parked}
 	var node *theia.Node
 	if a != nil {
 		n := a.Serve(port.Served{ID: settingsPageID, Name: settingsPageName, Version: settingsPageVersion,
