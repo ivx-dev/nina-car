@@ -13,13 +13,14 @@ import (
 //
 // So the car's host tries her mind again by itself, with fsttm-live's public API alone: while her status says she is
 // unreachable for the network (not for a missing key: noKeyWords, which only placing a key mends), Mind.Connect again
-// after mindFirst, the wait doubling to mindMost; and once it is reached her status is read, which clears its
+// after retryWait (netwatch.go: 1 s doubling to 60 s, with jitter), and at once when the network changes (the owner,
+// 28 December 2026: "it doesnt see and doesnt retry services"); and once it is reached her status is read, which clears its
 // unreachable (Dialogue.Status: an open session ends whatever failed before). Her status is the engine's snapshot, told
 // at least every 100 ms (fsttm-live internal/dialog Engine.Run), so it is read again for mindSettle before a try counts
 // as failed. Her log has each change of reach, never the error's text (it may name a server).
 
-// mindFirst, mindMost: the waits between her mind's tries. (Variables for her tests alone.)
-var mindFirst, mindMost = 5 * time.Second, 60 * time.Second
+// mindLook: how often her status is looked at while she is reached, for a failure to come. (A variable for her tests.)
+var mindLook = 5 * time.Second
 
 // mindSettle: how long her status is given to say a session that opened.
 const mindSettle = time.Second
@@ -29,33 +30,37 @@ type mindReach struct {
 	unreachable func() string                   // her status's unreachable ("": reached)
 	connect     func(ctx context.Context) error // her mind dialled again (Dialogue.Mind.Connect)
 	log         func(kind string, data map[string]any)
+	changed     <-chan struct{} // the network changed (netWatch.Changed); nil: never told
 }
 
 // tryMind: until ctx ends, her mind dialled again while she is unreachable for the network.
 func tryMind(ctx context.Context, m mindReach) {
-	wait, failing := mindFirst, false
-	t := time.NewTimer(wait)
+	failures := 0
+	t := time.NewTimer(retryFirst)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-m.changed: // the network changed: tried now if she is unreachable, else looked at as on time
+			t.Stop()
 		}
 		switch why := m.unreachable(); {
 		case why == "" || why == noKeyWords: // reached, or only a key mends it: nothing to try
-			wait, failing = mindFirst, false
+			failures = 0
 		case m.connect(ctx) == nil && cleared(ctx, m): // reading her status clears it once her session is open
 			m.log("mind_reached", map[string]any{"again": true})
-			wait, failing = mindFirst, false
+			failures = 0
 		default:
-			if !failing {
-				m.log("mind_unreached", map[string]any{"again": true, "every_s_most": mindMost.Seconds()})
+			if failures == 0 {
+				m.log("mind_unreached", map[string]any{"again": true, "every_s_most": retryMost.Seconds()})
 			}
-			failing = true
-			if wait = 2 * wait; wait > mindMost {
-				wait = mindMost
-			}
+			failures++
+		}
+		wait := mindLook
+		if failures > 0 {
+			wait = retryWait(failures)
 		}
 		t.Reset(wait)
 	}

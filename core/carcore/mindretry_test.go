@@ -65,9 +65,9 @@ func goTry(t *testing.T, m mindReach) {
 }
 
 func fastMind(t *testing.T, first, most time.Duration) {
-	was1, was2 := mindFirst, mindMost
-	mindFirst, mindMost = first, most
-	t.Cleanup(func() { mindFirst, mindMost = was1, was2 })
+	was1, was2, was3, was4 := retryFirst, retryMost, retryJitter, mindLook
+	retryFirst, retryMost, retryJitter, mindLook = first, most, func() float64 { return 1 }, first
+	t.Cleanup(func() { retryFirst, retryMost, retryJitter, mindLook = was1, was2, was3, was4 })
 }
 
 // While she is unreachable for the network her mind is tried again, the wait doubling to its most; when the network

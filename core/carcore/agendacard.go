@@ -433,11 +433,20 @@ func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func(
 			}
 			c.mu.Unlock()
 			again := time.NewTimer(cal.wait(failures))
-			select {
-			case <-ctx.Done():
-				again.Stop()
-				return nil
-			case <-again.C:
+		waiting:
+			for {
+				select {
+				case <-ctx.Done():
+					again.Stop()
+					return nil
+				case <-again.C:
+					break waiting
+				case <-cal.changed: // the network changed: Google read now if it was not reached, else on time
+					if failures > 0 {
+						again.Stop()
+						break waiting
+					}
+				}
 			}
 		}
 	}

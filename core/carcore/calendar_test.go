@@ -433,14 +433,17 @@ func TestWhatIsComingWithACalendar(t *testing.T) {
 }
 
 // THE CALENDAR IS READ AGAIN SOONER AFTER GOOGLE WAS NOT REACHED: a car that starts before its network does not
-// say 'unreachable' for five minutes: 15 s after the first failure, then twice as long each time, never later than
-// the usual five minutes. CONTROL: after a read that came, the usual.
+// say 'unreachable' for minutes: as her other services (retryWait), 1 s after the first failure, then twice as long
+// each time, never later than a minute (the owner, 28 December 2026). CONTROL: after a read that came, the usual.
 func TestTheCalendarIsReadAgainSoonerAfterGoogleWasNotReached(t *testing.T) {
+	was := retryJitter
+	retryJitter = func() float64 { return 1 }
+	t.Cleanup(func() { retryJitter = was })
 	var got []string
 	for n := 0; n <= 7; n++ {
 		got = append(got, lookAfter(n).String())
 	}
-	if want := "5m0s 15s 30s 1m0s 2m0s 4m0s 5m0s 5m0s"; strings.Join(got, " ") != want {
+	if want := "5m0s 1s 2s 4s 8s 16s 32s 1m0s"; strings.Join(got, " ") != want {
 		t.Errorf("after 0 to 7 failures in a row: %v, want %s", got, want)
 	}
 }

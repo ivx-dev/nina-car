@@ -36,7 +36,6 @@ const (
 	calendarScope     = "https://www.googleapis.com/auth/calendar" // and what begins with it (.events, .readonly)
 	calendarWait      = 15 * time.Second                           // one read, both of Google's ends
 	calendarEvery     = 5 * time.Minute                            // what is coming is read anew
-	calendarSoon      = 15 * time.Second                           // and first this soon after Google was not reached
 	calendarMostRead  = 250                                        // events of one read: a month's
 	calendarMostBytes = 2 << 20
 )
@@ -74,6 +73,7 @@ type googleCalendar struct {
 	client   *http.Client
 	now      func() time.Time
 	wait     func(failures int) time.Duration // lookAfter, as the card's loop asks it (a test: its own, not to wait)
+	changed  <-chan struct{}                  // the network changed (netWatch.Changed): read at once after a failure; nil: never
 
 	mu     sync.Mutex
 	access string    // the access token, kept while it lasts
@@ -324,17 +324,14 @@ func (g *googleCalendar) read(ctx context.Context, from, to time.Time, loc *time
 }
 
 // lookAfter: how long until the calendar is read again for the list: every calendarEvery; after Google was not
-// reached (a car that started before its network, a tunnel) sooner, twice as long after each failure in a row, and
-// never later than the usual.
+// reached (a car that started before its network, a tunnel) as her other services try again (retryWait: 1 s doubling
+// to 60 s, with jitter; the owner, 28 December 2026: "it doesnt see and doesnt retry services"), and at once when the
+// network changes (the card's loop: googleCalendar.changed).
 func lookAfter(failures int) time.Duration {
 	if failures <= 0 {
 		return calendarEvery
 	}
-	d := calendarSoon
-	for i := 1; i < failures && d < calendarEvery; i++ {
-		d *= 2
-	}
-	return min(d, calendarEvery)
+	return retryWait(failures)
 }
 
 // calendarDay: one event on one day as the Calendar panel takes it (Nina Live's own form, nina-calendar.js): the

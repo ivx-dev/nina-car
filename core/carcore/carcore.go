@@ -172,6 +172,7 @@ type Car struct {
 	seats  *cabin.Watch       // who sits where, from the Vehicle Observer
 	world  *carworld.World    // the car's world as a judging package's readings are answered from it
 	pages  *pageDoor          // her pages' own door (Options.Pages); nil in a car: her pages over Theia alone
+	net    *netWatch          // her network's changes (netwatch.go)
 }
 
 // Paths of what she keeps, under her home.
@@ -248,6 +249,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, err
 	}
 	alive := lastAlive(ctx, L) // her last life before this start, read before she writes a row (arrival.go)
+	// her network watched for her services that are tried again (netwatch.go): a change tries them at once
+	net := watchNet(ctx, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	var rules director.Found
 	if len(o.Rules) > 0 {
 		if rules, err = selectRules(L, o.Rules); err != nil {
@@ -410,9 +413,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 		// The calendar of the account the car carries, where its sign-in is in her home (calendar.go): read only.
 		// Her tool for the same list goes to her voice with her others where the option says so (AgendaByVoice).
+		cal := newGoogleCalendar(filepath.Join(o.Home, ".config", "nina", "google-token.json"))
+		cal.changed = net.Changed()
 		coming := serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) },
-			newGoogleCalendar(filepath.Join(o.Home, ".config", "nina", "google-token.json")))
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, cal)
 		if o.AgendaByVoice {
 			own = append(own, coming)
 		}
@@ -559,7 +563,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
+	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -648,7 +652,7 @@ func (c *Car) Run(ctx context.Context) error {
 	// her mind tried again while she is unreachable for the network (mindretry.go)
 	start("her mind, tried again", func() {
 		tryMind(ctx, mindReach{unreachable: func() string { return c.D.Status().Unreachable }, connect: c.D.Mind.Connect,
-			log: func(kind string, data map[string]any) { c.Log.Append(now(), "sys", kind, "", "", data, 1) }})
+			log: func(kind string, data map[string]any) { c.Log.Append(now(), "sys", kind, "", "", data, 1) }, changed: c.net.Changed()})
 	})
 	listens, deaf := c.D.Ev.Subscribe()
 	start("who is here, told again", func() {

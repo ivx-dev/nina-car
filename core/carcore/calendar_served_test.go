@@ -190,3 +190,46 @@ func TestACarThatStartsBeforeItsNetworkHasItsCalendarWhenItComes(t *testing.T) {
 		}
 	}
 }
+
+// A CHANGE OF THE NETWORK READS A CALENDAR NOT REACHED AT ONCE: Google does not answer her first look, and her next
+// wait is an hour; the network changes, Google answers, and she reads it within a moment, without a restart.
+// CONTROL: before the change nothing more is read; and a change after a read that came reads nothing (the usual wait).
+func TestAChangeOfTheNetworkReadsACalendarNotReachedAtOnce(t *testing.T) {
+	g := newGoogle(t)
+	var mu sync.Mutex
+	reads, up := 0, false
+	g.events = func(string) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		reads++
+		if !up {
+			return 503, `{}`
+		}
+		return 200, weekItems
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return reads }
+	cal, _ := signIn(t, g, calScope, madeProject)
+	cal.wait = func(int) time.Duration { return time.Hour }
+	w := &netWatch{}
+	cal.changed = w.Changed()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	now := time.Date(2026, 12, 22, 14, 0, 0, 0, cet)
+	serveAgenda(ctx, nil, nil, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal)
+	waitFor(t, "her first look", func() bool { return count() == 1 })
+	time.Sleep(100 * time.Millisecond)
+	if n := count(); n != 1 {
+		t.Fatalf("CONTROL: %d reads before the hour's wait ended or the network changed", n)
+	}
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	w.tell()
+	waitFor(t, "a read after the network changed", func() bool { return count() == 2 })
+	time.Sleep(50 * time.Millisecond) // her loop is back at its wait, after a read that came
+	w.tell()
+	time.Sleep(100 * time.Millisecond)
+	if n := count(); n != 2 {
+		t.Fatalf("CONTROL: the calendar was reached, and a change of the network read it %d more times", n-2)
+	}
+}
