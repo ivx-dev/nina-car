@@ -15,6 +15,7 @@ import (
 	"embed"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -1015,4 +1016,13 @@ func carLevels(cfg *dialogue.Config, ref bool, floor float64) {
 // clips it.
 func bubbleGain(p dialogue.Prefs) float64 {
 	return math.Pow(10, sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset)/20)
+}
+
+// Logger: her node's logger, Theia's (THEIA_LOGGER: the supervisor's file for her), nil where she has no plugins and so
+// no node of Theia's.
+func (c *Car) Logger() *slog.Logger {
+	if c.port == nil {
+		return nil
+	}
+	return c.port.Logger()
 }

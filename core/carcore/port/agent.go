@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -56,10 +59,12 @@ type VoiceTool struct {
 
 // Agent is NinaAgent: her node, and the plugins it knows.
 type Agent struct {
-	cfg  Config
-	proc *theia.Process
-	node *theia.Node
-	ask  func(ctx context.Context, req, rep proto.Message) error // a test's node in place of the wire
+	cfg   Config
+	proc  *theia.Process
+	node  *theia.Node
+	calls *slog.Logger // each call of a plugin's tool: Theia's logger of her node (a test's own)
+	callN atomic.Uint64
+	ask   func(ctx context.Context, req, rep proto.Message) error // a test's node in place of the wire
 
 	mu      sync.Mutex
 	plugins map[uint32]*plugin
@@ -106,6 +111,7 @@ func New(cfg Config) *Agent {
 	}
 	a.proc = theia.NewProcess("nina_car_core")
 	a.node = a.proc.Node("nina_agent", theia.Addr{Type: ninaType})
+	a.calls = a.node.Log()
 	theia.OnCall(a.node, a.attach)
 	theia.OnCast(a.node, a.changed)
 	a.node.OnInit(func() error {
@@ -593,8 +599,38 @@ func (a *Agent) toolsOf(p *plugin) (out []VoiceTool) {
 	return out
 }
 
-// Call is her voice's call of a plugin's tool.
+// Logger: her node's, Theia's logger (THEIA_LOGGER), for what else of this process is written down.
+func (a *Agent) Logger() *slog.Logger { return a.calls }
+
+// Call is her voice's call of a plugin's tool. Each is one line of her node's log, through Theia's logger (the owner,
+// 28 December 2026: every process logs through Theia's log service; bugs.md #14).
 func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (status, text string) {
+	id, began, plugin := a.callN.Add(1), time.Now(), ""
+	defer func() { a.logCall(id, plugin, tool, args, status, time.Since(began)) }()
+	status, text, plugin = a.call(ctx, tool, args)
+	return status, text
+}
+
+// logCall: the call's line. What was asked is named, never its values: a place, a person, a number she was told are
+// the person's (held); her answer's words are not written either, only how it ended.
+func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, status string, took time.Duration) {
+	if a.calls == nil {
+		return
+	}
+	names := make([]string, 0, len(args))
+	for k := range args {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	level := slog.LevelInfo
+	if status != "ok" && status != "sent" {
+		level = slog.LevelWarn
+	}
+	a.calls.Log(context.Background(), level, "tool call", "call", id, "plugin", plugin, "tool", tool,
+		"args", strings.Join(names, ","), "values", "[held]", "status", status, "ms", took.Milliseconds())
+}
+
+func (a *Agent) call(ctx context.Context, tool string, args map[string]any) (status, text, plugin string) {
 	a.mu.Lock()
 	p := a.byTool[tool]
 	var l *life
@@ -603,14 +639,16 @@ func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (sta
 		l, refused = p.live, p.refused
 	}
 	a.mu.Unlock()
+	if p == nil {
+		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool), ""
+	}
 	switch {
-	case p == nil:
-		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool)
 	case l == nil && refused != "": // it runs, and her part of it was not taken: the words for one that is away would be false
 		return "refused", fmt.Sprintf("Not done: %s is installed and running, but its part for you was not taken when it was loaded (%s). "+
-			"It will not come right by itself: it has to be installed again. Say so; do not try another way.", p.inst.Title, refused)
+			"It will not come right by itself: it has to be installed again. Say so; do not try another way.", p.inst.Title, refused), p.inst.Name
 	case l == nil:
-		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it may come back by itself, but do not promise it. Say so; do not try another way.", p.inst.Title)
+		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it may come back by itself, but do not promise it. Say so; do not try another way.", p.inst.Title), p.inst.Name
 	}
-	return l.call(ctx, l.pack.byName[tool], args)
+	status, text = l.call(ctx, l.pack.byName[tool], args)
+	return status, text, p.inst.Name
 }

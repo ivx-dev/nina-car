@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -83,6 +84,12 @@ func main() {
 		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
+	}
+	// From here what this process writes down is her node's, through Theia's logger (the owner, 28 December 2026:
+	// every process logs through Theia's log service; bugs.md #14): Go's log and slog's default go to it. What was
+	// refused before (a flag, her home) stays on stderr, the words to whoever started her.
+	if lg := car.Logger(); lg != nil {
+		slog.SetDefault(lg)
 	}
 	if err := car.Run(ctx); err != nil && ctx.Err() == nil {
 		log.Print(err)
