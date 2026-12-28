@@ -3,6 +3,7 @@ package carcore
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,17 @@ func TestTheCarsLogAndEventsHoldAPluginsValues(t *testing.T) {
 	file, err := os.ReadFile(EventsPath(home))
 	if err != nil {
 		t.Fatal(err)
+	}
+	car.Log.Close()
+	// the files themselves, not only what a SELECT finds: a value written and then replaced may stay in a page
+	for _, f := range []string{"log.db", "log.db-wal"} {
+		b, err := os.ReadFile(filepath.Join(home, ".local", "share", "nina-car", f))
+		if err != nil && (f == "log.db" || !os.IsNotExist(err)) {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "Ann Example") || strings.Contains(string(b), "555-0101") {
+			t.Errorf("the bytes of %s hold the name or the number", f)
+		}
 	}
 	for where, all := range map[string]string{
 		"her log":          strings.Join(append(rows(t, home, "ontology", "package-call"), rows(t, home, "ontology", "package-carry")...), "\n"),
