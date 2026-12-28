@@ -77,6 +77,39 @@ func ReadRecord(roots []string) (found []Installed, why []string) {
 	return found, why
 }
 
+// NothingForHer: the name of the installed plugin of this id that brings nothing for her (no nina/), "" when the
+// record has none such: no plugin of the id, or one with a part for her. A name of an earlier root is that root's, as
+// in ReadRecord.
+func NothingForHer(roots []string, id uint32) string {
+	taken := map[string]bool{}
+	for _, root := range roots {
+		dirs, _ := os.ReadDir(root)
+		var here []string
+		for _, e := range dirs {
+			name, dir := e.Name(), filepath.Join(root, e.Name())
+			if st, err := os.Stat(dir); err != nil || !st.IsDir() || name[0] == '.' {
+				continue
+			}
+			here = append(here, name)
+			if taken[name] {
+				continue
+			}
+			i, err := ReadPlugin(dir)
+			if err != nil || i.ID != id || i.Name != name {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, "nina")); err == nil {
+				return ""
+			}
+			return name
+		}
+		for _, n := range here {
+			taken[n] = true
+		}
+	}
+	return ""
+}
+
 // Serves: one of the roots has a plugin of this name and id that says its node is hers (`served_by: nina` in its
 // plugin.yaml: a card of her own, installed as a plugin of IVI Core with no process and nothing for her port). A name
 // of an earlier root is that root's, as in ReadRecord. Without it she does not serve the card: nobody would show it.

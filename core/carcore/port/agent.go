@@ -395,27 +395,33 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string, string, bo
 	return ivx.PluginReason_PluginReason_PLUGIN_OK, bare, "", false
 }
 
-// seen: a plugin's address came or went.
+// seen: a plugin's address came or went. An address of an installed plugin that brings nothing for her (no nina/: the
+// videos, the map) is passed over: it is not unknown, and no attach of it is to come. One that belongs to no plugin of
+// the record is said, and looked at again for a moment, for a plugin installed while she runs.
 func (a *Agent) seen(at theia.Addr, up bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	id := at.Instance - a.node.Addr().Instance
+	a.mu.Lock()
 	if a.served[id] != nil { // her own card's node: she does not attach to herself
+		a.mu.Unlock()
 		return
 	}
-	p := a.plugins[id]
-	if p == nil {
-		if up { // told when it attaches: then the record is read again
-			a.log("unknown", map[string]any{"id": at.Instance, "why": "a node is there that the record does not have"})
-			if a.late == nil {
-				a.late = map[uint32]int{}
-			}
-			a.late[id]++
-			go a.lateSeen(at)
-		}
+	if p := a.plugins[id]; p != nil {
+		a.addr(p, up)
+		a.mu.Unlock()
 		return
 	}
-	a.addr(p, up)
+	a.mu.Unlock()
+	if !up || NothingForHer(a.cfg.Plugins, id) != "" { // the record is read outside mu: attach reads it too
+		return
+	}
+	a.mu.Lock()
+	if a.late == nil {
+		a.late = map[uint32]int{}
+	}
+	a.late[id]++ // told when it attaches: then the record is read again
+	a.mu.Unlock()
+	a.log("unknown", map[string]any{"id": at.Instance, "why": "a node is there that the record does not have"})
+	go a.lateSeen(at)
 }
 
 // lateSeen: the address of a plugin that is installed while she runs is there before it attaches. Its attach waits for
