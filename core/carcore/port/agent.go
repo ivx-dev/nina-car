@@ -2,12 +2,14 @@ package port
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -36,8 +38,12 @@ const (
 
 // Config is what her node needs of her.
 type Config struct {
-	Plugins []string   // the folders of installed plugins, the image's first
-	Core    *core.Core // whose director is asked, and which runs a plugin's rules
+	// LogValues: her log's line of a tool's call writes what was asked, but for places and secrets (held). For a test
+	// unit alone, whose data are invented (the emulator: meta-ivx-emu gives -log-values); false (the Pi, any car): every
+	// value is held (revisor's ruling, 28 December 2026, bugs.md #14).
+	LogValues bool
+	Plugins   []string   // the folders of installed plugins, the image's first
+	Core      *core.Core // whose director is asked, and which runs a plugin's rules
 	// Say has her say something aloud once, when the moment is free
 	Say func(key, text string)
 	// Know puts one line in her context, silently; a new one of the same key takes its place, "" takes it away
@@ -626,8 +632,50 @@ func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, sta
 	if status != "ok" && status != "sent" {
 		level = slog.LevelWarn
 	}
+	values := any("[held]")
+	if a.cfg.LogValues {
+		values = shown(args)
+	}
 	a.calls.Log(context.Background(), level, "tool call", "call", id, "plugin", plugin, "tool", tool,
-		"args", strings.Join(names, ","), "values", "[held]", "status", status, "ms", took.Milliseconds())
+		"args", strings.Join(names, ","), "values", values, "status", status, "ms", took.Milliseconds())
+}
+
+// heldField: a field whose value is a place or a secret, held even where values are written.
+var heldField = regexp.MustCompile(`(?i)address|location|latitude|longitude|^lat$|^lon$|^lng$|coord|destination|route|place|street|city|` +
+	`postcode|zip|where|password|passphrase|secret|token|key|pin$|otp|code$|credential|cookie`)
+
+// shown: what was asked, as written to her log where values are: places and secrets held, at any depth; JSON.
+func shown(args map[string]any) string {
+	var hold func(name string, v any) any
+	hold = func(name string, v any) any {
+		if name != "" && heldField.MatchString(name) {
+			return "[held]"
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[k] = hold(k, e)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = hold("", e)
+			}
+			return out
+		case string:
+			if utf8.RuneCountInString(x) > 200 {
+				return string([]rune(x)[:200]) + "…"
+			}
+		}
+		return v
+	}
+	b, err := json.Marshal(hold("", args))
+	if err != nil {
+		return "[held]"
+	}
+	return string(b)
 }
 
 func (a *Agent) call(ctx context.Context, tool string, args map[string]any) (status, text, plugin string) {

@@ -48,3 +48,27 @@ func TestEachToolCallIsALineOfHerLogWithItsValuesHeld(t *testing.T) {
 		t.Errorf("a value or her answer's words in the log:\n%s", s)
 	}
 }
+
+// On a test unit (LogValues: the emulator's -log-values) what was asked is written, but places and secrets, at any
+// depth, stay held; her answer's words are not written there either. CONTROL: without it every value is held (above).
+func TestOnATestUnitTheValuesAreWrittenButPlacesAndSecrets(t *testing.T) {
+	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+	l, _ := radioLife(t, n)
+	var got lines
+	l.a.calls = slog.New(slog.NewTextHandler(&got, nil))
+	l.a.cfg.LogValues = true
+	playIt(l)
+	l.a.Call(context.Background(), "radio_gone", map[string]any{"volume": 7, "destination": "Somewhere 1", "token": "t-0123",
+		"stop": map[string]any{"latitude": 1.5, "name": "a stop"}})
+	s := got.String()
+	for _, want := range []string{`Radio Paradise`, `\"volume\":7`, `\"destination\":\"[held]\"`, `\"token\":\"[held]\"`, `\"latitude\":\"[held]\"`, `\"name\":\"a stop\"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %s in\n%s", want, s)
+		}
+	}
+	for _, no := range []string{"Somewhere", "t-0123", "1.5", "Not done"} {
+		if strings.Contains(s, no) {
+			t.Errorf("%q written:\n%s", no, s)
+		}
+	}
+}

@@ -149,6 +149,9 @@ type Options struct {
 	// LoneSeat: when exactly one seat is taken, a turn is heard from that seat and has its role, by the owner's roles
 	// by seat (loneseat.go). Not given (a car as it ships): every spoken word is the owner's.
 	LoneSeat bool
+	// LogValues: her log's line of each tool call writes what was asked, but for places and secrets: a test unit's
+	// alone (port.Config.LogValues). Not given (the Pi, any car): every value held.
+	LogValues bool
 }
 
 // Car is her composed core.
@@ -360,7 +363,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go)
 	gate := port.NewGate(func(kind, key string, data any) { L.Append(now(), "gate", kind, key, "", data, 1) }, k.NoDeed)
 	if len(o.Plugins) > 0 {
-		agent = port.New(port.Config{Plugins: o.Plugins, Core: k,
+		agent = port.New(port.Config{Plugins: o.Plugins, Core: k, LogValues: o.LogValues,
 			Say: func(key, text string) {
 				if err := d.NoteKey(key, "important", text); err != nil {
 					L.Append(now(), "sys", "plugin_say", "", "", map[string]any{"error": err.Error()}, 1)
