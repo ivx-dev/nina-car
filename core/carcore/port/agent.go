@@ -640,9 +640,9 @@ func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, sta
 		"args", strings.Join(names, ","), "values", values, "status", status, "ms", took.Milliseconds())
 }
 
-// heldField: a field whose value is a place or a secret, held even where values are written.
+// heldField: a field whose value is a place, a secret or an account's address, held even where values are written.
 var heldField = regexp.MustCompile(`(?i)address|location|latitude|longitude|^lat$|^lon$|^lng$|coord|destination|route|place|street|city|` +
-	`postcode|zip|where|password|passphrase|secret|token|key|pin$|otp|code$|credential|cookie`)
+	`postcode|zip|where|password|passphrase|secret|token|key|pin$|otp|code$|credential|cookie|e?mail|account|login|username`)
 
 // shown: what was asked, as written to her log where values are: places and secrets held, at any depth; JSON.
 func shown(args map[string]any) string {

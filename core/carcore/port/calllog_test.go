@@ -59,14 +59,14 @@ func TestOnATestUnitTheValuesAreWrittenButPlacesAndSecrets(t *testing.T) {
 	l.a.cfg.LogValues = true
 	playIt(l)
 	l.a.Call(context.Background(), "radio_gone", map[string]any{"volume": 7, "destination": "Somewhere 1", "token": "t-0123",
-		"stop": map[string]any{"latitude": 1.5, "name": "a stop"}})
+		"stop": map[string]any{"latitude": 1.5, "name": "a stop"}, "share": map[string]any{"email": "person@example.org", "account": "a-0042"}})
 	s := got.String()
 	for _, want := range []string{`Radio Paradise`, `\"volume\":7`, `\"destination\":\"[held]\"`, `\"token\":\"[held]\"`, `\"latitude\":\"[held]\"`, `\"name\":\"a stop\"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)
 		}
 	}
-	for _, no := range []string{"Somewhere", "t-0123", "1.5", "Not done"} {
+	for _, no := range []string{"Somewhere", "t-0123", "1.5", "person@", "a-0042", "Not done"} {
 		if strings.Contains(s, no) {
 			t.Errorf("%q written:\n%s", no, s)
 		}
