@@ -15,6 +15,7 @@ import (
 	"embed"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -445,6 +446,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
+	}
+	if o.Audio != "" { // her dialogue plays her voice itself: the sound bubble is its gain, now and at each change
+		d.SetGain(bubbleGain(d.Prefs()))
+		d.OnPrefs = func(p dialogue.Prefs) { d.SetGain(bubbleGain(p)) }
 	}
 	deafFor := ""
 	if !spotter.ready.Load() {
@@ -998,4 +1003,12 @@ func carLevels(cfg *dialogue.Config, ref bool, floor float64) {
 	if ref {
 		cfg.Audio.Barge, cfg.Audio.BargeLevel = -1, -38
 	}
+}
+
+// bubbleGain: her voice's gain (1: as recorded) for the sound bubble of her settings, where her dialogue plays it
+// itself (-audio): as sound/loudness.go carries it where the car plays it (the owner, 2026-12-28: the gain in her
+// settings' sound bubble "doesn't work now"; with -audio nothing applied it). fsttm-live keeps it to [0.2, 2] and never
+// clips it.
+func bubbleGain(p dialogue.Prefs) float64 {
+	return math.Pow(10, sound.Carries(p.Bubble, p.BubbleSlope, p.BubbleOffset)/20)
 }
