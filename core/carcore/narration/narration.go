@@ -64,6 +64,23 @@ type Card struct {
 	rev   uint64
 	last  *nr.NarrationState // the newest steps, without their stamp
 	told  uint64
+	live  map[int64]nlog.Event // rows as they were told, until they are read: on the disk a plugin's values are held
+}
+
+// Told: a row of her log as whoever follows it is told it. Read takes it in place of the one on the disk, where a
+// plugin's values are held (carcore/discreet): the card says what a call was about, as before.
+func (c *Card) Told(e nlog.Event) {
+	if e.Stream != "ontology" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e.Seq > c.seen {
+		if c.live == nil {
+			c.live = map[int64]nlog.Event{}
+		}
+		c.live[e.Seq] = e
+	}
 }
 
 // traceRow: what the card reads of a row of her trace.
@@ -339,6 +356,12 @@ func (c *Card) Read(ctx context.Context, L *nlog.Log) (changed bool, err error) 
 	}
 	c.mu.Unlock()
 	err = L.Read(ctx, from, func(e nlog.Event) error {
+		c.mu.Lock()
+		if live, is := c.live[e.Seq]; is {
+			delete(c.live, e.Seq)
+			e = live
+		}
+		c.mu.Unlock()
 		changed = c.Take(e) || changed
 		return nil
 	}, "ontology")

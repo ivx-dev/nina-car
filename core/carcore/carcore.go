@@ -39,6 +39,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
+	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
 	"github.com/nina-ai-dev/nina-car/core/carcore/notices"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
@@ -149,8 +150,8 @@ type Options struct {
 	// LoneSeat: when exactly one seat is taken, a turn is heard from that seat and has its role, by the owner's roles
 	// by seat (loneseat.go). Not given (a car as it ships): every spoken word is the owner's.
 	LoneSeat bool
-	// LogValues: her log's line of each tool call writes what was asked, but for places and secrets: a test unit's
-	// alone (port.Config.LogValues). Not given (the Pi, any car): every value held.
+	// LogValues: her logs have a plugin's values, but for places and secrets: a test unit's alone
+	// (port.Config.LogValues). Not given (the Pi, any car): every value held that is not harmless by its type.
 	LogValues bool
 }
 
@@ -243,11 +244,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, err
 	}
 	spotter := &spotterSeen{}
-	writers := []io.Writer{out, spotter}
+	keeper := &discreet.Keeper{} // what of a plugin's values the disk may have
+	writers := []io.Writer{keeper.Events(out), spotter}
 	if o.Events != nil {
 		writers = append(writers, o.Events)
 	}
-	L, err := nlog.Open(LogPath(o.Home))
+	L, err := discreet.Open(LogPath(o.Home), keeper)
 	if err != nil {
 		out.Close()
 		return nil, err
@@ -381,6 +383,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			},
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
+		keeper.Ask(agent)
 	}
 	// Her Timers card: a plugin to IVI Core whose node is here (timerscard.go). She keeps timers when she has her
 	// world (her rules given); without one k.Timers is nil and there is no card.

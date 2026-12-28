@@ -19,6 +19,8 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
+
 	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
 )
 
@@ -102,6 +104,8 @@ type herSide struct {
 	undeclared []string // a thing her link did not take
 	k          *core.Core
 	log        *nlog.Log
+	keeper     *discreet.Keeper // what holds a plugin's values before her log
+	path       string           // her log's file
 	a          *Agent
 }
 
@@ -134,6 +138,13 @@ func radioLifeAt(t *testing.T, n *fakeNode, seats *core.Seats, root string) (*li
 // lifeWith: the one plugin of root, loaded into her core with the car's director, its node answered by ask.
 func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message) error, seats *core.Seats, root string) (*life, *herSide, string) {
 	t.Helper()
+	return lifeOn(t, ask, seats, root, discreet.Open)
+}
+
+// lifeOn: lifeWith on her log as open opens it.
+func lifeOn(t *testing.T, ask func(ctx context.Context, req, rep proto.Message) error, seats *core.Seats, root string,
+	open func(path string, k *discreet.Keeper) (*nlog.Log, error)) (*life, *herSide, string) {
+	t.Helper()
 	car := os.Getenv("CAR_PERSONALITY")
 	if car == "" {
 		t.Skip("CAR_PERSONALITY not set")
@@ -142,7 +153,9 @@ func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message
 	if len(images) != 1 {
 		t.Fatalf("the car's image: %v", images)
 	}
-	L, err := nlog.Open(filepath.Join(t.TempDir(), "log.db"))
+	keeper := &discreet.Keeper{} // her log as the car opens it
+	path := filepath.Join(t.TempDir(), "log.db")
+	L, err := open(path, keeper)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +167,12 @@ func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message
 	if err := k.OpenDirector(core.DirectorConfig{Image: images[0], Ontology: filepath.Join(car, "domains/ontology")}); err != nil {
 		t.Fatal(err)
 	}
-	h := &herSide{k: k, log: L}
+	h := &herSide{k: k, log: L, keeper: keeper, path: path}
 	why := ""
 	a := &Agent{ask: ask, work: make(chan func(), 16), plugins: map[uint32]*plugin{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, cfg: Config{Core: k,
 		Sounds: func(on bool) { h.mu.Lock(); h.sounds = append(h.sounds, on); h.mu.Unlock() },
 		Log: func(kind string, d map[string]any) {
+			L.Append(0, "sys", kind, "", "", d, 1)
 			if kind == "plugin_refused" {
 				why = fmt.Sprint(d["why"])
 			}
@@ -176,6 +190,7 @@ func lifeWith(t *testing.T, ask func(ctx context.Context, req, rep proto.Message
 		Say:  func(_, s string) { h.mu.Lock(); h.said = append(h.said, s); h.mu.Unlock() },
 		Know: func(_, s string) { h.mu.Lock(); h.knows = s; h.mu.Unlock() }}}
 	h.a = a
+	keeper.Ask(a)
 	found, not := ReadRecord([]string{root})
 	if len(found) != 1 {
 		t.Fatal(root, not)

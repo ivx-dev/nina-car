@@ -30,8 +30,9 @@ const (
 var narrationSettle = 80 * time.Millisecond
 
 // serveNarration adds the card's node to her process: it answers Now and Earlier, and tells the newest steps after
-// her trace got a step. Before the agent runs. Her log's events are only the sign that there is something to read:
-// the rows are read from her log itself, so one that a full queue dropped is not lost.
+// her trace got a step. Before the agent runs. Her log's events are the sign that there is something to read, and have
+// what a call was about (Card.Told): the rows are read from her log itself, so one that a full queue dropped is not
+// lost, but on the disk a plugin's values are held (discreet), as they are in every row from before her restart.
 func serveNarration(a *port.Agent, L *nlog.Log, log func(kind string, data map[string]any)) {
 	node := a.Serve(port.Served{ID: narrationCardID, Name: narrationCardName, Version: narrationCardVersion,
 		Model: servedModel(ivx.File_system_ivx_plugin_ivx_plugin_proto, nr.File_system_nina_narration_nina_narration_proto)})
@@ -44,15 +45,15 @@ func serveNarration(a *port.Agent, L *nlog.Log, log func(kind string, data map[s
 	theia.OnCall(node, func(r *nr.NarrationBefore) (*nr.NarrationState, error) { return c.Earlier(r.Number), nil })
 	port.Tells[*nr.NarrationState](a, node)
 	a.Go(narrationCardName+"_changes", func(ctx context.Context) error {
-		followNarration(ctx, events, func() bool { ch, _ := c.Read(ctx, L); return ch }, c.News,
+		followNarration(ctx, events, c.Told, func() bool { ch, _ := c.Read(ctx, L); return ch }, c.News,
 			func(st *nr.NarrationState) error { return node.Broadcast(st) }, log)
 		return nil
 	})
 }
 
 // followNarration tells the newest steps after her trace got one, once for the rows of one moment, until ctx ends.
-// read: her log's new rows into the card, and whether a step was added; news: the state to tell, nil none.
-func followNarration(ctx context.Context, events <-chan nlog.Event, read func() bool, news func() *nr.NarrationState,
+// heard: every row as it is told; read: her log's new rows into the card, and whether a step was added; news: the state to tell, nil none.
+func followNarration(ctx context.Context, events <-chan nlog.Event, heard func(nlog.Event), read func() bool, news func() *nr.NarrationState,
 	tell func(*nr.NarrationState) error, log func(kind string, data map[string]any)) {
 	var settle <-chan time.Time
 	for {
@@ -60,11 +61,22 @@ func followNarration(ctx context.Context, events <-chan nlog.Event, read func() 
 		case <-ctx.Done():
 			return
 		case e := <-events:
+			heard(e)
 			if e.Stream == "ontology" && settle == nil {
 				settle = time.After(narrationSettle)
 			}
 		case <-settle:
 			settle = nil
+			for more := true; more; { // what was told by now, before it is read
+				select {
+				case e, open := <-events:
+					if more = open; open {
+						heard(e)
+					}
+				default:
+					more = false
+				}
+			}
 			if !read() {
 				continue
 			}

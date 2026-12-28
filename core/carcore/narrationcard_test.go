@@ -35,7 +35,7 @@ func TestTheNarrationIsToldOnceForAMoment(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		followNarration(ctx, events, func() bool { nreads.Add(1); return <-reads }, news,
+		followNarration(ctx, events, func(nlog.Event) {}, func() bool { nreads.Add(1); return <-reads }, news,
 			func(st *nr.NarrationState) error { told <- st; return fail },
 			func(kind string, d map[string]any) {
 				if kind == "plugin_served_told" {

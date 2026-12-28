@@ -73,6 +73,9 @@ type Pack struct {
 	// yes-or-noes that are said when they are no, by message and field
 	said   saidHow
 	limits map[string]limits.Field
+	// logs, open, held: which of its fields' values may be written to a log, by the fields' names (held.go)
+	logs       map[string]logField
+	open, held map[string]bool
 }
 
 // Op is one operation of the plugin's interface: its request and its reply. (Descriptors have messages only, so
@@ -523,6 +526,7 @@ func ReadPack(dir string) (*Pack, error) {
 		why = append(why, p.readReadings(filepath.Join(dir, "readings.yaml"))...)
 	}
 	why = append(why, p.readAnswers(filepath.Join(dir, "answers.yaml"), files, own)...)
+	why = append(why, p.readLog(filepath.Join(dir, "log.yaml"))...)
 	if len(why) > 0 {
 		return nil, errors.Join(why...)
 	}
@@ -1143,12 +1147,7 @@ func linkWords(stamp protoreflect.Message) string {
 		return ""
 	}
 	name := string(v.Name())
-	for suffix, words := range map[string]string{
-		"_LINK_UNSET":       "not set up: something it needs is missing in this car (an address, an account). This is no fault; say that it is not set up.",
-		"_LINK_UNSIGNED":    "signed out: its sign-in has lapsed. The person signs in again on its card; nothing is broken.",
-		"_LINK_UNREACHABLE": "no answer: its service does not answer at the moment. It may come back; do not promise it.",
-		"_LINK_REFUSED":     "refused: its service says no (not allowed, or asked too often). Trying again now does not help.",
-	} {
+	for suffix, words := range linkSentences {
 		if strings.HasSuffix(name, suffix) {
 			return words
 		}
@@ -1195,3 +1194,20 @@ func (p *Pack) Prefix(want string) (string, error) {
 var prefix = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
 var className = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// linkSentences: linkWords' five values that are news, by the end of the value's name.
+var linkSentences = map[string]string{
+	"_LINK_UNSET":       "not set up: something it needs is missing in this car (an address, an account). This is no fault; say that it is not set up.",
+	"_LINK_UNSIGNED":    "signed out: its sign-in has lapsed. The person signs in again on its card; nothing is broken.",
+	"_LINK_UNREACHABLE": "no answer: its service does not answer at the moment. It may come back; do not promise it.",
+	"_LINK_REFUSED":     "refused: its service says no (not allowed, or asked too often). Trying again now does not help.",
+}
+
+// linkSays: the same sentences: a log may have them.
+var linkSays = func() map[string]bool {
+	out := map[string]bool{}
+	for _, w := range linkSentences {
+		out[w] = true
+	}
+	return out
+}()

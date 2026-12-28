@@ -18,7 +18,7 @@ func (l *lines) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock();
 func (l *lines) String() string              { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
 
 // Each call of a plugin's tool is one line of her node's log (Theia's logger; bugs.md #14): which plugin and tool, the
-// names of what was asked and never their values, how it ended, how long it took, and the call's number.
+// names of what was asked and of a text its length alone, how it ended, how long it took, and the call's number.
 func TestEachToolCallIsALineOfHerLogWithItsValuesHeld(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
 	l, _ := radioLife(t, n)
@@ -34,7 +34,7 @@ func TestEachToolCallIsALineOfHerLogWithItsValuesHeld(t *testing.T) {
 	if len(out) != 2 {
 		t.Fatalf("%d lines:\n%s", len(out), got.String())
 	}
-	for _, want := range []string{"level=INFO", "call=1", "plugin=" + l.inst.Name, "tool=radio_play", "args=station", "values=[held]", "status=sent", "ms="} {
+	for _, want := range []string{"level=INFO", "call=1", "plugin=" + l.inst.Name, "tool=radio_play", "args=station", `values="{\"station\":\"[held 14]\"}"`, "status=sent", "ms="} {
 		if !strings.Contains(out[0], want) {
 			t.Errorf("no %q in %s", want, out[0])
 		}
@@ -61,7 +61,7 @@ func TestOnATestUnitTheValuesAreWrittenButPlacesAndSecrets(t *testing.T) {
 	l.a.Call(context.Background(), "radio_gone", map[string]any{"volume": 7, "destination": "Somewhere 1", "token": "t-0123",
 		"stop": map[string]any{"latitude": 1.5, "name": "a stop"}, "share": map[string]any{"email": "person@example.org", "account": "a-0042"}})
 	s := got.String()
-	for _, want := range []string{`Radio Paradise`, `\"volume\":7`, `\"destination\":\"[held]\"`, `\"token\":\"[held]\"`, `\"latitude\":\"[held]\"`, `\"name\":\"a stop\"`} {
+	for _, want := range []string{`Radio Paradise`, `\"volume\":7`, `\"destination\":\"[held 11]\"`, `\"token\":\"[held 6]\"`, `\"latitude\":\"[held]\"`, `\"name\":\"a stop\"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %s in\n%s", want, s)
 		}

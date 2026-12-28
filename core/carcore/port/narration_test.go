@@ -50,6 +50,7 @@ func TestHerRealTraceAsTheCardsSteps(t *testing.T) {
 	l, call, said, verdicts := gatedRadioWith(t, n, &core.Seats{Roles: map[string]string{"": core.Owner}})
 	k := l.a.cfg.Core
 	card := &narration.Card{Start: "s1", Title: l.a.Title}
+	rows := k.Log.Subscribe(4096) // as the card's node follows her log: on the disk the station's name is held
 	if got, _ := stepsOf(t, card, k); len(got) != 0 {
 		t.Fatalf("before anything was asked: %q", got)
 	}
@@ -76,6 +77,9 @@ func TestHerRealTraceAsTheCardsSteps(t *testing.T) {
 	var got []string
 	var all []*nr.NarrationStep
 	for end := time.Now().Add(3 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		for len(rows) > 0 {
+			card.Told(<-rows)
+		}
 		got, all = stepsOf(t, card, k)
 		if strings.Contains(strings.Join(got, "\n"), "what became of it|DONE") || time.Now().After(end) {
 			break

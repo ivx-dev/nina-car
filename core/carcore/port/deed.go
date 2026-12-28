@@ -23,6 +23,8 @@ import (
 	"github.com/nina-ai-dev/nina-core/tasks"
 
 	"github.com/perotheia/theia/go/limits"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
 )
 
 // stateWait bounds a look at a plugin's state: its handler only reads.
@@ -156,8 +158,9 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	defer cancel()
 	// a read is a row in her log too, as a deed's call is (revisor, s-9421bfa0 step 4, finding 1): what was asked
 	// with no rules asked is then on record, whoever marked it a read
+	began := time.Now()
 	err = l.ask(ctx, req, rep)
-	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.pack.Words(req.ProtoReflect()), "answer": l.pack.Words(rep), "error": says(err)})
+	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.message(req.ProtoReflect()), "answer": l.message(rep), "error": says(err), "ms": time.Since(began).Milliseconds()})
 	if err != nil {
 		return "failed", fmt.Sprintf("%s did not answer. Say so.", l.inst.Title)
 	}
@@ -186,7 +189,7 @@ func verbOf(p *Pack, t *Tool) string {
 func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.Carried, error) {
 	t := l.pack.Verbs[verb]
 	if t == nil {
-		return core.Carried{Status: "failed", Text: "it has no such deed"}, nil
+		return core.Carried{Status: "failed", Text: saysNoDeed}, nil
 	}
 	args := map[string]any{}
 	for k, v := range f {
@@ -225,8 +228,9 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	rep := dynamicpb.NewMessage(t.Op.Reply)
 	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
 	defer cancel()
+	began := time.Now()
 	err = l.ask(ctx, req, rep)
-	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": l.pack.Words(req.ProtoReflect()), "answer": l.pack.Words(rep), "error": says(err)})
+	l.a.log("call", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "request": l.message(req.ProtoReflect()), "answer": l.message(rep), "error": says(err), "ms": time.Since(began).Milliseconds()})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && t.Sent != nil { // it runs, and may have taken it: its state will tell
 			return core.Carried{Later: l.wait(t, thing)}, err
@@ -250,11 +254,12 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 	return core.Carried{Status: "sent", Text: l.pack.Words(rep), Later: l.wait(t, thing)}, nil
 }
 
+// says: an error as her log has it: a message that did not fit quotes the value (discreet.Error).
 func says(err error) string {
 	if err == nil {
 		return ""
 	}
-	return err.Error()
+	return discreet.Error(err.Error())
 }
 
 // wait keeps a deed until the plugin's state settles it. One look follows at once: the state may have changed between
@@ -371,7 +376,7 @@ func (l *life) goes(now map[string]bool) {
 // settles the deed that is open.
 func (l *life) took(n uint64, s protoreflect.Message, err error) {
 	if err != nil {
-		l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": err.Error()})
+		l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": says(err)})
 	} else {
 		if l.a.cfg.Know != nil {
 			l.a.cfg.Know(l.key(), l.inst.Title+" now: "+l.pack.Words(s))
@@ -401,7 +406,7 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		switch x := d.tool.Sent; {
 		case err != nil && d.due:
 			l.settle(d, nil)
-			said = append(said, func() { l.sayOver(d.tool, false, "it does not answer") })
+			said = append(said, func() { l.sayOver(d.tool, false, saysNoAnswer) })
 		case err != nil:
 		case part == nil && d.due: // its thing is not in the state any more
 			l.settle(d, nil)
@@ -412,11 +417,11 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		case x.Overtaken != nil && x.Overtaken.of(part):
 			// somebody's own act came after hers (a hand on the dial, a stop on the screen): a newer deed, a person's.
 			// Hers ends as not known and nothing is said, as when her own newer deed takes its place
-			l.settle(d, &core.Carried{Status: "unknown", Text: "overtaken by somebody's own act: " + l.pack.Words(part)})
+			l.settle(d, &core.Carried{Status: "unknown", Text: saysOvertaken + " " + l.pack.Words(part)})
 		case x.Unknown != nil && x.Unknown.of(part):
 			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
 			// not known, never failed, and she says once what is true
-			l.settle(d, &core.Carried{Status: "unknown", Text: "whether it came about cannot be seen: " + l.pack.Words(part)})
+			l.settle(d, &core.Carried{Status: "unknown", Text: saysUnseen + " " + l.pack.Words(part)})
 			said = append(said, func() { l.sayOver(d.tool, false, l.pack.Words(part)) })
 		case !x.While.of(part):
 			// what the person is owed for it is her core's to call (Late): with her wait (core.Config.SentWait) a
@@ -424,7 +429,7 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			why := x.Say != nil && part.Get(x.Say).Enum() != 0
 			l.settle(d, &core.Carried{Status: "failed", Text: l.pack.Words(part), Late: func() { l.sayProblem(part, why) }})
 		case d.due: // not a failure: a radio that waits for a phone call to end plays after it
-			l.settle(d, &core.Carried{Status: "unknown", Text: "it is still under way, and may yet happen"})
+			l.settle(d, &core.Carried{Status: "unknown", Text: saysUnderWay})
 			said = append(said, func() { l.sayOver(d.tool, true, l.pack.Words(part)) })
 		}
 	}
@@ -465,11 +470,11 @@ func (l *life) declare(s protoreflect.Message) {
 	for _, k := range now {
 		if !slices.Contains(was, k) {
 			if err := l.a.cfg.Core.PackageThing(l.inst.Name, k, l.pack.Things.Kind); err != nil {
-				l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": "a thing not declared: " + err.Error()})
+				l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": "a thing not declared: " + says(err)})
 			}
 		}
 	}
-	l.a.log("things", map[string]any{"plugin": l.inst.Name, "kind": l.pack.Things.Kind, "things": now, "twice": twice})
+	l.a.log("things", map[string]any{"plugin": l.inst.Name, "kind": l.pack.Things.Kind, "things": l.keys(now), "twice": l.keys(twice)})
 }
 
 // sayOver: a deed's time is over and it is neither seen to have happened nor to have failed. The person who asked
@@ -477,7 +482,7 @@ func (l *life) declare(s protoreflect.Message) {
 // ivx-controller's ruling of 24 December). under: its state is one that may still lead to it (a radio paused by the
 // car plays when the call is over); else its state could not be read. Both are a row in her log, and not the same one.
 func (l *life) sayOver(t *Tool, under bool, what string) {
-	l.a.log("over", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "under_way": under, "state": what})
+	l.a.log("over", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "under_way": under, "state": l.pack.textForLog(what, l.a.cfg.LogValues)})
 	if l.a.cfg.Say == nil {
 		return
 	}
@@ -495,7 +500,7 @@ func (l *life) sayOver(t *Tool, under bool, what string) {
 // read of the zone, (iii); it is finding 9's sibling). why: the tool's `say` field names a reason, and she gives it;
 // else she says that it did not come about and that no reason is given, and makes none up. This is its one place.
 func (l *life) sayProblem(s protoreflect.Message, why bool) {
-	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": l.pack.Words(s), "why": why})
+	l.a.log("say", map[string]any{"plugin": l.inst.Name, "state": l.message(s), "why": why})
 	if l.a.cfg.Say == nil {
 		return
 	}

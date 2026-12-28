@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
 	ivx "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/ivx_plugin"
 )
 
@@ -38,9 +38,9 @@ const (
 
 // Config is what her node needs of her.
 type Config struct {
-	// LogValues: her log's line of a tool's call writes what was asked, but for places and secrets (held). For a test
+	// LogValues: her logs have a plugin's values, but for places and secrets and what its log.yaml holds. For a test
 	// unit alone, whose data are invented (the emulator: meta-ivx-emu gives -log-values); false (the Pi, any car): every
-	// value is held (revisor's ruling, 28 December 2026, bugs.md #14).
+	// value is held that is not harmless by its declared type (held.go).
 	LogValues bool
 	Plugins   []string   // the folders of installed plugins, the image's first
 	Core      *core.Core // whose director is asked, and which runs a plugin's rules
@@ -76,6 +76,7 @@ type Agent struct {
 	plugins map[uint32]*plugin
 	served  map[uint32]*served // her own cards' nodes, in this process: no plugins to her
 	byTool  map[string]*plugin
+	logs    atomic.Pointer[packs] // held.go: what a log may have of each plugin's values
 	order   []uint32
 	loud    map[string]bool   // the plugins that sound
 	claimed map[uint32]string // each id's last attach as her log has it: the same one again is no new row
@@ -166,6 +167,7 @@ func (a *Agent) know(i Installed) (*plugin, error) {
 		}
 	}
 	p.inst, p.pack = i, pack
+	a.known(i, pack)
 	for _, t := range pack.Tools {
 		a.byTool[t.Name] = p
 	}
@@ -617,8 +619,8 @@ func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (sta
 	return status, text
 }
 
-// logCall: the call's line. What was asked is named, never its values: a place, a person, a number she was told are
-// the person's (held); her answer's words are not written either, only how it ended.
+// logCall: the call's line. What was asked is named, and written as far as a log may have it (held.go): a place, a
+// person, a number she was told are the person's (held); her answer's words are not written, only how it ended.
 func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, status string, took time.Duration) {
 	if a.calls == nil {
 		return
@@ -632,50 +634,13 @@ func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, sta
 	if status != "ok" && status != "sent" {
 		level = slog.LevelWarn
 	}
-	values := any("[held]")
-	if a.cfg.LogValues {
-		values = shown(args)
+	p, _ := a.packOf(tool)
+	values, err := json.Marshal(p.forLog("", asJSON(args), a.cfg.LogValues))
+	if err != nil {
+		values = []byte(discreet.Held)
 	}
 	a.calls.Log(context.Background(), level, "tool call", "call", id, "plugin", plugin, "tool", tool,
-		"args", strings.Join(names, ","), "values", values, "status", status, "ms", took.Milliseconds())
-}
-
-// heldField: a field whose value is a place, a secret or an account's address, held even where values are written.
-var heldField = regexp.MustCompile(`(?i)address|location|latitude|longitude|^lat$|^lon$|^lng$|coord|destination|route|place|street|city|` +
-	`postcode|zip|where|password|passphrase|secret|token|key|pin$|otp|code$|credential|cookie|e?mail|account|login|username`)
-
-// shown: what was asked, as written to her log where values are: places and secrets held, at any depth; JSON.
-func shown(args map[string]any) string {
-	var hold func(name string, v any) any
-	hold = func(name string, v any) any {
-		if name != "" && heldField.MatchString(name) {
-			return "[held]"
-		}
-		switch x := v.(type) {
-		case map[string]any:
-			out := make(map[string]any, len(x))
-			for k, e := range x {
-				out[k] = hold(k, e)
-			}
-			return out
-		case []any:
-			out := make([]any, len(x))
-			for i, e := range x {
-				out[i] = hold("", e)
-			}
-			return out
-		case string:
-			if utf8.RuneCountInString(x) > 200 {
-				return string([]rune(x)[:200]) + "…"
-			}
-		}
-		return v
-	}
-	b, err := json.Marshal(hold("", args))
-	if err != nil {
-		return "[held]"
-	}
-	return string(b)
+		"args", strings.Join(names, ","), "values", string(values), "status", status, "ms", took.Milliseconds())
 }
 
 func (a *Agent) call(ctx context.Context, tool string, args map[string]any) (status, text, plugin string) {
