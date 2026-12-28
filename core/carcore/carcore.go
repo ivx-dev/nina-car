@@ -151,7 +151,8 @@ type Options struct {
 	// by seat (loneseat.go). Not given (a car as it ships): every spoken word is the owner's.
 	LoneSeat bool
 	// LogValues: her logs have a plugin's values, but for places and secrets: a test unit's alone
-	// (port.Config.LogValues). Not given (the Pi, any car): every value held that is not harmless by its type.
+	// (port.Config.LogValues), and her events' file what was said. Not given (the Pi, any car): every value held that is
+	// not harmless by its type, and of the conversation the lengths alone.
 	LogValues bool
 }
 
@@ -244,7 +245,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, err
 	}
 	spotter := &spotterSeen{}
-	keeper := &discreet.Keeper{} // what of a plugin's values the disk may have
+	keeper := &discreet.Keeper{Talk: o.LogValues} // what of a plugin's values, and of what is said, the disk may have
 	writers := []io.Writer{keeper.Events(out), spotter}
 	if o.Events != nil {
 		writers = append(writers, o.Events)

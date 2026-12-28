@@ -51,3 +51,47 @@ func TestTheCarsLogAndEventsHoldAPluginsValues(t *testing.T) {
 		}
 	}
 }
+
+// What was said is in her events' file by its length alone: the name to be called is in the person's words, the number
+// a plugin gave in hers. CONTROL: a test unit (-log-values) has the conversation, and a plugin's notes held all the same.
+func TestTheCarsEventsHoldWhatWasSaid(t *testing.T) {
+	for _, unit := range []bool{false, true} {
+		home := carHome(t, "http://127.0.0.1:1", "")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + socket(t), Plugins: []string{installed(t, "The radio.")}, LogValues: unit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer car.Log.Close()
+		const who = "Ann Example +1-555-0101"
+		for ev, f := range map[string]map[string]any{
+			"heard":        {"seq": 1, "text": "Call " + who, "late": false},
+			"turn":         {"turn": 1, "text": "Call " + who, "context": "(the person heard only: " + who + ")"},
+			"reply_done":   {"said": "I am calling " + who, "total_s": 1.5},
+			"ears_refusal": {"text": who},
+			"not_yet_made": {"a_new_name": who, "list": []string{who}}, // an event of a later dialogue
+			"mind_error":   {"err": "dial tcp: no route to host"},
+			"note_queued":  {"level": "important", "text": "Bob Sample rings"},
+		} {
+			car.D.Log(ev, f)
+		}
+		b, err := os.ReadFile(EventsPath(home))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := string(b)
+		if n := strings.Count(file, "Ann Example"); (n == 0) == unit {
+			t.Errorf("a test unit %v: the name is written %d times:\n%s", unit, n, file)
+		}
+		if strings.Contains(file, "Bob Sample") {
+			t.Errorf("a test unit %v: a note's words are written:\n%s", unit, file)
+		}
+		if !strings.Contains(file, "dial tcp: no route to host") || !strings.Contains(file, `"level":"important"`) {
+			t.Errorf("a test unit %v: what finds a fault is gone:\n%s", unit, file)
+		}
+		if !unit && !strings.Contains(file, `"said":"[held 36]"`) {
+			t.Errorf("how long her answer was is gone:\n%s", file)
+		}
+	}
+}

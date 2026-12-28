@@ -62,7 +62,12 @@ type Fields interface {
 }
 
 // Keeper is what her log and her events' file ask. Until Ask is given one, every value is held.
-type Keeper struct{ fields atomic.Pointer[Fields] }
+type Keeper struct {
+	fields atomic.Pointer[Fields]
+	// Talk: her events' file has the words of the conversation: a test unit's alone (-log-values). Else they are held:
+	// a name she was asked to call is in what the person said, and a number a plugin gave is in what she answered.
+	Talk bool
+}
 
 func (k *Keeper) Ask(f Fields) { k.fields.Store(&f) }
 
@@ -196,7 +201,7 @@ func (k *Keeper) args(tool string, args map[string]any) map[string]any {
 	return hold(args, "", ownCall).(map[string]any)
 }
 
-// Events is w with every event of her dialogue's that carries a tool's values held.
+// Events is w with a tool's values and the words of the conversation held in every event of her dialogue's.
 func (k *Keeper) Events(w io.Writer) io.Writer { return &events{k, w} }
 
 type events struct {
@@ -236,8 +241,19 @@ func (k *Keeper) event(line string) string {
 		d = out
 	case note || strings.HasPrefix(ev, "note_") || ev == "card": // what her port and her core have her say, a question's words
 		d = hold(d, "", eventRow).(map[string]any)
-	default:
+	case settingsOf[ev]:
 		return line
+	default:
+		if k.Talk {
+			return line
+		}
+		out := hold(d, "", talkRow).(map[string]any)
+		for _, e := range []string{"err", "error", "move_err", "adopt_err"} { // of the network, a device, a model: not of a call
+			if v, is := d[e]; is {
+				out[e] = v
+			}
+		}
+		d = out
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
@@ -248,6 +264,14 @@ func (k *Keeper) event(line string) string {
 
 // eventRow: the names in her dialogue's events whose text is the dialogue's own.
 var eventRow = names(`ev name turn call id key kind level status check outcome reason act generation domain member state`)
+
+// talkRow: the names in her dialogue's other events whose text is no word of the conversation: which model, which
+// device, why. What is not named here is held, and its length stays.
+var talkRow = names(`ev name names turn call id key kind level status mode why by from to floor model mind ears next engine
+	label word threshold source chip config addr grpc action event voice left state instead reason vocab`)
+
+// settingsOf: events of her own settings, with nobody's words.
+var settingsOf = names(`prefs personas bubble`)
 
 func object(s string) (d map[string]any, ok bool) {
 	r := json.NewDecoder(bytes.NewReader([]byte(s)))
