@@ -81,6 +81,14 @@ so she asks for it before her first word, and the music goes down while she spea
 
 `nina-car-try -ask "play some jazz"` types to her with her own model, and prints what she calls and says.
 
+## Who stands in for her
+
+The persons of Nina Live are the car's too, by themselves: `-personas DIR` names the folder `personas/` of
+[nina-plugins](https://github.com/nina-ai-dev/nina-plugins) as it is, and each one in it can be chosen on her settings
+page, with its character, its voice, its moods where they run, its face and its own wake word. No name of one is in this
+repository. The commit an image takes is `PIN_NINA_PLUGINS` in `.github/workflows/ci.yml`; the tests take every person of it,
+so one that the car cannot take fails there by name.
+
 ## Her rules in the car
 
 `-rules DIR` names where the image keeps her personality (nina-car-personality-plugin). Her core opens its whole

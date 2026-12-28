@@ -1,5 +1,5 @@
 // Package personapack makes a persona package for the car from a persona plugin's folder (nina-plugins personas/
-// persona-NAME): data only, its wake word left out (the car has no local spotter, and a model is not data), and
+// persona-NAME): data only, its wake word left out (a model is not data; without it only a hand wakes the persona: PACKAGE.md), and
 // nothing that is not one of the files below. The marketplace's first data package (s-8e88dea6 step 2, a proposal for
 // s-95a9fc30): see PACKAGE.md beside this file.
 package personapack

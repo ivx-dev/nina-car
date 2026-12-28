@@ -4,6 +4,12 @@
 `nina-car-persona-pack ID SRC DST` (ID: its number in IVX's ledger, written into the manifest) from a persona plugin of nina-plugins (`personas/persona-NAME`). Read by nina-car-core
 (`-personas DIRS`, `carcore/personas.go`).
 
+**Since 26 December 2026 the car hears the name itself** (`carcore/wake.go`), so a package without `wake/` is a persona
+that only a hand can wake; the reasons below for leaving it out are of before that. The other road needs no package and
+no number for each: the car takes nina-plugins' folder `personas/` as it is, at the commit `PIN_NINA_PLUGINS` of
+`.github/workflows/ci.yml`, wake words with it, and names it with `-personas` (`carcore/personas.go`). Which of the two an
+image takes is not decided here.
+
 ## What it is
 
 A persona stands in for Nina for a while: another face, voice and character. Her rules underneath stay her default

@@ -124,14 +124,19 @@ func TestWhatACarPackageDoesNotHoldIsRefused(t *testing.T) {
 	}
 }
 
-// The five listed personas as nina-plugins has them (NINA_PLUGINS: its checkout), each a car package that loads.
+// Every listed persona as nina-plugins has it (NINA_PLUGINS: its checkout), each a car package that loads.
 func TestTheListedPersonasPack(t *testing.T) {
 	root := os.Getenv("NINA_PLUGINS")
 	if root == "" {
 		t.Skip("NINA_PLUGINS (a nina-plugins checkout) not set")
 	}
-	for _, n := range []string{"elio", "juliette", "silas", "solenne", "teodor"} {
-		m, err := Make(filepath.Join(root, "personas", "persona-"+n), filepath.Join(t.TempDir(), n), 7)
+	all, _ := filepath.Glob(filepath.Join(root, "personas", "persona-*"))
+	if len(all) == 0 {
+		t.Fatalf("none in %s", root)
+	}
+	for _, src := range all {
+		n := filepath.Base(src)
+		m, err := Make(src, filepath.Join(t.TempDir(), n), 7)
 		if err != nil {
 			t.Errorf("%s: %v", n, err)
 			continue

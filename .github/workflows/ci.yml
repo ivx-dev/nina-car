@@ -41,6 +41,8 @@ env:
   PIN_CAR_PERSONALITY: 7b87908c463834fcc3e06e9643b5b0b23957df84
   PIN_NARRATIVES: 06eacc96d6400cbac3883b7784d6c29e65d5fbb2
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
+  # Nina Live's persons, the car's too: nina-plugins, its folder personas/ as it is (core/carcore/personas.go)
+  PIN_NINA_PLUGINS: 169b1f0f93a3055a06e214272c8911c0de8c84a4
 
   # those of port's tests that know nothing of the stand-in's stations and times
   # by their whole names: a test added later whose name holds one of these words is not run here by chance
@@ -61,9 +63,9 @@ jobs:
         with: {repository: nina-ai-dev/nina-narratives, ref: '${{ env.PIN_NARRATIVES }}', path: deps/nina-narratives}
       - uses: actions/checkout@v4
         with: {repository: nina-ai-dev/nina-personality-plugin, ref: '${{ env.PIN_LIVE_PERSONALITY }}', path: deps/nina-personality-plugin}
-      # the five listed personas, for the packer's test of them (NINA_PLUGINS): it was skipped here for want of this
+      # Nina Live's personas, for the tests of every one of them (NINA_PLUGINS)
       - uses: actions/checkout@v4
-        with: {repository: nina-ai-dev/nina-plugins, ref: main, path: deps/nina-plugins}
+        with: {repository: nina-ai-dev/nina-plugins, ref: '${{ env.PIN_NINA_PLUGINS }}', path: deps/nina-plugins}
       - uses: actions/setup-go@v5
         with: {go-version-file: core/go.mod, cache-dependency-path: core/go.sum}
       - name: libmetis_rt

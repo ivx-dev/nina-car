@@ -1,8 +1,10 @@
 package carcore
 
 // Who is here in the car (s-8e88dea6 step 2): Nina, or one of the persona packages installed for the car standing in for
-// her a while. A persona package is data only: persona.yaml, persona.md (its character), temperament.yaml, its faces'
-// frames; no wake word (the car has no local spotter) and no module. Its character becomes her system prompt with the
+// her a while. A persona is Nina Live's own, as nina-plugins has it (its folder personas/, each a persona-NAME), read as
+// it is: persona.yaml, persona.md (its character), temperament.yaml, its faces' frames, and its wake word; no module.
+// No name of one is in the car's code: a persona added in Nina Live is here with the next nina-plugins the car takes
+// (TestEveryPersonaOfNinaLiveIsOneOfTheCars, PIN_NINA_PLUGINS). Its character becomes her system prompt with the
 // car's own rules under it (standin.md); its voice is a name her voice model speaks; her rules underneath stay her
 // default personality's (s-3e1e6e3d), whoever stands in.
 //
@@ -27,6 +29,7 @@ package carcore
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/nina-ai-dev/nina-core/prompts"
 	"os"
@@ -65,6 +68,7 @@ type personaDialogue interface {
 	SetPersona(system string, names []string, voice string) error
 	SetVoiceName(voice string) error
 	SetOthers(names []string)
+	SetWakeWord(model, label string, threshold float64) error // model "": her config's own
 	Log(kind string, f map[string]any)
 }
 
@@ -341,8 +345,27 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 		}
 	}
 	h.d.SetOthers(others)
+	h.wake(b)
 	h.temper(b)
 	return nil
+}
+
+// wake: the name she is woken by in the car itself is that of who is here (wake.go: before it nothing she hears leaves
+// the car, so one whose name nothing listens for could be woken by hand alone). Nina's is her config's. A stand-in with
+// no word of its own, or one that does not load: Nina's again, said in her log; who is here does not depend on it.
+func (h *personaHost) wake(b *personas.Bundle) {
+	var err error
+	if b.StandsIn {
+		if w := b.WakeWord; w == nil {
+			err = errors.New("none in its package")
+		} else if err = h.d.SetWakeWord(w.Model, strings.ToUpper(b.Name), w.Threshold); err == nil {
+			return
+		}
+		h.d.Log("persona_error", map[string]any{"name": b.Name, "err": "its wake word: " + err.Error(), "instead": "Nina's"})
+	}
+	if err := h.d.SetWakeWord("", "", 0); err != nil {
+		h.d.Log("persona_error", map[string]any{"name": "nina", "err": "her wake word: " + err.Error()})
+	}
 }
 
 // start applies the kept choice (one that no longer loads: Nina, said in her log) and publishes who can be here.

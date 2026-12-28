@@ -24,6 +24,8 @@ type fakeDialogue struct {
 	kinds         []string
 	fail          error
 	voiced        int // how often a voice alone was set
+	wakes         []string
+	noWake        string // a model that does not load
 }
 
 func (f *fakeDialogue) SetPersona(system string, names []string, voice string) error {
@@ -44,6 +46,13 @@ func (f *fakeDialogue) SetVoiceName(voice string) error {
 	return nil
 }
 func (f *fakeDialogue) SetOthers(names []string) { f.others = names }
+func (f *fakeDialogue) SetWakeWord(model, label string, threshold float64) error {
+	if model != "" && filepath.Base(model) == f.noWake {
+		return errors.New("no model")
+	}
+	f.wakes = append(f.wakes, fmt.Sprintf("%s %s %v", filepath.Base(model), label, threshold))
+	return nil
+}
 func (f *fakeDialogue) Log(kind string, m map[string]any) {
 	f.kinds, f.logs = append(f.kinds, kind), append(f.logs, m)
 }
@@ -58,7 +67,7 @@ func (f *fakeDialogue) last(kind string) map[string]any {
 	return nil
 }
 
-// persona: a small persona package as the car installs it (no wake word), under root; character may hold slots.
+// persona: a small persona as the car reads it (no wake word: withWake), under root; character may hold slots.
 func persona(t *testing.T, root, name, said, voice, character string, attires bool) string {
 	t.Helper()
 	d := filepath.Join(root, "persona-"+name)
@@ -670,4 +679,118 @@ func TestNinaComesBackInHerOwnVoiceAfterAStartWithAStandInHere(t *testing.T) {
 	if h3.Action("persona", "nina"); d3.voice != "Kore" {
 		t.Errorf("CONTROL: Nina's voice before anyone stood in %q, not her prefs' Kore", d3.voice)
 	}
+}
+
+// withWake gives a persona a wake word as nina-plugins has it.
+func withWake(t *testing.T, dir, name string) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(dir, "wake"), 0o755)
+	os.WriteFile(filepath.Join(dir, "wake", "wake.yaml"), []byte("model: "+name+".onnx\nthreshold: 0.95\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "wake", name+".onnx"), []byte("x"), 0o644)
+	f, err := os.OpenFile(filepath.Join(dir, "persona.yaml"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	f.WriteString("wake: wake/wake.yaml\n")
+}
+
+// Whoever is here is woken by its own name: in the car nothing else hears it. Nina again: her config's word; one with
+// none, or whose does not load: hers too, and her log says so.
+func TestWhoIsHereIsWokenByItsOwnName(t *testing.T) {
+	root := t.TempDir()
+	withWake(t, persona(t, root, "ada", "Ada", "Kore", "# Ada\n", false), "ada")
+	withWake(t, persona(t, root, "bo", "Bo", "Puck", "# Bo\n", false), "bo")
+	persona(t, root, "cy", "Cy", "Orus", "# Cy\n", false)
+	d := &fakeDialogue{noWake: "bo.onnx"}
+	h, _ := host(t, d, core.Owner, root)
+	h.start()
+	if len(d.wakes) != 0 {
+		t.Errorf("at a start with Nina here her config's word is touched: %v", d.wakes)
+	}
+	for _, c := range []struct{ who, wake, said string }{
+		{"ada", "ada.onnx ADA 0.95", ""}, {"nina", ".  0", ""}, {"ada", "ada.onnx ADA 0.95", ""},
+		{"bo", ".  0", "its wake word: no model"}, {"ada", "ada.onnx ADA 0.95", ""}, {"cy", ".  0", "its wake word: none in its package"},
+	} {
+		d.kinds, d.logs = nil, nil
+		if _, err := h.Action("persona", c.who); err != nil {
+			t.Fatalf("%s: %v", c.who, err)
+		}
+		if got := append([]string{"nothing"}, d.wakes...)[len(d.wakes)]; got != c.wake {
+			t.Errorf("%s is woken by %q, not %q", c.who, got, c.wake)
+		}
+		said, _ := d.last("persona_error")["err"].(string)
+		if said != c.said {
+			t.Errorf("%s: her log says %q, not %q", c.who, said, c.said)
+		}
+	}
+	// kept across her starts: who was here is woken by its own name from the first moment
+	h.Action("persona", "ada")
+	d2 := &fakeDialogue{}
+	h2 := newPersonaHost(d2, h.asksAs, "You are Nina.", nil, h.path, []string{root}, "")
+	h2.start()
+	if strings.Join(d2.wakes, "|") != "ada.onnx ADA 0.95" {
+		t.Errorf("after her start: %v", d2.wakes)
+	}
+}
+
+// Every persona of Nina Live (NINA_PLUGINS: a nina-plugins checkout, its folder personas/ as it is) is one of the
+// car's, by itself: found with no list of names, a character whose slots the car has words for, a voice her model has,
+// its own wake word, a credit, and in every attire the six frames in the one shape her view's rule is made for (4:5,
+// ivx-hmi nina-qt FaceView). One added there that the car cannot take fails here by name, before a car has it.
+func TestEveryPersonaOfNinaLiveIsOneOfTheCars(t *testing.T) {
+	root := os.Getenv("NINA_PLUGINS")
+	if root == "" {
+		t.Skip("NINA_PLUGINS (a nina-plugins checkout) not set")
+	}
+	root = filepath.Join(root, "personas")
+	dirs, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &fakeDialogue{}
+	h, _ := host(t, d, core.Owner, root)
+	for _, e := range h.reg.Errors {
+		t.Error(e)
+	}
+	all := h.reg.List()[1:]
+	if len(all) == 0 || len(all) != len(dirs) {
+		t.Fatalf("%d of the %d folders of %s", len(all), len(dirs), root)
+	}
+	for _, b := range all {
+		if _, err := h.Action("persona", b.Name); err != nil {
+			t.Errorf("%s: %v", b.Name, err)
+			continue
+		}
+		if e := d.last("persona_error"); e != nil {
+			t.Errorf("%s: %v", b.Name, e)
+			d.kinds, d.logs = nil, nil
+		}
+		if !oneOf(dialogue.LiveVoices, d.voice) || b.Credit == "" {
+			t.Errorf("%s: voice %q, credit %q", b.Name, d.voice, b.Credit)
+		}
+		for _, a := range append(b.AttireNames(), "") {
+			for _, f := range personas.Frames {
+				p, ok := b.FrameOf(a, f)
+				if !ok {
+					t.Errorf("%s %s: no frame %s", b.Name, a, f)
+				} else if w, h, err := webpSize(p); err != nil || w*5-h*4 > 5 || h*4-w*5 > 5 {
+					t.Errorf("%s %s %s: %dx%d, not 4:5 (%v)", b.Name, a, f, w, h, err)
+				}
+			}
+		}
+		t.Logf("%s %s: attires %v, woken by %s", b.Name, b.Version, b.AttireNames(), append([]string{"nothing"}, d.wakes...)[len(d.wakes)])
+	}
+}
+
+// webpSize: a lossy WebP's size, from its first frame's header.
+func webpSize(path string) (w, h int, err error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(b) < 30 || string(b[8:16]) != "WEBPVP8 " {
+		return 0, 0, errors.New("not a plain lossy WebP")
+	}
+	return int(b[26]) | int(b[27]&0x3f)<<8, int(b[28]) | int(b[29]&0x3f)<<8, nil
 }
