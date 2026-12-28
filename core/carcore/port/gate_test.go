@@ -449,7 +449,7 @@ func TestAPackRefusedAtLoadIsToldAtItsAttach(t *testing.T) {
 // act on; any other fault says only that it has one.
 func TestAPackThatCannotBeReadIsRefusedInOneWay(t *testing.T) {
 	for _, c := range []struct{ name, old, new, say, long string }{
-		{"a newer form", "form: 2", "form: 3", "Nina cannot read its part for her: made for a newer Nina (form 3, she reads up to 2).", "made for a newer Nina"},
+		{"a newer form", "form: 2", "form: 4", "Nina cannot read its part for her: made for a newer Nina (form 4, she reads up to 3).", "made for a newer Nina"},
 		{"a key she does not know", "form: 2", "form: 2\nshiny: true", sayFault, "shiny"},
 	} {
 		root := filepath.Dir(changed(t, "nina/tools.yaml", c.old, c.new))

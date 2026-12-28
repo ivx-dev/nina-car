@@ -154,17 +154,55 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 		return card.Call(ctx, with)
 	}
 	rep := dynamicpb.NewMessage(t.Op.Reply)
-	ctx, cancel := context.WithTimeout(ctx, t.Deadline)
-	defer cancel()
 	// a read is a row in her log too, as a deed's call is (revisor, s-9421bfa0 step 4, finding 1): what was asked
 	// with no rules asked is then on record, whoever marked it a read
 	began := time.Now()
-	err = l.ask(ctx, req, rep)
+	err = l.answer(ctx, t, req, rep)
 	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.message(req.ProtoReflect()), "answer": l.message(rep), "error": says(err), "ms": time.Since(began).Milliseconds()})
-	if err != nil {
+	switch {
+	case errors.Is(err, errNotThere):
+		return "failed", fmt.Sprintf("%s did not have the answer in time. Say so.", l.inst.Title)
+	case err != nil:
 		return "failed", fmt.Sprintf("%s did not answer. Say so.", l.inst.Title)
 	}
 	return "ok", l.pack.Words(rep)
+}
+
+// againEvery: between two calls of a read whose answer is not there yet.
+const againEvery = 250 * time.Millisecond
+
+var errNotThere = errors.New("the answer was not there in time")
+
+// answer asks once; and where the answer says "not there yet" (Again) the same again, until it is there, its time is over,
+// the person's turn is cut (ctx: a stop word, a barge-in), or the plugin's process is gone. Each call of her voice has a
+// goroutine of its own (fsttm-live dispatch), and nothing is locked here: whoever waits is this call alone.
+func (l *life) answer(ctx context.Context, t *Tool, req proto.Message, rep *dynamicpb.Message) error {
+	if t.Again == nil {
+		one, cancel := context.WithTimeout(ctx, t.Deadline)
+		defer cancel()
+		return l.ask(one, req, rep)
+	}
+	all, cancel := context.WithTimeoutCause(ctx, t.Again.Within, errNotThere)
+	defer cancel()
+	for {
+		proto.Reset(rep)
+		one, cancel := context.WithTimeout(all, t.Deadline)
+		err := l.ask(one, req, rep)
+		cancel()
+		if all.Err() != nil && (err != nil || t.Again.While.of(rep)) {
+			return context.Cause(all)
+		}
+		if err != nil || !t.Again.While.of(rep) {
+			return err
+		}
+		select {
+		case <-all.Done():
+			return context.Cause(all)
+		case <-l.ctx.Done():
+			return errors.New("its process is gone")
+		case <-time.After(againEvery):
+		}
+	}
 }
 
 func (l *life) card() (tasks.Tool, bool) {

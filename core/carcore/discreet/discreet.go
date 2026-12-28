@@ -34,7 +34,7 @@ const Held = "[held]"
 // message that did not fit quotes the value.
 var plainErrors = []string{
 	"context deadline exceeded", "context canceled", "peer disconnected", "field longer than its fixed size",
-	"ontolink: the director failed", "no module to ask", "no module to tell", "its delegate panicked",
+	"ontolink: the director failed", "no module to ask", "no module to tell", "its delegate panicked", "the answer was not there in time", "its process is gone",
 }
 
 // Error: an error's words as they are written: the plain sentences found in them, and how long the whole was.

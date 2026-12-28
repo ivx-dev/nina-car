@@ -193,6 +193,9 @@ any plugin is compiled into her.
   she runs she has the tools at once, and its text when she next falls asleep, because a new prompt ends a conversation.
 - A tool is an operation of the plugin's own interface. She makes the typed request from `nina/messages.binpb`.
 - A deed is asked of her director, then of the plugin's own rules on its state of that moment, and then called once.
+- A read whose answer is "not there yet" (a search that is out) is called again by her core, not by her model, until the
+  answer is there: `again: {while: {phase: [SOME_ASKING]}, within_ms: 20000}` on the tool, in a pack of `form: 3`. It ends
+  when that time is over, when the person cuts her turn, and when the plugin's process ends.
 - An answer "started" is not the end: the plugin's state settles the deed. She reads it when the plugin says that it
   changed, and once more when the tool's `within_ms` is over.
 - When its process ends, a call that is out and a deed that is only sent end as not known. Its tools stay hers and say

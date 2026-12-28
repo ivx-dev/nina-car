@@ -32,10 +32,11 @@ import (
 )
 
 const (
-	maxPrompt   = 2048            // bytes of prompt.md
-	maxDeadline = 3 * time.Second // of a call; a handler that needs longer answers "started" (her core's CarryWait)
-	maxWithin   = time.Minute     // until a deed only sent must be settled
-	maxAnswer   = 16 << 10        // of an answer, to her model
+	maxPrompt   = 2048             // bytes of prompt.md
+	maxDeadline = 3 * time.Second  // of a call; a handler that needs longer answers "started" (her core's CarryWait)
+	maxWithin   = time.Minute      // until a deed only sent must be settled
+	maxAgain    = 30 * time.Second // that a read may be asked again and again (her voice gives a tool 45 s)
+	maxAnswer   = 16 << 10         // of an answer, to her model
 	reasonEnum  = "system_ivx_plugin.PluginReason"
 	stampType   = "system_ivx_plugin.PluginStamp"
 	reasonOK    = "PLUGIN_OK"
@@ -91,6 +92,8 @@ type Tool struct {
 	Read              bool // it only answers: nobody is asked
 	Deadline          time.Duration
 	Sent              *Sent // the answer is not the end of it
+	// Again: a read whose answer is not there yet (nil: its first answer is its answer).
+	Again *Again
 	// About: for a plugin that only reads, the class of hers this tool reads (tools.yaml's about:, on the tool or at
 	// the top for all; "" none said). No permission and no deed: it lets nothing be done.
 	About string
@@ -127,7 +130,8 @@ type fieldSays struct {
 //	1  the form before the line (a pack without `form:`)
 //	2  form:, about:, things: {field, key, kind}, thing:, sent.unknown, sent.overtaken; the node's word of its
 //	   model covers bounds.options
-const Form = 2
+//	3  again: {while, within_ms}, on a tool that only reads
+const Form = 3
 
 // Sent: how the plugin's state settles a deed that was only sent. In OK it happened; in Unknown (nil: none) whether it
 // happened cannot be seen (the car did not report it in time); in Overtaken (nil: none) somebody's own act came after
@@ -139,6 +143,15 @@ type Sent struct {
 	While, OK, Unknown, Overtaken match
 	Within                        time.Duration
 	Say                           protoreflect.FieldDescriptor
+}
+
+// Again: the answers of a read that say "not there yet": enum fields of its reply (tools.yaml's again: {while,
+// within_ms}). No handler of a plugin waits for the network, so a search or a route answers at once that it is out, and
+// the same request a moment later has the answer. Asking again is this port's, never her model's: a model that forgets
+// it, or tells the person half of it, is no answer. Within: how long at most, from the first call.
+type Again struct {
+	While  match
+	Within time.Duration
 }
 
 // match: enum fields of the state and the values they may have, all of them.
@@ -186,6 +199,10 @@ type toolsFile struct {
 			WithinMS  int                 `yaml:"within_ms"`
 			Say       string              `yaml:"say"`
 		} `yaml:"sent"`
+		Again *struct {
+			While    map[string][]string `yaml:"while"`
+			WithinMS int                 `yaml:"within_ms"`
+		} `yaml:"again"`
 	} `yaml:"tools"`
 }
 
@@ -515,6 +532,18 @@ func ReadPack(dir string) (*Pack, error) {
 				if x.Sent.Say = enumField(on, s.Say); x.Sent.Say == nil {
 					no("%s: sent.say: %s has no enum field %q", x.Name, whose(on, p), s.Say)
 				}
+			}
+		}
+		if g := y.Again; g != nil {
+			if p.Form < 3 { // no pack without a form had it: nothing to be lenient about
+				no("%s: again is of form 3, and the pack says form %d", x.Name, p.Form)
+			}
+			if !x.Read {
+				no("%s: again: is for a tool that only reads: a deed is never made twice", x.Name)
+			}
+			x.Again = &Again{While: matches(x.Name+": again.while", x.Op.Reply, g.While), Within: time.Duration(g.WithinMS) * time.Millisecond}
+			if x.Again.Within <= x.Deadline || x.Again.Within > maxAgain {
+				no("%s: again.within_ms more than its deadline_ms, to %d", x.Name, maxAgain.Milliseconds())
 			}
 		}
 		p.Tools, p.byName[x.Name] = append(p.Tools, x), x
