@@ -128,7 +128,11 @@ func oneOf(xs []string, x string) bool {
 
 // personaRoots: where the persons are. given: the folders that -personas names, taken as they are (a desktop's, a
 // test's). installed: the folders of the car's plugins, the image's first; there each persona-NAME is checked.
-type personaRoots struct{ given, installed []string }
+// off: whether the installed plugin of this name is switched off (nil: none is): then it is nobody's folder here.
+type personaRoots struct {
+	given, installed []string
+	off              func(name string) bool
+}
 
 type personaHost struct {
 	mu      sync.Mutex
@@ -228,6 +232,9 @@ func personaDirs(roots []string) []string {
 func (r personaRoots) folders() (given, installed []string) {
 	for _, root := range r.installed {
 		found, _ := filepath.Glob(filepath.Join(root, "persona-*"))
+		if r.off != nil {
+			found = slices.DeleteFunc(found, func(dir string) bool { return r.off(filepath.Base(dir)) })
+		}
 		installed = append(installed, found...) // by name within one root
 	}
 	return personaDirs(r.given), installed
@@ -300,7 +307,7 @@ func (r personaRoots) read() (*personas.Registry, []string) {
 	return reg, append(why, reg.Errors...)
 }
 
-// follow: a person installed, updated or removed while she runs.
+// follow: a person installed, updated, removed, switched off or on while she runs.
 func (h *personaHost) follow(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -347,7 +354,7 @@ func (h *personaHost) read(looks map[string]string) {
 	h.looks, h.reg, h.why = looks, reg, why
 }
 
-// settle: whoever was chosen is here, as its package is now; one that is not installed or cannot be: Nina, said in her
+// settle: whoever was chosen is here, as its package is now; one that is not installed, is switched off or cannot be: Nina, said in her
 // log, and the choice stays. Whoever is here already is not touched.
 func (h *personaHost) settle() {
 	b, err := h.reg.Get(h.k.Active)

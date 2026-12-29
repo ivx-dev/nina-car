@@ -531,7 +531,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// view and core/unsaid.go: her log's row, her panel's event "unsaid", Core.Unsaid): whether her mind is reached
 	// is her dialogue's status, which her core does not know. With Options.Notices they go to the car's notices.
 	k.View.Reached = func() bool { return d.Status().Unreachable == "" }
-	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), personaRoots{given: o.Personas, installed: o.Plugins}, d.Prefs().VoiceName)
+	persons := personaRoots{given: o.Personas, installed: o.Plugins}
+	if agent != nil {
+		persons.off = agent.Off // as IVI Core says it
+	}
+	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), persons, d.Prefs().VoiceName)
 	if moods { // a stand-in's own temperament while it stands in, and a mood held (personas.go)
 		who.runMoods(k, temperament)
 	}

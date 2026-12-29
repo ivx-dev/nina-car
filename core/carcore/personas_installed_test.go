@@ -119,6 +119,43 @@ func TestAPersonIsInstalledAndRemovedWhileSheRuns(t *testing.T) {
 	expects(t, d2, "Nina chosen", "nina", "nina,juliette", "")
 }
 
+// Switched off, the one who is here gives way to Nina and nobody can choose that one; the choice stays, and switched on
+// again that one is here again: all of it at the looks of follow, within two of them.
+func TestAPersonIsSwitchedOffAndOn(t *testing.T) {
+	root, path, d := t.TempDir(), filepath.Join(t.TempDir(), "persona.json"), &fakeDialogue{}
+	installs(t, root, "elio", "Elio", "Enceladus")
+	installs(t, root, "juliette", "Juliette", "Laomedeia")
+	off := ""
+	h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina.", nil, path,
+		personaRoots{installed: []string{root}, off: func(name string) bool { return name == off }}, "Kore")
+	h.start()
+	if _, err := h.Action("persona", "elio"); err != nil {
+		t.Fatal(err)
+	}
+	var last map[string]string
+	twice := func() { last = h.lookAgain(h.lookAgain(last)) }
+	twice()
+	off = "persona-juliette"
+	twice()
+	expects(t, d, "another is off", "elio", "nina,elio", "")
+	off = "persona-elio"
+	twice()
+	expects(t, d, "off", "nina", "nina,juliette", "elio")
+	if d.voice != "Kore" || keptAt(t, path).Active != "elio" {
+		t.Fatalf("Nina speaks as %q, and the choice is %q", d.voice, keptAt(t, path).Active)
+	}
+	if _, err := h.Action("persona", "elio"); err == nil {
+		t.Error("one who is off is chosen")
+	}
+	expects(t, d, "asked for while off", "nina", "nina,juliette", "elio")
+	off = ""
+	twice()
+	expects(t, d, "on again", "elio", "nina,elio,juliette", "")
+	if d.voice != "Enceladus" {
+		t.Fatalf("on again he speaks as %q", d.voice)
+	}
+}
+
 // An update of the one who is here comes at once: the character and the wake word as they are now. Broken by it: Nina, until
 // a good one comes.
 func TestAnUpdateOfWhoIsHereComesAtOnce(t *testing.T) {

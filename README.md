@@ -217,6 +217,7 @@ any plugin is compiled into her.
 - A plugin that a person switched off in Settings is not there for her: no tool of it is offered, her prompt has nothing of
   it, and a call that comes all the same is told that it is off. She asks IVI Core for that (`CarPluginsNow`, state `off`)
   and keeps nothing of it (`port/switched.go`). Her prompt follows at once when she sleeps, else when she next falls asleep.
+  A person who is switched off cannot be here: Nina is, the choice stays, and switched on again that person is back.
 
 The messages every plugin, IVI Core and Nina share are the package `system.ivx_plugin`, and Nina's node is
 `system.nina_port`. The one source of both is `manifests/` in the repository ivx, and nothing here keeps a copy:
