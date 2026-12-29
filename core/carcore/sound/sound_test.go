@@ -68,6 +68,9 @@ type audiod struct {
 	capQuiet bool   // RequestCapture is not answered at all
 	capLate  bool   // answered with a route, and no grant follows by itself
 	route    int    // the newest route given
+	// what plays, for EndMedia (endmedia_test.go); conns: how many connections she made
+	playing, conns, lease int
+	endNo                 string // EndMedia's refusal; "": answered
 }
 
 func (a *audiod) seen() string { a.mu.Lock(); defer a.mu.Unlock(); return strings.Join(a.got, " ") }
@@ -81,75 +84,96 @@ func serve(t *testing.T, no string) *audiod {
 	a := &audiod{l: l, no: no}
 	t.Cleanup(func() { l.Close() })
 	go func() {
-		lease := 0
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
+			// as ivx-audiod's port: one connection of a caller; a second throws out the first, and its leases with it
+			// (Port::accept "replaced", clientGone)
 			a.mu.Lock()
-			a.conn = c
-			a.mu.Unlock()
-			fmt.Fprint(c, `{"event": "Hello", "version": 1, "epoch": "4151182346071785", "client": "nina"}`)
-			for buf := make([]byte, 4096); ; {
-				n, err := c.Read(buf)
-				if err != nil || n == 0 {
-					break
-				}
-				var p packet
-				json.Unmarshal(buf[:n], &p)
-				a.mu.Lock()
-				a.got = append(a.got, strings.TrimRight(fmt.Sprintf("%s:%s%d", p.Op, p.Mode, p.Lease+p.Route), "0"))
-				quiet, no, late := a.capQuiet, a.capNo, a.capLate
-				a.mu.Unlock()
-				answer := map[string]any{"id": p.ID, "reason": "None"}
-				if p.Op == "RequestCapture" {
-					if quiet {
-						continue
-					}
-					if p.Stream != "nina" || p.Purpose != "Wake" {
-						no = "InvalidValue"
-					}
-					if no != "" {
-						answer["reason"] = no
-					} else {
-						a.mu.Lock()
-						a.route++
-						answer["route"], answer["state"] = a.route, "Opening"
-						a.mu.Unlock()
-					}
-				}
-				if p.Op == "RegisterStream" {
-					answer["reason"] = a.no
-				}
-				if p.Op == "RequestFocus" {
-					if p.Stream != "nina" || p.For != 15000 {
-						answer["reason"] = "InvalidValue"
-					}
-					lease++
-					answer["lease"], answer["state"] = lease, "Pending"
-				}
-				b, _ := json.Marshal(answer)
-				c.Write(b)
-				if p.Op == "RequestCapture" && no == "" && !late {
-					a.capture("Granted", "None")
-				}
-				if p.Op == "ReleaseCapture" {
-					fmt.Fprintf(c, `{"event": "CaptureStateChanged", "route": %d, "state": "Ended", "reason": "Released"}`, p.Route)
-				}
-				if p.Op == "RequestFocus" {
-					if a.slow > 0 {
-						time.Sleep(a.slow)
-					}
-					a.mu.Lock()
-					a.granted = time.Now()
-					a.mu.Unlock()
-					fmt.Fprintf(c, `{"event": "FocusStateChanged", "revision": 41, "lease": %d, "stream": "nina", "state": "Active", "notice": "Granted", "reason": "None", "resume": false}`, lease)
-				}
+			if a.conn != nil {
+				a.conn.Close()
 			}
+			a.conn = c
+			a.conns++
+			a.mu.Unlock()
+			go a.talk(c)
 		}
 	}()
 	return a
+}
+
+func (a *audiod) talk(c net.Conn) {
+	fmt.Fprint(c, `{"event": "Hello", "version": 1, "epoch": "4151182346071785", "client": "nina"}`)
+	for buf := make([]byte, 4096); ; {
+		n, err := c.Read(buf)
+		if err != nil || n == 0 {
+			break
+		}
+		var p packet
+		json.Unmarshal(buf[:n], &p)
+		a.mu.Lock()
+		a.got = append(a.got, strings.TrimRight(fmt.Sprintf("%s:%s%d", p.Op, p.Mode, p.Lease+p.Route), "0"))
+		quiet, no, late := a.capQuiet, a.capNo, a.capLate
+		a.mu.Unlock()
+		answer := map[string]any{"id": p.ID, "reason": "None"}
+		if p.Op == "RequestCapture" {
+			if quiet {
+				continue
+			}
+			if p.Stream != "nina" || p.Purpose != "Wake" {
+				no = "InvalidValue"
+			}
+			if no != "" {
+				answer["reason"] = no
+			} else {
+				a.mu.Lock()
+				a.route++
+				answer["route"], answer["state"] = a.route, "Opening"
+				a.mu.Unlock()
+			}
+		}
+		if p.Op == "RegisterStream" {
+			answer["reason"] = a.no
+		}
+		if p.Op == "EndMedia" {
+			a.mu.Lock()
+			if a.endNo != "" {
+				answer["reason"] = a.endNo
+			} else {
+				answer["ended"], a.playing = a.playing, 0
+			}
+			a.mu.Unlock()
+		}
+		a.mu.Lock()
+		if p.Op == "RequestFocus" {
+			if p.Stream != "nina" || p.For != 15000 {
+				answer["reason"] = "InvalidValue"
+			}
+			a.lease++
+			answer["lease"], answer["state"] = a.lease, "Pending"
+		}
+		lease := a.lease
+		a.mu.Unlock()
+		b, _ := json.Marshal(answer)
+		c.Write(b)
+		if p.Op == "RequestCapture" && no == "" && !late {
+			a.capture("Granted", "None")
+		}
+		if p.Op == "ReleaseCapture" {
+			fmt.Fprintf(c, `{"event": "CaptureStateChanged", "route": %d, "state": "Ended", "reason": "Released"}`, p.Route)
+		}
+		if p.Op == "RequestFocus" {
+			if a.slow > 0 {
+				time.Sleep(a.slow)
+			}
+			a.mu.Lock()
+			a.granted = time.Now()
+			a.mu.Unlock()
+			fmt.Fprintf(c, `{"event": "FocusStateChanged", "revision": 41, "lease": %d, "stream": "nina", "state": "Active", "notice": "Granted", "reason": "None", "resume": false}`, lease)
+		}
+	}
 }
 
 type run struct {

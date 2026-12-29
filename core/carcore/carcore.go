@@ -412,6 +412,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 	}
 	var own []port.VoiceTool // her tools that are her process's own: of a card served here
+	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
+	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
+	var mediaEnd atomic.Pointer[func(context.Context) (int, error)]
+	if o.AudioPort != "" {
+		own = append(own, soundStop(func(ctx context.Context) (int, error) {
+			if f := mediaEnd.Load(); f != nil {
+				return (*f)(ctx)
+			}
+			return 0, errNoTurn
+		}, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }))
+	}
 	agendaServes := agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID)
 	if agendaServes || door != nil {
 		var items func() []timers.Item
@@ -456,6 +467,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// default, a home's ("HOME (reported by the home's systems ..."). Her config's own line, if it has one, stays.
 	if strings.TrimSpace(cfg.Dialog.Words.Reported) == "" {
 		cfg.Dialog.Words.Reported = Reported
+	}
+	// A stop heard over what plays is sent to her as her name and this tail (fsttm-live's StopTail, whose own is "stop
+	// the radio"): in a car a film or any player may be what plays, and her sound_stop stops it whatever it is.
+	if strings.TrimSpace(cfg.Dialog.Words.StopTail) == "" {
+		cfg.Dialog.Words.StopTail = StopTail
 	}
 	// The language her transcriber is given as a hint, where neither the person (prefs.language, first) nor her config
 	// names one: the car's screens', not the process's locale, which in the car is C (the car, 2026-12-29: with no
@@ -598,6 +614,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if o.Audio != "" && o.AudioPort != "" {
 		car.voice = sound.NewVoiceTurn(o.AudioPort, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
+	switch {
+	case car.voice != nil:
+		end := car.voice.EndMedia
+		mediaEnd.Store(&end)
+	case car.ears != nil:
+		end := car.ears.EndMedia
+		mediaEnd.Store(&end)
+	}
 	return car, nil
 }
 
@@ -631,6 +655,10 @@ func (o Options) sentWait() time.Duration {
 	}
 	return max(o.SentWait, 0)
 }
+
+// StopTail: what follows her name in the turn a stop heard over what plays becomes (her dialogue's
+// dialog.words.stop_tail): what plays, not the radio alone.
+const StopTail = ", stop what is playing."
 
 // ScreenLanguage: the language of the car's screens (BCP-47). IVX's words are in English alone; when its screens
 // have others, the car's own choice of them is read here instead.

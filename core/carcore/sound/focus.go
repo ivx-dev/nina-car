@@ -19,6 +19,15 @@ type turn struct {
 	on   bool
 	hers chan struct{} // closed while she may be heard; nil: nobody waited yet
 	ears *ears         // her leave to hear, asked on the same connection (capture.go); nil: not asked for
+	ends chan endAsk   // EndMedia asked of the service, on this connection (endMedia); made on the first ask
+}
+
+// endAsk: one EndMedia, answered on reply (buffered: the connection's loop never waits for the asker).
+type endAsk struct{ reply chan endAnswer }
+
+type endAnswer struct {
+	n   int
+	err error
 }
 
 const (
@@ -90,6 +99,36 @@ type packet struct {
 	Reason  string `json:"reason,omitempty"`
 	State   string `json:"state,omitempty"`
 	Notice  string `json:"notice,omitempty"`
+	Ended   int    `json:"ended,omitempty"` // EndMedia's answer: how many ended
+}
+
+// endsIn: where EndMedia is asked of her connection.
+func (t *turn) endsIn() chan endAsk {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ends == nil {
+		t.ends = make(chan endAsk, 4)
+	}
+	return t.ends
+}
+
+// endMedia asks the service to end what the media role plays (ivx-hmi audiod/README.md, EndMedia) on the connection
+// of her turns, never on one beside it: the service keeps one connection of hers, and a second throws out the first,
+// her voice's lease and her microphone's route with it. While that connection is down the ask waits for it to be back
+// (run connects again), at most until ctx ends. How many ended: 0, nothing played.
+func (t *turn) endMedia(ctx context.Context) (int, error) {
+	ask := endAsk{reply: make(chan endAnswer, 1)}
+	select {
+	case t.endsIn() <- ask:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	select {
+	case a := <-ask.reply:
+		return a.n, a.err
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
 }
 
 // run keeps the connection, so that a reply waits for one answer and not for three. Without the service she speaks and
@@ -153,6 +192,13 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 		_, err := c.Write(b)
 		return err
 	}
+	ending := map[int]chan endAnswer{} // EndMedia asked on this connection, by its id
+	defer func() {
+		for _, r := range ending {
+			r <- endAnswer{err: errors.New("the connection to the audio service ended before its answer")}
+		}
+	}()
+	ends := t.endsIn()
 	var (
 		registered bool
 		register   int    // the registration's id
@@ -212,6 +258,17 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 						e.is(false, "Asked")
 						err = hear()
 					}
+				}
+			case p.ID != 0 && ending[p.ID] != nil:
+				r := ending[p.ID]
+				delete(ending, p.ID)
+				switch p.Reason {
+				case "None":
+					r <- endAnswer{n: p.Ended}
+				case "InvalidValue": // a service without it
+					r <- endAnswer{err: ErrNoEndMedia}
+				default:
+					r <- endAnswer{err: errors.New("the audio service refused: " + p.Reason)}
 				}
 			case e != nil && p.ID != 0 && p.ID == asking:
 				asking = 0
@@ -309,6 +366,16 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 					lease = 0
 				}
 			}
+		case a := <-whenRegistered(registered, ends):
+			if err := send(packet{Op: "EndMedia"}); err != nil {
+				select { // not sent: it waits for the connection made again
+				case ends <- a:
+				default:
+					a.reply <- endAnswer{err: err}
+				}
+				return err
+			}
+			ending[id] = a.reply
 		case <-renew:
 			if renew = nil; t.wanted() {
 				if err := ask(); err != nil {
@@ -317,4 +384,12 @@ func (t *turn) session(ctx context.Context, ready func()) error {
 			}
 		}
 	}
+}
+
+// whenRegistered: c once the service has taken her voice on this connection; before that none (an ask waits).
+func whenRegistered(registered bool, c chan endAsk) chan endAsk {
+	if !registered {
+		return nil
+	}
+	return c
 }
