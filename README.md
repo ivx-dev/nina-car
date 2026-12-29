@@ -83,11 +83,11 @@ so she asks for it before her first word, and the music goes down while she spea
 
 ## Who stands in for her
 
-The persons of Nina Live are the car's too, by themselves: `-personas DIR` names the folder `personas/` of
-[nina-plugins](https://github.com/nina-ai-dev/nina-plugins) as it is, and each one in it can be chosen on her settings
-page, with its character, its voice, its moods where they run, its face and its own wake word. No name of one is in this
-repository. The commit an image takes is `PIN_NINA_PLUGINS` in `.github/workflows/ci.yml`; the tests take every person of it,
-so one that the car cannot take fails there by name.
+Somebody else can be here for a while, as in Nina Live, with a character, voice, moods where they run, face and wake word of their own. Each is a plugin
+of the car, `ivx-plugin-persona-NAME`, files alone, which a person installs in the marketplace and chooses on her settings page; while whoever was chosen is
+not installed, Nina is here. How one is made: [`PACKAGE.md`](core/carcore/personapack/PACKAGE.md). No name of one is in this repository. On a desktop, `-personas DIR` names a folder of them, such
+as `personas/` of [nina-plugins](https://github.com/nina-ai-dev/nina-plugins). The tests take every person of it at `PIN_NINA_PLUGINS` in
+`.github/workflows/ci.yml`, as it is and as a package, so one that the car cannot take fails there by name.
 
 ## Her rules in the car
 

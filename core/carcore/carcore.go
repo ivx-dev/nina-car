@@ -84,8 +84,8 @@ type Options struct {
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
-	// Personas: the persona packages installed for the car (each a package's folder, or a folder of them): who may
-	// stand in for her, the owner's choice (personas.go). None: Nina alone
+	// Personas: persons' folders beside those among the car's plugins (each one's, or a folder of them): who may stand in
+	// for her, the owner's choice (personas.go). A desktop's or a test's; a car has them as plugins
 	Personas []string
 	// Rules: the plugins of her rules installed for the car (each a plugin's folder, or a folder of them; the image's
 	// read-only plugin directory; a root in the installed plugins' directory is refused whole, rules.go). Given, she
@@ -94,7 +94,8 @@ type Options struct {
 	// given: no rules at all, as in 5b.
 	Rules []string
 	// Plugins: the folders of the car's installed plugins (the image's first): each is a process of its own, which
-	// attaches to her port and which she calls with its own typed messages (port). None: no port at all
+	// attaches to her port and which she calls with its own typed messages (port), or a person who can stand in for her,
+	// files alone (personas.go). None: no port at all
 	Plugins []string
 	// BenchJudges: built folders of judging packages (host.yaml with judges:, image/), each loaded before any plugin
 	// attaches and taken at its own checksum, which only a test build does: the program's flag for it exists only
@@ -521,7 +522,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// view and core/unsaid.go: her log's row, her panel's event "unsaid", Core.Unsaid): whether her mind is reached
 	// is her dialogue's status, which her core does not know. With Options.Notices they go to the car's notices.
 	k.View.Reached = func() bool { return d.Status().Unreachable == "" }
-	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), o.Personas, d.Prefs().VoiceName)
+	who := newPersonaHost(d, k.AsksAs, string(charter), parts, PersonaPath(o.Home), personaRoots{given: o.Personas, installed: o.Plugins}, d.Prefs().VoiceName)
 	if moods { // a stand-in's own temperament while it stands in, and a mood held (personas.go)
 		who.runMoods(k, temperament)
 	}
@@ -729,6 +730,8 @@ func (c *Car) Run(ctx context.Context) error {
 			}
 		}
 	})
+	// a person installed, updated or removed while she runs
+	start("who can be here", func() { c.who.follow(ctx, time.Second) })
 	ended, err := c.D.StartPluginsWatched(ctx) // a plugin the car does not carry, named in her config: refused here
 	if err != nil {
 		unsubscribe()

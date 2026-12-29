@@ -107,7 +107,7 @@ func TestThePluginsPartsGoToWhoeverIsHere(t *testing.T) {
 	root := t.TempDir()
 	persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
 	d, parts := &fakeDialogue{}, "# What is plugged in\n\nThe radio."
-	h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina.", func() string { return parts }, filepath.Join(t.TempDir(), "persona.json"), []string{root}, "Kore")
+	h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina.", func() string { return parts }, filepath.Join(t.TempDir(), "persona.json"), personaRoots{given: []string{root}}, "Kore")
 	h.refresh()
 	if d.system != "" {
 		t.Fatalf("nothing changed, and she is told anew: %q", d.system)

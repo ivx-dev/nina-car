@@ -1,63 +1,37 @@
-# A persona package for the car: the marketplace's first data package
+# A person's package for the car
 
-**Status: a proposal for s-95a9fc30** (the car's marketplace), from s-8e88dea6 step 2. Made by
-`nina-car-persona-pack ID SRC DST` (ID: its number in IVX's ledger, written into the manifest) from a persona plugin of nina-plugins (`personas/persona-NAME`). Read by nina-car-core
-(`-personas DIRS`, `carcore/personas.go`).
+A person who can stand in for Nina (another face, voice and character; her rules underneath stay her own) is a plugin of the car:
+`ivx-plugin-persona-NAME`, installed, updated and removed on the marketplace's page as any other. It is **files alone**: nothing in it
+runs, shows a view, has a user or a right. One package fits every car. Who is here is the owner's choice, on her settings page.
 
-**Since 26 December 2026 the car hears the name itself** (`carcore/wake.go`), so a package without `wake/` is a persona
-that only a hand can wake; the reasons below for leaving it out are of before that. The other road needs no package and
-no number for each: the car takes nina-plugins' folder `personas/` as it is, at the commit `PIN_NINA_PLUGINS` of
-`.github/workflows/ci.yml`, wake words with it, and names it with `-personas` (`carcore/personas.go`). Which of the two an
-image takes is not decided here.
+## Make one
 
-## What it is
+1. **The folder**, `persona-NAME`, as nina-plugins has its `personas/` (NAME: one word, small letters):
 
-A persona stands in for Nina for a while: another face, voice and character. Her rules underneath stay her default
-personality's (s-3e1e6e3d), whoever stands in. Which persona is here is the owner's setting, a panel action
-(`persona NAME`) that any other standing is refused.
+   | File | What it is |
+   |---|---|
+   | `plugin.yaml` | `name: persona-NAME`, `version: 0.1.0`, `kind: persona`, `category: persons`, `provides: {persona: NAME}`; `description`: who it is, the credit and the terms, in 199 bytes at most: the marketplace shows it |
+   | `persona.yaml` | `name`, `said`, `stands_in: true`, `names` (what it answers to), `voice: {default, alternative}` (voices of her voice model), `character: persona.md`, `temperament: temperament.yaml`, `face: face`, `wake: wake/wake.yaml`, `credit`; `attires: {weekend: face, work: face-work}` if it has more faces than one |
+   | `persona.md` | its character. The car fills `{{premises.intro}}`, `{{premises.caring}}` and `{{premises.practical}}`; any other slot is refused. It never says that it is Nina |
+   | `temperament.yaml`, `ontology.yaml` | its moods, and `provides: {persona: [agent]}` |
+   | `CREDIT.md` | where the face and the wake word come from, and their terms |
+   | `face/` | `neutral.webp` (needed), `talk-a`, `talk-b`, `blink`, `smile`, `depth`: 4:5, the head in the middle |
+   | `wake/` | `wake.yaml` (`model: NAME.onnx`, `threshold`) and that model. Without them its name does not wake it, only a hand |
+   | `avatar.webp` | its small picture, 128 x 128, 16 KiB at most. Without it the packer makes one of the face (it needs `cwebp`, of the package `webp`) |
 
-A persona package is **data only**: no module, no view, no system part, no executable, no model.
+2. **A number** from IVX's ledger (ivx `manifests/addresses.yaml`), its `id`, for good.
+3. **Pack it**, from `core/` of this repository: `go run ./cmd/nina-car-persona-pack ID SRC DST` writes the car's folder DST (called `persona-NAME`), with the
+   id, `targets: [ivx]` and the small picture. `-about TEXT` gives the description if SRC has none.
+4. **Check it**: `go run ./cmd/nina-car-persona-pack -check DST`. It refuses what a person's package may not have: a file that can be
+   run, a link, a file of another kind, more than 8 MiB, a manifest with a view, system part or process, an unknown slot, no credit. Her core in the car
+   makes the same check of what is installed, and leaves out what it refuses.
+5. **Publish it**: the folder as an rpm (`noarch`, below `/usr/share/ivx/plugins`), then ivx-hmi's `market/release.py plugin --machine any -o OUT PACKAGE.rpm`,
+   signed and listed as every plugin (ivx-hmi `market/README.md`). The listing takes name, description, category and small picture from the package.
 
-## Its files
+A changed package has a higher `version`: the car takes nothing older or equal.
 
-| Path | What it is | Read by |
-|---|---|---|
-| `plugin.yaml` | the manifest: `name: persona-NAME`, `kind: persona`, `version`, `targets: [ivx]`, `provides: {persona: NAME}` | the marketplace, the core's registry |
-| `persona.yaml` | the persona: `name`, `said`, `stands_in: true`, `names`, `voice: {default, alternative}`, `character`, `temperament`, `face`, `attires`, `credit` | nina-core `personas.Load` |
-| `persona.md` | its character, with the slots `{{premises.intro}}`, `{{premises.caring}}`, `{{premises.practical}}` the car fills; any other slot refuses the persona by name | the core: her system prompt, with the car's rules under it |
-| `temperament.yaml` | its moods | the core (her temperament) |
-| `ontology.yaml` | its tie to her ontology: `provides: {persona: [agent]}` | the catalog's checks |
-| `CREDIT.md` | where its face comes from, and its terms | people; shown in her settings |
-| `<face>/{neutral,talk-a,talk-b,blink,smile,depth}.webp` | one folder per attire (`face`, `face-work`…): the frames her face view draws. `neutral` is required | the Qt view (`FaceView.qml`), the same six frames as Nina's own faces |
+## In the car
 
-The packer refuses everything else: any other file or folder, a symlink, a face without `neutral.webp`, a manifest with
-a module, view, system or process part, and a package past 8 MiB (a persona of three attires is 1.4 MB today).
-
-**Left out by design:**
-- `wake/` (a 0.4 MB onnx classifier, and `persona.yaml`'s `wake:` key). The car spots no wake word locally, and a model
-  is not data. If IVX grants local capture, a persona's wake word would come back as a model package of its own,
-  reviewed as code, never inside a data package.
-
-## The five listed today, packed
-
-Measured on nina-plugins b90d57d, each package loading again as the same persona:
-
-| Package | Version | Bytes | Faces |
-|---|---|---|---|
-| persona-elio | 0.2.2 | 1,359,243 | face, face-formal, face-work |
-| persona-juliette | 0.1.1 | 539,361 | face |
-| persona-silas | 0.1.1 | 653,817 | face |
-| persona-solenne | 0.1.1 | 698,661 | face |
-| persona-teodor | 0.1.1 | 695,637 | face |
-
-## For s-95a9fc30 to decide
-
-1. **Where installed packages live** (one read-only folder per package). The core takes any list of folders; the image
-   passes it with `-personas`.
-2. **Whether `targets` names `ivx` alone.** That's what the packer writes today. Or should one package serve Live and
-   the car, with the car ignoring the `wake` folder? A shared package would carry a model the car never runs, so I
-   propose a package per target.
-3. **Signing and review.** A data package has no code, so its review is its content: the faces' terms (`CREDIT.md`)
-   and the character text. The packer's refusals are the mechanical part.
-4. **Nina's face styles** (graphite, contact, inkblue…, nina-car `assets/personas`) stay hers, in the image. They are
-   not persona packages: they don't stand in, they're her looks.
+Her core finds the persons in the folders of the car's plugins and looks at them each second (`carcore/personas.go`): one that is installed can be chosen about two
+seconds later, one that is removed is gone. If that one was here, or its update is broken, Nina is here at once; the choice is kept, so it is here
+again when it is installed again. Of two with one name the first is taken: those that `-personas` names, then the image's, then the installed, by the folder's name.

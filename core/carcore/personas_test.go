@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-car/core/carcore/personapack"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/personas"
@@ -96,7 +97,7 @@ const elioMD = "# Elio\n\n{{premises.intro}}\n\nYou're covering for Nina today. 
 func host(t *testing.T, d *fakeDialogue, as string, roots ...string) (*personaHost, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "persona.json")
-	return newPersonaHost(d, func() string { return as }, "You are Nina, riding along in the car.", nil, path, roots, "Kore"), path
+	return newPersonaHost(d, func() string { return as }, "You are Nina, riding along in the car.", nil, path, personaRoots{given: roots}, "Kore"), path
 }
 
 // The owner chooses a stand-in: its character with the car's words in its slots and the car's rules under it, its
@@ -112,7 +113,7 @@ func TestTheOwnerChoosesWhoIsHere(t *testing.T) {
 		t.Fatalf("persona elio: %v %v", ok, err)
 	}
 	if strings.Contains(d.system, "{{") || !strings.Contains(d.system, "You're covering for Nina") ||
-		!strings.Contains(d.system, carSlots["premises.intro"]) || !strings.Contains(d.system, "## In the car") {
+		!strings.Contains(d.system, personapack.Slots["premises.intro"]) || !strings.Contains(d.system, "## In the car") {
 		t.Fatalf("his system prompt:\n%s", d.system)
 	}
 	if strings.Join(d.names, ",") != "Elio" || d.voice != "Enceladus" {
@@ -191,7 +192,7 @@ func TestWhatCannotStandInIsRefusedInWords(t *testing.T) {
 	}
 	os.WriteFile(path, []byte(`{"active":"teodor","nina_voice":"Kore"}`), 0o600)
 	d2 := &fakeDialogue{}
-	h2 := newPersonaHost(d2, func() string { return core.Owner }, "N", nil, path, []string{root}, "")
+	h2 := newPersonaHost(d2, func() string { return core.Owner }, "N", nil, path, personaRoots{given: []string{root}}, "")
 	h2.start()
 	if e := d2.last("persona_error"); e == nil || e["instead"] != "nina" {
 		t.Fatalf("a kept choice that no longer loads: %v", d2.logs)
@@ -329,7 +330,7 @@ func TestTheOwnerChoosesEachOnesVoice(t *testing.T) {
 	}
 	// a new start of her: he is here in the chosen voice
 	d2 := &fakeDialogue{}
-	h2 := newPersonaHost(d2, func() string { return core.Owner }, "You are Nina, riding along in the car.", nil, path, []string{root}, "Kore")
+	h2 := newPersonaHost(d2, func() string { return core.Owner }, "You are Nina, riding along in the car.", nil, path, personaRoots{given: []string{root}}, "Kore")
 	if h2.start(); d2.voice != "Kore" || strings.Join(d2.names, ",") != "Elio" {
 		t.Fatalf("after her start: voice %q names %v", d2.voice, d2.names)
 	}
@@ -397,14 +398,14 @@ func TestTheOwnerChoosesAStandInsAttire(t *testing.T) {
 	}
 	// a new start of her: still the chosen attire
 	d2 := &fakeDialogue{}
-	h2 := newPersonaHost(d2, func() string { return core.Owner }, "You are Nina.", nil, path, []string{root}, "")
+	h2 := newPersonaHost(d2, func() string { return core.Owner }, "You are Nina.", nil, path, personaRoots{given: []string{root}}, "")
 	if h2.start(); face(d2) != "face-work" {
 		t.Fatalf("after her start his face is %s", face(d2))
 	}
 	// CONTROL: a kept attire his package no longer has
 	os.WriteFile(path, []byte(`{"choices":{"elio":{"attire":"gala"}}}`), 0o600)
 	d3 := &fakeDialogue{}
-	h3 := newPersonaHost(d3, func() string { return core.Owner }, "You are Nina.", nil, path, []string{root}, "")
+	h3 := newPersonaHost(d3, func() string { return core.Owner }, "You are Nina.", nil, path, personaRoots{given: []string{root}}, "")
 	if h3.start(); face(d3) != "face" || published(t, d3, "elio")["attire"] != "weekend" {
 		t.Errorf("CONTROL: a kept attire he no longer has: face %s, wears %v", face(d3), published(t, d3, "elio")["attire"])
 	}
@@ -643,7 +644,7 @@ func TestNinaComesBackInHerOwnVoiceAfterAStartWithAStandInHere(t *testing.T) {
 	persona(t, root, "elio", "Elio", "Enceladus", elioMD, false)
 	path := filepath.Join(t.TempDir(), "persona.json")
 	open := func(d *fakeDialogue, prefsVoice string) *personaHost {
-		h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina, riding along in the car.", nil, path, []string{root}, prefsVoice)
+		h := newPersonaHost(d, func() string { return core.Owner }, "You are Nina, riding along in the car.", nil, path, personaRoots{given: []string{root}}, prefsVoice)
 		h.start()
 		return h
 	}
@@ -727,7 +728,7 @@ func TestWhoIsHereIsWokenByItsOwnName(t *testing.T) {
 	// kept across her starts: who was here is woken by its own name from the first moment
 	h.Action("persona", "ada")
 	d2 := &fakeDialogue{}
-	h2 := newPersonaHost(d2, h.asksAs, "You are Nina.", nil, h.path, []string{root}, "")
+	h2 := newPersonaHost(d2, h.asksAs, "You are Nina.", nil, h.path, personaRoots{given: []string{root}}, "")
 	h2.start()
 	if strings.Join(d2.wakes, "|") != "ada.onnx ADA 0.95" {
 		t.Errorf("after her start: %v", d2.wakes)
@@ -750,7 +751,7 @@ func TestEveryPersonaOfNinaLiveIsOneOfTheCars(t *testing.T) {
 	}
 	d := &fakeDialogue{}
 	h, _ := host(t, d, core.Owner, root)
-	for _, e := range h.reg.Errors {
+	for _, e := range h.why {
 		t.Error(e)
 	}
 	all := h.reg.List()[1:]

@@ -217,3 +217,41 @@ type becomes struct{ personaDialogue }
 
 func (becomes) SetPersona(string, []string, string) error { return nil }
 func (becomes) SetVoiceName(string) error                 { return nil }
+
+// IN A RUNNING CORE a person laid in her folders can be chosen without a new start; and those among the car's plugins are
+// hers from the first moment.
+func TestARunningCoreFindsAPersonInstalled(t *testing.T) {
+	names := func(car *Car) string {
+		car.who.mu.Lock()
+		defer car.who.mu.Unlock()
+		var all []string
+		for _, b := range car.who.reg.List() {
+			all = append(all, b.Name)
+		}
+		return strings.Join(all, ",")
+	}
+	standIn(t, "PARKED")
+	root := t.TempDir()
+	runningWith(t, Options{Home: startHome(t), Personas: []string{root}}, func(car *Car) {
+		if names(car) != "nina" {
+			t.Fatalf("before: %s", names(car))
+		}
+		installs(t, root, "elio", "Elio", "Enceladus")
+		for deadline := time.Now().Add(15 * time.Second); names(car) != "nina,elio"; time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("not found: %s", names(car))
+			}
+		}
+	})
+	plugins := installed(t, "The radio.")
+	installs(t, plugins, "elio", "Elio", "Enceladus")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	car, err := Open(ctx, Options{Home: startHome(t), Grpc: "unix:" + socket(t), Plugins: []string{plugins}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names(car) != "nina,elio" {
+		t.Fatalf("among the car's plugins: %s", names(car))
+	}
+}

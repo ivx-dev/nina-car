@@ -3,8 +3,9 @@ package carcore
 // Who is here in the car (s-8e88dea6 step 2): Nina, or one of the persona packages installed for the car standing in for
 // her a while. A persona is Nina Live's own, as nina-plugins has it (its folder personas/, each a persona-NAME), read as
 // it is: persona.yaml, persona.md (its character), temperament.yaml, its faces' frames, and its wake word; no module.
-// No name of one is in the car's code: a persona added in Nina Live is here with the next nina-plugins the car takes
-// (TestEveryPersonaOfNinaLiveIsOneOfTheCars, PIN_NINA_PLUGINS). Its character becomes her system prompt with the
+// No name of one is in the car's code. Each is a plugin of its own (ivx-plugin-persona-NAME, personapack/PACKAGE.md), which
+// the person installs, updates and removes in the marketplace: found in the folders of the car's plugins, checked, and
+// followed while she runs (follow). Whoever was chosen and is not installed is waited for: Nina is here until then. Its character becomes her system prompt with the
 // car's own rules under it (standin.md); its voice is a name her voice model speaks; her rules underneath stay her
 // default personality's (s-3e1e6e3d), whoever stands in.
 //
@@ -27,36 +28,31 @@ package carcore
 // moods do not run the action is not the switch's own and the page's row stays away: no switch that does nothing.
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nina-ai-dev/nina-core/prompts"
+	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-car/core/carcore/personapack"
 	"github.com/nina-ai-dev/nina-core/core"
 	temperaments "github.com/nina-ai-dev/nina-core/persona"
 	"github.com/nina-ai-dev/nina-core/personas"
+	"github.com/nina-ai-dev/nina-core/prompts"
 )
 
 //go:embed standin.md
 var standinCharter string
-
-// carSlots: the words a persona's character leaves to where it is ({{premises.intro}}…), the car's own. A slot not
-// here refuses the persona with its name (a new slot is noticed, never spoken as braces).
-var carSlots = map[string]string{
-	"premises.intro":     "You're riding along in the car with the people in it.",
-	"premises.caring":    "Their attention belongs to the road: keep what you say short, and never ask the driver to read.",
-	"premises.practical": "You read the car's state; you never control the car itself.",
-}
-
-var slot = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}`)
 
 // PersonaPath: where the owner's choice is kept, under her home.
 func PersonaPath(home string) string {
@@ -88,7 +84,8 @@ type personaMoods interface {
 
 // kept is the owner's choice and Nina's own voice, kept across her starts.
 type kept struct {
-	Active string `json:"active,omitempty"` // "" Nina
+	// Active: who was chosen ("" Nina). Kept also while that one is not installed: installed again, it is here again
+	Active string `json:"active,omitempty"`
 	// NinaVoice: her voice before anyone stood in ("" her voice model's own), given back when she returns
 	NinaVoice string `json:"nina_voice,omitempty"`
 	// Choices: each stand-in's voice and attire as the owner chose them, by its name
@@ -117,7 +114,7 @@ func (h *personaHost) attireOf(b *personas.Bundle) string {
 
 // here: b is who is here now.
 func (h *personaHost) here(b *personas.Bundle) bool {
-	return b.Name == h.k.Active || (h.k.Active == "" && !b.StandsIn)
+	return b.Name == h.now || (h.now == "" && !b.StandsIn)
 }
 
 func oneOf(xs []string, x string) bool {
@@ -129,9 +126,18 @@ func oneOf(xs []string, x string) bool {
 	return false
 }
 
+// personaRoots: where the persons are. given: the folders that -personas names, taken as they are (a desktop's, a
+// test's). installed: the folders of the car's plugins, the image's first; there each persona-NAME is checked.
+type personaRoots struct{ given, installed []string }
+
 type personaHost struct {
 	mu      sync.Mutex
+	roots   personaRoots
+	looks   map[string]string // each person's folder as it was when reg was read
 	reg     *personas.Registry
+	why     []string // what of the folders is not taken, as said in her log
+	now     string   // who is here ("" Nina): the one chosen, or Nina while that one cannot be
+	nowIs   string   // that one's folder as it was when it came ("" Nina's)
 	d       personaDialogue
 	asksAs  func() string
 	charter string        // Nina's own charter's text (her config's charter file)
@@ -218,9 +224,156 @@ func personaDirs(roots []string) []string {
 	return out
 }
 
-func newPersonaHost(d personaDialogue, asksAs func() string, charter string, plugins func() string, path string, roots []string, ninaVoice string) *personaHost {
-	nina := &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
-	h := &personaHost{reg: personas.NewRegistry(nina, personaDirs(roots)), d: d, asksAs: asksAs, charter: charter, plugins: plugins, path: path}
+// folders: every folder that may be a person's: those given, then what each root of installed plugins calls persona-….
+func (r personaRoots) folders() (given, installed []string) {
+	for _, root := range r.installed {
+		found, _ := filepath.Glob(filepath.Join(root, "persona-*"))
+		installed = append(installed, found...) // by name within one root
+	}
+	return personaDirs(r.given), installed
+}
+
+// look: each of those folders with all that tells its content from another's: a file laid anew is another file.
+func (r personaRoots) look() map[string]string {
+	given, installed := r.folders()
+	looks := map[string]string{}
+	for _, dir := range append(given, installed...) {
+		var s strings.Builder
+		filepath.WalkDir(dir, func(p string, _ os.DirEntry, err error) error {
+			i, e := os.Lstat(p)
+			if err != nil || e != nil {
+				return nil // on its way out: the next look says it
+			}
+			fmt.Fprintf(&s, "%s %v %d %d", p, i.Mode(), i.Size(), i.ModTime().UnixNano())
+			if st, ok := i.Sys().(*syscall.Stat_t); ok {
+				fmt.Fprintf(&s, " %d %v", st.Ino, st.Ctim)
+			}
+			s.WriteByte('\n')
+			return nil
+		})
+		looks[dir] = s.String()
+	}
+	return looks
+}
+
+var ninaHerself = &personas.Bundle{Manifest: personas.Manifest{Name: "nina", Said: "Nina", Names: []string{"Nina"}}}
+
+// read: who can be here, and why each other folder is not taken. Two of one name (as it is called, said or answered to,
+// Nina's among them): the first is, those given before the image's before the installed, by the folder's name in each.
+func (r personaRoots) read() (*personas.Registry, []string) {
+	taken := map[string]string{"nina": "Nina's own"}
+	var dirs, why []string
+	take := func(b *personas.Bundle) {
+		names := append([]string{b.Name, b.Said}, b.Names...)
+		for i, n := range names {
+			names[i] = strings.ToLower(strings.TrimSpace(n))
+			if by, is := taken[names[i]]; is {
+				why = append(why, fmt.Sprintf("%s: the name %s is taken: %s", b.Dir, n, by))
+				return
+			}
+		}
+		for _, n := range names {
+			taken[n] = b.Dir
+		}
+		dirs = append(dirs, b.Dir)
+	}
+	given, installed := r.folders()
+	for _, dir := range given {
+		one := personas.NewRegistry(ninaHerself, []string{dir})
+		why = append(why, one.Errors...)
+		for _, b := range one.List()[1:] {
+			take(b)
+		}
+	}
+	for _, dir := range installed {
+		b, err := personapack.Check(dir)
+		if err == nil && !oneOf(dialogue.LiveVoices, b.Voice.Default) {
+			err = fmt.Errorf("%s: %q is not one of her voice model's voices", b.Plugin, b.Voice.Default)
+		}
+		if err != nil {
+			why = append(why, err.Error())
+			continue
+		}
+		take(b)
+	}
+	reg := personas.NewRegistry(ninaHerself, dirs)
+	return reg, append(why, reg.Errors...)
+}
+
+// follow: a person installed, updated or removed while she runs.
+func (h *personaHost) follow(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for last := map[string]string(nil); ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			last = h.lookAgain(last)
+		}
+	}
+}
+
+// lookAgain: the folders are read when two looks in a row are the same: never while a package is being laid.
+func (h *personaHost) lookAgain(last map[string]string) map[string]string {
+	looks := h.roots.look()
+	if maps.Equal(looks, last) {
+		h.again(looks)
+	}
+	return looks
+}
+
+// again reads who can be here if looks are others than what was read, and settles who is.
+func (h *personaHost) again(looks map[string]string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if maps.Equal(looks, h.looks) {
+		return
+	}
+	h.read(looks)
+	h.settle()
+	h.d.SetOthers(h.othersThan(h.now))
+	h.publish()
+}
+
+// read takes who can be here from the folders, which look like looks; what is not taken is said once in her log.
+func (h *personaHost) read(looks map[string]string) {
+	reg, why := h.roots.read()
+	for _, e := range why {
+		if !slices.Contains(h.why, e) {
+			h.d.Log("persona_error", map[string]any{"err": e})
+		}
+	}
+	h.looks, h.reg, h.why = looks, reg, why
+}
+
+// settle: whoever was chosen is here, as its package is now; one that is not installed or cannot be: Nina, said in her
+// log, and the choice stays. Whoever is here already is not touched.
+func (h *personaHost) settle() {
+	b, err := h.reg.Get(h.k.Active)
+	if err == nil && h.stands(b) {
+		return
+	}
+	if err == nil {
+		err = h.apply(b)
+	}
+	if err == nil {
+		return
+	}
+	h.d.Log("persona_error", map[string]any{"name": h.k.Active, "err": err.Error(), "instead": "nina"})
+	if !h.stands(ninaHerself) {
+		if err := h.apply(ninaHerself); err != nil {
+			h.now = ""
+			h.d.Log("persona_error", map[string]any{"name": "nina", "err": err.Error()})
+		}
+	}
+}
+
+// stands: b is here, and as it is now.
+func (h *personaHost) stands(b *personas.Bundle) bool { return h.here(b) && h.nowIs == h.looks[b.Dir] }
+
+func newPersonaHost(d personaDialogue, asksAs func() string, charter string, plugins func() string, path string, roots personaRoots, ninaVoice string) *personaHost {
+	h := &personaHost{roots: roots, d: d, asksAs: asksAs, charter: charter, plugins: plugins, path: path}
 	h.system = withPlugins(charter, plugins)
 	h.k.NinaVoice = ninaVoice // her voice as her prefs hold it: hers, as long as nobody has stood in yet
 	if b, err := os.ReadFile(path); err == nil {
@@ -232,9 +385,7 @@ func newPersonaHost(d personaDialogue, asksAs func() string, charter string, plu
 			h.k = k
 		}
 	}
-	for _, e := range h.reg.Errors {
-		d.Log("persona_error", map[string]any{"err": e})
-	}
+	h.read(roots.look())
 	return h
 }
 
@@ -244,17 +395,9 @@ func (h *personaHost) systemFor(b *personas.Bundle) (string, error) {
 	if !b.StandsIn {
 		return withPlugins(h.charter, h.plugins), nil
 	}
-	var missing []string
-	ch := slot.ReplaceAllStringFunc(b.CharacterMD, func(m string) string {
-		name := slot.FindStringSubmatch(m)[1]
-		if w, ok := carSlots[name]; ok {
-			return w
-		}
-		missing = append(missing, name)
-		return m
-	})
-	if len(missing) > 0 {
-		return "", fmt.Errorf("%s's character leaves %s to where it is, and the car has no words for it", b.Said, strings.Join(missing, ", "))
+	ch, err := personapack.Fill(b)
+	if err != nil {
+		return "", err
 	}
 	return withPlugins(strings.Replace(standinCharter, "{{character}}", strings.TrimSpace(ch), 1), h.plugins), nil
 }
@@ -300,9 +443,9 @@ func withPlugins(system string, plugins func() string) string {
 func (h *personaHost) refresh() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	b, err := h.reg.Get(h.k.Active)
+	b, err := h.reg.Get(h.now)
 	if err != nil {
-		return // who is here was taken away: said when she next starts
+		return // taken away: follow brings Nina
 	}
 	system, err := h.systemFor(b)
 	if err == nil && system == h.system {
@@ -319,13 +462,15 @@ func (h *personaHost) refresh() {
 	h.d.Log("plugins_told", map[string]any{"bytes": len(system)})
 }
 
-// apply makes b who is here; the others' names are not hers to answer to.
+// apply makes b who is here; the others' names are not hers to answer to. Refused by her dialogue, she may be b by half:
+// nowIs says so until somebody is wholly here.
 func (h *personaHost) apply(b *personas.Bundle) error {
 	system, err := h.systemFor(b)
 	if err != nil {
 		return err
 	}
 	voice := h.voiceOf(b)
+	h.nowIs = "by half"
 	if err := h.d.SetPersona(system, b.Names, voice); err != nil {
 		return err
 	}
@@ -337,17 +482,25 @@ func (h *personaHost) apply(b *personas.Bundle) error {
 			return err
 		}
 	}
-	h.system = system
-	var others []string
-	for _, o := range h.reg.List() {
-		if o.Name != b.Name {
-			others = append(others, o.Names...)
-		}
+	h.system, h.now, h.nowIs = system, "", h.looks[b.Dir]
+	if b.StandsIn {
+		h.now = b.Name
 	}
-	h.d.SetOthers(others)
+	h.d.SetOthers(h.othersThan(h.now))
 	h.wake(b)
 	h.temper(b)
 	return nil
+}
+
+// othersThan: the names of all who are not who ("" Nina).
+func (h *personaHost) othersThan(who string) []string {
+	var others []string
+	for _, o := range h.reg.List() {
+		if o.Name != who && (who != "" || o.StandsIn) {
+			others = append(others, o.Names...)
+		}
+	}
+	return others
 }
 
 // wake: the name she is woken by in the car itself is that of who is here (wake.go: before it nothing she hears leaves
@@ -368,20 +521,11 @@ func (h *personaHost) wake(b *personas.Bundle) {
 	}
 }
 
-// start applies the kept choice (one that no longer loads: Nina, said in her log) and publishes who can be here.
+// start applies the kept choice (settle) and publishes who can be here.
 func (h *personaHost) start() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.k.Active != "" {
-		b, err := h.reg.Get(h.k.Active)
-		if err == nil {
-			err = h.apply(b)
-		}
-		if err != nil {
-			h.d.Log("persona_error", map[string]any{"name": h.k.Active, "err": err.Error(), "instead": "nina"})
-			h.k.Active = ""
-		}
-	}
+	h.settle()
 	h.publish()
 }
 
@@ -407,6 +551,7 @@ func (h *personaHost) Action(action, arg string) (bool, error) {
 		return true, err
 	}
 	if err := h.apply(b); err != nil {
+		h.settle() // who was here, wholly
 		return true, err
 	}
 	h.k.Active = ""
@@ -515,7 +660,7 @@ func (h *personaHost) tell() {
 // publish: who can be here and who is (her log's sticky kind personas): for each, its names, its own voice (and its
 // package's other one), the voice chosen for it, the folder of its face's frames as it wears it in the car ("" Nina:
 // her view's own faces), and its attires with the one it wears where it has any. With them her voice model's voices,
-// to choose among.
+// to choose among; and waits_for: the name of the one chosen who is not installed, so that Nina is here.
 func (h *personaHost) publish() {
 	var list []map[string]any
 	for _, b := range h.reg.List() {
@@ -547,5 +692,9 @@ func (h *personaHost) publish() {
 	}
 	voices := append([]string(nil), dialogue.LiveVoices...)
 	sort.Strings(voices)
-	h.d.Log("personas", map[string]any{"personas": list, "voices": voices})
+	e := map[string]any{"personas": list, "voices": voices}
+	if h.k.Active != h.now {
+		e["waits_for"] = h.k.Active
+	}
+	h.d.Log("personas", e)
 }

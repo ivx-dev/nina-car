@@ -68,6 +68,8 @@ jobs:
         with: {repository: nina-ai-dev/nina-plugins, ref: '${{ env.PIN_NINA_PLUGINS }}', path: deps/nina-plugins}
       - uses: actions/setup-go@v5
         with: {go-version-file: core/go.mod, cache-dependency-path: core/go.sum}
+      - name: cwebp, for a person's small picture (carcore/personapack)
+        run: sudo apt-get update -q && sudo apt-get install -y -q webp
       - name: libmetis_rt
         run: cmake -S deps/metis-lang/runtime -B deps/metis-lang/runtime/build >/dev/null && cmake --build deps/metis-lang/runtime/build -j4
       - name: vet and test

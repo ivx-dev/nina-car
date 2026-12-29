@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -109,6 +110,9 @@ func personasAsLive(car []byte) ([]byte, error) {
 		Attire   string   `json:"attire,omitempty"`
 		Moods    []string `json:"moods,omitempty"`
 		Hold     string   `json:"hold,omitempty"`
+		Credit   string   `json:"credit,omitempty"`
+		Face     string   `json:"face,omitempty"`    // the folder of its frames: not for the page, which has
+		Picture  string   `json:"picture,omitempty"` // the address IVI Core serves the first of them at (ivx-hmi ivi-core/web/WebPages.cpp)
 	}
 	if len(e["personas"]) > 0 {
 		if err := json.Unmarshal(e["personas"], &who); err != nil {
@@ -121,6 +125,10 @@ func personasAsLive(car []byte) ([]byte, error) {
 			active = who[i].Name
 		}
 		who[i].Here = false
+		if who[i].Face != "" {
+			who[i].Picture = "/-/face/" + who[i].Name + "/" + filepath.Base(who[i].Face)
+		}
+		who[i].Face = ""
 		if !who[i].StandsIn && who[i].Voice == "" {
 			who[i].Voice = "default"
 		}
