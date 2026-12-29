@@ -102,6 +102,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261229141936-40805d3a65d0 h1:zL+mmTRd
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261229141936-40805d3a65d0/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261229180731-59f0068f7133 h1:7auOCjO0r5a8csyuWCveP1fJzBZefvoQrmWXo2pC5lU=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261229180731-59f0068f7133/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261229203539-2cc1faef345f h1:gAlFssQVvbpJ28QIEoD8j6ZnmjYEiOLyvdIAyFNeFz8=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261229203539-2cc1faef345f/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225123159-383ff7a34d45 h1:dTuqSQJq/BvtF8uJrLJWh/DtN4oMnJtHi3HdNfdjrWw=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225123159-383ff7a34d45/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261229081711-8391f7ed70be h1:kSnec6K48UgxK8osSt9O3L8LUhiwbm8hcHWu6nuPfOk=
@@ -114,6 +116,8 @@ github.com/nina-ai-dev/nina-core v0.0.0-20261229164541-594ee8119343 h1:n7dd+aY1v
 github.com/nina-ai-dev/nina-core v0.0.0-20261229164541-594ee8119343/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261229190105-844c0f128f2d h1:ZrvajkSfj7HbJR57XKI9SiluS7956qXvy9r6LzJnb+I=
 github.com/nina-ai-dev/nina-core v0.0.0-20261229190105-844c0f128f2d/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
+github.com/nina-ai-dev/nina-core v0.0.0-20261229203542-3eadb19199e7 h1:hUswNYpEeXkgRxVGnOPIcxaSFpiwpYL2EyDBSDUktiU=
+github.com/nina-ai-dev/nina-core v0.0.0-20261229203542-3eadb19199e7/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5 h1:o7wRfZoBu15j7KzwMDbUXD9vt6R2eHDvKW6DLKHcgcA=
 github.com/nina-ai-dev/nina-home v0.0.0-20261222140434-f621128b00a5/go.mod h1:lkq4DzIS//kflT/Ccdx8uwUslIwE1RKsbOrssdpVc6Y=
 github.com/perotheia/theia/go v0.0.0-20261227082457-505f44fc3824 h1:9ZyMpGGXo2iNPgY8LqVRVVvcKdS/YbIqPeKSAQwZZa8=
