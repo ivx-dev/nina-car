@@ -672,7 +672,12 @@ func (c *Car) Run(ctx context.Context) error {
 	turns, unheard := c.D.Ev.Subscribe()
 	start("her turns", func() {
 		defer unheard()
-		followTurns(ctx, turns, c.gate.G.Observe, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
+		followTurns(ctx, turns, func(e map[string]any) {
+			c.gate.G.Observe(e)
+			if c.port != nil {
+				c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
+			}
+		}, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
 	})
 	// her mind tried again while she is unreachable for the network (mindretry.go)
 	start("her mind, tried again", func() {

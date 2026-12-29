@@ -206,6 +206,12 @@ any plugin is compiled into her.
   when that time is over, when the person cuts her turn, and when the plugin's process ends.
 - An answer "started" is not the end: the plugin's state settles the deed. She reads it when the plugin says that it
   changed, and once more when the tool's `within_ms` is over.
+- A deed that its plugin took brings the plugin's page onto the screen, whatever stood there: her core tells the car's screen
+  (`ScreenAttend`, `core/carcore/port/attention.go`), her model does nothing for it, and no deed waits for it. A read, a deed
+  refused or failed brings nothing. The plugin's `plugin.yaml` may say otherwise at its top: `attention: none`, or for a tool
+  `none`, a node of its menu, or a node for each value of one field of the call. When the person last spoke goes with it: a
+  hand on the screen after that wins. The screen's log says what came of each; hers has a line, `attention stays`, for one
+  that never reached it.
 - When its process ends, a call that is out and a deed that is only sent end as not known. Its tools stay hers and say
   that it is not running, until it attaches again.
 

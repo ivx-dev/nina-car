@@ -7,6 +7,7 @@
 //	pack.go     nina/: messages, bounds, tools, readings; a tool's schema, a typed request, an answer as she reads it
 //	agent.go    her node: a plugin attaches, changes, goes; its rules loaded and taken away
 //	deed.go     a deed as a call, and what became of one that was only sent
+//	attention.go what the screen shows after a deed
 //	served.go   her own cards: plugins to IVI Core whose nodes are in her process
 package port
 
@@ -26,6 +27,7 @@ type Installed struct {
 	Name, Version string
 	Title         string
 	Dir           string
+	Attention     Attention // what the screen shows of it after a deed of hers
 }
 
 // Rules is the name of its Metis domain: its own name, as an identifier.
@@ -147,6 +149,7 @@ func readInstalled(file string) (Installed, error) {
 		View    struct {
 			Title string `yaml:"title"`
 		} `yaml:"view"`
+		Attention Attention `yaml:"attention"`
 	}
 	if err := yaml.Unmarshal(b, &y); err != nil {
 		return Installed{}, err
@@ -157,5 +160,5 @@ func readInstalled(file string) (Installed, error) {
 	if y.View.Title == "" {
 		y.View.Title = y.Name
 	}
-	return Installed{ID: y.ID, Name: y.Name, Version: y.Version, Title: y.View.Title, Dir: filepath.Dir(file)}, nil
+	return Installed{ID: y.ID, Name: y.Name, Version: y.Version, Title: y.View.Title, Dir: filepath.Dir(file), Attention: y.Attention}, nil
 }

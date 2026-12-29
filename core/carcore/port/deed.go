@@ -287,8 +287,10 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		l.quiet = l.looks
 		l.mu.Unlock()
 		l.look()
+		l.attend(t, args)
 		return core.Carried{Status: "confirmed", Text: l.pack.Words(rep)}, nil
 	}
+	l.attend(t, args)
 	return core.Carried{Status: "sent", Text: l.pack.Words(rep), Later: l.wait(t, thing)}, nil
 }
 

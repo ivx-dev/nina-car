@@ -50,6 +50,7 @@ type Pack struct {
 	// s-9421bfa0 step 4, finding 10b). Until every plugin's build says it, Model is taken too, and her log says which.
 	Bound  string
 	State  Op
+	Attend Op // of the car's screen: the operation that takes what she attends to (attention.go); else its Request is nil
 	Tools  []*Tool
 	Prompt string // prompt.md: what she must know of it beyond its tools' words
 
@@ -279,6 +280,11 @@ func ReadPack(dir string) (*Pack, error) {
 	}
 	own := set.File[len(set.File)-1].GetPackage() // protoc puts what is imported first
 	reads, mixed, services := readsOf(set, own)
+	p.Attend = attendOf(set, func(n protoreflect.FullName) protoreflect.MessageDescriptor {
+		d, _ := files.FindDescriptorByName(n)
+		m, _ := d.(protoreflect.MessageDescriptor)
+		return m
+	})
 	if p.limits, err = readBounds(filepath.Join(dir, "bounds.options"), files); err != nil {
 		return nil, err
 	}

@@ -83,6 +83,9 @@ type Agent struct {
 	claimed map[uint32]string // each id's last attach as her log has it: the same one again is no new row
 	late    map[uint32]int    // ids whose address came before they were known: lateSeen looks for each (under mu)
 	work    chan func()       // loading and taking away, one after the other, outside the node's handlers
+
+	spoke    time.Time     // when the person last said something to her (attention.go; under mu)
+	attended chan struct{} // the last attention's end: the next one waits for it (under mu)
 }
 
 // plugin is one of the record. Its tools stay hers while its process is away: a restart changes nothing she was told.
@@ -169,6 +172,9 @@ func (a *Agent) know(i Installed) (*plugin, error) {
 	}
 	p.inst, p.pack = i, pack
 	a.known(i, pack)
+	for _, w := range i.Attention.faults(pack) { // no reason to refuse it: that deed brings its page
+		a.log("attention", map[string]any{"plugin": i.Name, "why": w})
+	}
 	for _, t := range pack.Tools {
 		a.byTool[t.Name] = p
 	}
