@@ -31,7 +31,7 @@ import (
 const (
 	timersCardID      = 12
 	timersCardName    = "timers"
-	timersCardVersion = "0.1.0"
+	timersCardVersion = "0.1.1"
 	timersShown       = 12
 	timerWhat         = 63
 	timerComesBack    = 47

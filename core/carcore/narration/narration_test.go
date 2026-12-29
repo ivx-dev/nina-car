@@ -82,7 +82,7 @@ func TestACallIsAStepWithItsRules(t *testing.T) {
 		"from": "voice", "role": "owner", "status": "confirmed", "reason": "", "error": "", "cause": playCause})
 	same(t, "a request played", said(f.c), []string{
 		"3 owner|begin on a music (ticket 1)|NOTED |see_begin[K=music]: A music has begun. ~owner: begin on a music (ticket 1)",
-		"4 owner|Radio: radio play (device front, station Radio Paradise)|DONE |admit[D=begin,K=music,R=owner]: begin a music: yes.",
+		"4 owner|Radio: play (device front, station Radio Paradise)|DONE |admit[D=begin,K=music,R=owner]: begin a music: yes.",
 	})
 	// a question about it: left, with the rule that left it; the call before it keeps its own rules
 	f.row("fired", m{"cause": playCause, "rules": []m{rule("leave[D=begin,K=music,F=question]", "Nobody asked me to begin a music.")}})
@@ -90,8 +90,8 @@ func TestACallIsAStepWithItsRules(t *testing.T) {
 		"role": "owner", "status": "declined", "reason": "left", "cause": playCause})
 	got := said(f.c)
 	same(t, "a question about it", got[1:], []string{
-		"4 owner|Radio: radio play (device front, station Radio Paradise)|DONE |admit[D=begin,K=music,R=owner]: begin a music: yes.",
-		"6 owner|Radio: radio play (station Radio Paradise)|LEFT left|leave[D=begin,K=music,F=question]: Nobody asked me to begin a music.",
+		"4 owner|Radio: play (device front, station Radio Paradise)|DONE |admit[D=begin,K=music,R=owner]: begin a music: yes.",
+		"6 owner|Radio: play (station Radio Paradise)|LEFT left|leave[D=begin,K=music,F=question]: Nobody asked me to begin a music.",
 	})
 	// doubted, and the person's yes and no; a deed only sent, and what became of it
 	f.row("fired", m{"cause": playCause, "rules": []m{rule("unheard[D=begin,K=music]", "Shall I?")}})
@@ -102,12 +102,12 @@ func TestACallIsAStepWithItsRules(t *testing.T) {
 	f.row("package-carry-later", m{"plugin": "web_radio", "verb": "RADIO_STOP", "status": "unknown"})
 	f.row("package-carry-later", m{"plugin": "web_radio", "verb": "RADIO_STOP", "status": "confirmed"})
 	same(t, "doubted, yes, later", said(f.c)[3:], []string{
-		"8 guest|Radio: radio play|ASKS doubted|unheard[D=begin,K=music]: Shall I?",
-		"9 |Radio: radio play: the person said yes|SENT |",
-		"10 |Radio: radio play: what became of it|FAILED failed|",
+		"8 guest|Radio: play|ASKS doubted|unheard[D=begin,K=music]: Shall I?",
+		"9 |Radio: play: the person said yes|SENT |",
+		"10 |Radio: play: what became of it|FAILED failed|",
 		"11 |unknown_one: x y: the person said no|LEFT no|",
-		"12 |Radio: radio stop: what became of it|FAILED unknown|",
-		"13 |Radio: radio stop: what became of it|DONE |",
+		"12 |Radio: stop: what became of it|FAILED unknown|",
+		"13 |Radio: stop: what became of it|DONE |",
 	})
 	// the package asked first is a why of its call, before her director's own rules in the order of her log
 	air := "owner: AIR_SET of test_air"
@@ -130,14 +130,14 @@ func TestACallIsAStepWithItsRules(t *testing.T) {
 	f.row("package-call", m{"plugin": "web_radio", "verb": "RADIO_PLAY", "role": "owner", "status": "admitted", "cause": playCause})
 	f.row("package-call", m{"plugin": "web_radio", "verb": "RADIO_PLAY", "role": "owner", "status": "", "error": "her director did not answer", "cause": playCause})
 	same(t, "judged, hosted, other ends", said(f.c)[9:], []string{
-		"15 owner|Air: air set (celsius 22, zone rear)|LEFT judged|judge warden: Asked first, warden said: refer.",
-		"18 owner|Air: air set|SENT unknown|judge warden: Asked first, warden said: go on.; admit[D=set,K=heating,R=owner]: set a heating: yes.",
-		"20 owner|Air: air set|LEFT judge_silent|judge warden: Asked first, warden gave no word to go on (judge_silent).",
-		"22 owner|Air: air set|LEFT not_judged|",
+		"15 owner|Air: set (celsius 22, zone rear)|LEFT judged|judge warden: Asked first, warden said: refer.",
+		"18 owner|Air: set|SENT unknown|judge warden: Asked first, warden said: go on.; admit[D=set,K=heating,R=owner]: set a heating: yes.",
+		"20 owner|Air: set|LEFT judge_silent|judge warden: Asked first, warden gave no word to go on (judge_silent).",
+		"22 owner|Air: set|LEFT not_judged|",
 		"23 |the world|NOTED |notice[K=music]:  ~the world",
-		"24 |warden: warden judge|LEFT hosted|",
-		"25 owner|Radio: radio play|END_UNKNOWN admitted|",
-		"26 owner|Radio: radio play|FAILED her director did not answer|",
+		"24 |warden: judge|LEFT hosted|",
+		"25 owner|Radio: play|END_UNKNOWN admitted|",
+		"26 owner|Radio: play|FAILED her director did not answer|",
 	})
 	if err := limits.Check(f.c.State()); err != nil {
 		t.Errorf("the state against the model's bounds: %v", err)
@@ -326,7 +326,7 @@ func TestTheCardReadsHerLog(t *testing.T) {
 	if ch, err := c.Read(context.Background(), L); err != nil || !ch {
 		t.Fatalf("the first read: changed %v, %v", ch, err)
 	}
-	same(t, "from her log", said(c), []string{"3 owner|web_radio: radio play|DONE |admit[D=begin]: yes."})
+	same(t, "from her log", said(c), []string{"3 owner|web_radio: play|DONE |admit[D=begin]: yes."})
 	if ch, _ := c.Read(context.Background(), L); ch {
 		t.Error("read again with nothing new: changed")
 	}
@@ -334,4 +334,21 @@ func TestTheCardReadsHerLog(t *testing.T) {
 	if ch, _ := c.Read(context.Background(), L); !ch || len(c.steps) != 2 || c.steps[1].Number != 4 {
 		t.Errorf("a new row: %v", said(c))
 	}
+}
+
+// The owner, 30 December 2026: a step reads as words, and no mark of a held value is shown ("navigation go (number
+// [held 1], street [held 21], town Cluj)" was). Her log's row itself is not the card's to change.
+func TestHeldValuesAreNotShown(t *testing.T) {
+	f := &feed{c: &Card{Title: func(string) string { return "Navigation" }}}
+	const cause = "owner: NAVIGATION_GO of nav"
+	f.row("fired", m{"cause": cause, "rules": []m{rule("admit[D=go,T=[held 9]]", "go to [held 9] now: yes.")}})
+	f.row("package-call", m{"plugin": "nav", "verb": "NAVIGATION_GO", "frame": m{"number": "[held 1]", "street": "[held 21]", "town": "Cluj"},
+		"role": "owner", "status": "failed", "error": "context deadline exceeded [held 35]", "cause": cause})
+	f.row("package-call", m{"plugin": "nav", "verb": "NAVIGATION_STOP", "frame": m{"way": "[held]"}, "role": "owner", "status": "confirmed"})
+	f.row("package-call", m{"plugin": "nav", "verb": "NAVIGATION", "role": "owner", "status": "failed", "error": "[held 12]"})
+	same(t, "a step without what is held", said(f.c), []string{
+		"2 owner|Navigation: go|FAILED context deadline exceeded|admit[D=go,T=…]: go to … now: yes.",
+		"3 owner|Navigation: stop|DONE |",
+		"4 owner|Navigation: navigation|FAILED |",
+	})
 }

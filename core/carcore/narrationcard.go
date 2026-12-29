@@ -22,7 +22,7 @@ import (
 const (
 	narrationCardID      = 15
 	narrationCardName    = "narration"
-	narrationCardVersion = "0.1.0"
+	narrationCardVersion = "0.1.1"
 )
 
 // narrationSettle: how long after a row of her trace she waits before telling: a call is several rows within

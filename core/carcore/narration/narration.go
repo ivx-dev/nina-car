@@ -18,6 +18,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -125,7 +127,7 @@ func (c *Card) Take(e nlog.Event) bool {
 	switch e.Kind {
 	case "fired":
 		for _, r := range d.Rules {
-			why = append(why, &nr.NarrationWhy{Says: cut(r.Says, whySays), Rule: cut(r.Rule, whyRule)})
+			why = append(why, &nr.NarrationWhy{Says: cut(shown(r.Says), whySays), Rule: cut(shown(r.Rule), whyRule)})
 		}
 		if len(why) == 0 {
 			return false
@@ -138,7 +140,7 @@ func (c *Card) Take(e nlog.Event) bool {
 		}
 		st.Who, st.What = d.Role, c.deed(d.Plugin, d.Verb)+": its judge is asked first"
 		st.End, cause = nr.NarrationEnd_NarrationEnd_NARRATION_NOTED, d.Cause
-		why = []*nr.NarrationWhy{{Says: cut(judgedWords(d), whySays), Rule: cut("judge "+d.Judge, whyRule)}}
+		why = []*nr.NarrationWhy{{Says: cut(shown(judgedWords(d)), whySays), Rule: cut("judge "+d.Judge, whyRule)}}
 	case "package-call":
 		st.Who, st.What = d.Role, c.deed(d.Plugin, d.Verb)+frameWords(d.Frame)
 		st.End, st.EndWhy = endOf(d.Status, d.Reason, d.Error)
@@ -156,6 +158,7 @@ func (c *Card) Take(e nlog.Event) bool {
 	default:
 		return false
 	}
+	st.What, st.EndWhy = shown(st.What), shown(st.EndWhy)
 	if len(why) > whys {
 		more += uint32(len(why) - whys)
 		why = why[:whys]
@@ -192,7 +195,20 @@ func (c *Card) takeRules(cause string) (why []*nr.NarrationWhy, more uint32) {
 	return why, more
 }
 
-// deed: a plugin's verb as the card names it: the plugin's title as a person reads it, and the verb in small letters.
+// heldMark: what stands on the disk in place of a value that is held (carcore/discreet).
+var heldMark = regexp.MustCompile(`\[held(?: \d+)?\]`)
+
+// shown: words as a person reads them: no mark of a held value, "…" where one stood within a sentence.
+func shown(s string) string {
+	if !heldMark.MatchString(s) {
+		return s
+	}
+	s = strings.TrimSpace(heldMark.ReplaceAllString(s, "…"))
+	return strings.TrimSpace(strings.Trim(s, "… "))
+}
+
+// deed: a plugin's verb as the card names it: the plugin's title as a person reads it, and the verb in small letters
+// without the plugin's own name before it (NAVIGATION_GO is "Navigation: go").
 func (c *Card) deed(plugin, verb string) string {
 	t := ""
 	if c.Title != nil {
@@ -201,7 +217,12 @@ func (c *Card) deed(plugin, verb string) string {
 	if t == "" {
 		t = plugin
 	}
-	return t + ": " + strings.ToLower(strings.ReplaceAll(verb, "_", " "))
+	words := strings.Fields(strings.ToLower(strings.ReplaceAll(verb, "_", " ")))
+	named := strings.Fields(strings.ToLower(t + " " + strings.ReplaceAll(plugin, "_", " ")))
+	for len(words) > 1 && (slices.Contains(named, words[0]) || slices.Contains(named, words[0]+"s")) {
+		words = words[1:]
+	}
+	return t + ": " + strings.Join(words, " ")
 }
 
 // causeWords: a question's cause as her link wrote it, as whose it was and what: "owner: begin on a music (ticket 1)"
@@ -214,7 +235,8 @@ func causeWords(cause string) (who, what string) {
 }
 
 // frameWords: what a call was about, in the order of its keys: " (celsius 22, zone driver)"; "" nothing. The thing
-// her link was told (device) is left out when another key says the same.
+// her link was told (device) is left out when another key says the same. With a value held, nothing: the rest of an
+// address without its street says little, and a mark of what is held is no word for a person.
 func frameWords(f map[string]any) string {
 	keys := make([]string, 0, len(f))
 	for k := range f {
@@ -226,6 +248,9 @@ func frameWords(f map[string]any) string {
 		v := strings.TrimSpace(fmt.Sprint(f[k]))
 		if v == "" || f[k] == nil {
 			continue
+		}
+		if heldMark.MatchString(v) {
+			return ""
 		}
 		if k == "device" {
 			same := false

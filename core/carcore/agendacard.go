@@ -42,7 +42,7 @@ import (
 const (
 	agendaCardID      = 13
 	agendaCardName    = "agenda"
-	agendaCardVersion = "0.1.0"
+	agendaCardVersion = "0.1.2"
 	agendaShown       = 12
 	agendaWhat        = 95
 	// Live's own: how many days her calendar reads when the panel does not say, and at most (nina-live app/panels.go)

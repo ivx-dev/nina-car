@@ -94,17 +94,17 @@ func TestHerRealTraceAsTheCardsSteps(t *testing.T) {
 		}
 	}
 	want := []string{
-		"owner|" + title + ": radio play (station Radio Paradise)|LEFT left|leave",
-		"owner|" + title + ": radio play (station Radio Paradise)|SENT |admit",
-		"owner|" + title + ": radio play (station Radio Paradise)|ASKS doubted|unheard",
+		"owner|" + title + ": play (station Radio Paradise)|LEFT left|leave",
+		"owner|" + title + ": play (station Radio Paradise)|SENT |admit",
+		"owner|" + title + ": play (station Radio Paradise)|ASKS doubted|unheard",
 	}
 	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the calls as steps:\n got\n  %s\nwant\n  %s\n%s", strings.Join(got, "\n  "), strings.Join(want, "\n  "), verdicts())
 	}
 	for _, w := range []string{
 		"owner|begin on a music (ticket 1), confirmed by a reading|NOTED |see_begin", // her rules, when the state showed it
-		"|" + title + ": radio play: what became of it|DONE |",                       // the port's word of the sent deed
-		"|" + title + ": radio play: the person said yes|SENT |",                     // the yes to the one she asked about
+		"|" + title + ": play: what became of it|DONE |",                       // the port's word of the sent deed
+		"|" + title + ": play: the person said yes|SENT |",                     // the yes to the one she asked about
 	} {
 		if !slices.Contains(rest, w) {
 			t.Errorf("no step %q in\n  %s", w, strings.Join(got, "\n  "))
@@ -143,8 +143,8 @@ func TestAJudgedDeedInTheCardsSteps(t *testing.T) {
 	air(l, "air_set", "rear", map[string]any{"celsius": 22})
 	got, all := stepsOf(t, card, l.a.cfg.Core)
 	title := l.inst.Title
-	if len(got) != 2 || got[0] != "owner|"+title+": air set (celsius 22, zone driver)|SENT |judge warden,admit" ||
-		got[1] != "owner|"+title+": air set (celsius 22, zone rear)|LEFT judged|judge warden" {
+	if len(got) != 2 || got[0] != "owner|"+title+": set (celsius 22, zone driver)|SENT |judge warden,admit" ||
+		got[1] != "owner|"+title+": set (celsius 22, zone rear)|LEFT judged|judge warden" {
 		t.Fatalf("the judged deeds as steps:\n  %s", strings.Join(got, "\n  "))
 	}
 	if a, b := all[0].Why[0].Says, all[1].Why[0].Says; a != "Asked first, warden said: go on." || b != "Asked first, warden said: refer." {
