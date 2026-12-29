@@ -6,7 +6,8 @@
 //	nina-car-try -setup -home DIR            writes a dialogue config whose mind is this program (before she starts)
 //	nina-car-try -home DIR -sock PATH        the try; exit 0 when the deed ended as -want says
 //	nina-car-try -sock PATH -ask "WORDS"     no stand-in: the words typed to her own model (it needs her key and the
-//	                                         network), and what she calls and says (ask.go)
+//	                                         network, or a model of the stand's), and what she calls and says (ask.go);
+//	                                         with -json every event of her stream, one JSON line each
 //	nina-car-try -sock PATH -watch 60s       her cards (her event "card") and the tools she calls, as her panel's
 //	                                         stream tells them, one JSON line each (ask.go)
 //	nina-car-try -sock PATH -do "ACTION ARG" one action of her panel: "choice_answer {"card":..,"generation":..,"option":"yes"}"
@@ -53,6 +54,7 @@ func main() {
 	wait := flag.Duration("wait", 20*time.Second, "for all of it")
 	words := flag.String("ask", "", "type these words to her own model, and print what she calls and says")
 	quiet := flag.Duration("quiet", 3*time.Second, "-ask: how long after her last words it ends")
+	asJSON := flag.Bool("json", false, "-ask: every event of her panel's stream as it came, one JSON line each ({\"at\": seconds, \"event\": …}), for a program to read (ivx-testing sitl/)")
 	do := flag.String("do", "", "one action of her panel, and nothing else: \"mic on\", \"new_conversation\"")
 	watch := flag.Duration("watch", 0, "print every card of hers on her panel's stream (her event \"card\") and every tool she calls, as JSON, for this long")
 	flag.Parse()
@@ -71,7 +73,7 @@ func main() {
 		return
 	}
 	if *words != "" {
-		if err := ask(*sock, *words, *wait, *quiet); err != nil {
+		if err := ask(*sock, *words, *wait, *quiet, *asJSON); err != nil {
 			fmt.Println("FAIL", err)
 			os.Exit(1)
 		}

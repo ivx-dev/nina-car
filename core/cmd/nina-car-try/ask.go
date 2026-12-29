@@ -18,7 +18,7 @@ import (
 // ask types a line to her as she is, with her own model, and prints what she calls and what she says, until she has
 // answered and quiet goes by (a deed that fails is said a little later). Where there is no microphone, this is how she
 // is spoken to.
-func ask(sock, line string, wait, quiet time.Duration) error {
+func ask(sock, line string, wait, quiet time.Duration, asJSON bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -52,7 +52,12 @@ func ask(sock, line string, wait, quiet time.Duration) error {
 		return err
 	}
 	began := time.Now()
-	fmt.Printf("YOU  %s\n", line)
+	if asJSON {
+		b, _ := json.Marshal(map[string]any{"at": 0, "typed": line})
+		fmt.Println(string(b))
+	} else {
+		fmt.Printf("YOU  %s\n", line)
+	}
 	if _, err := her.Do(ctx, &panelv1.Action{Action: "type", Arg: line}); err != nil {
 		return err
 	}
@@ -62,7 +67,10 @@ func ask(sock, line string, wait, quiet time.Duration) error {
 		select {
 		case e := <-events:
 			at := time.Since(began).Seconds()
-			if t := e.GetTool(); t != nil {
+			if asJSON {
+				fmt.Printf("{\"at\":%.3f,\"event\":%s}\n", at, must(protojson.Marshal(e)))
+			}
+			if t := e.GetTool(); t != nil && !asJSON {
 				args := map[string]string{}
 				for _, a := range t.Args {
 					args[a.Key] = a.Value
@@ -71,7 +79,9 @@ func ask(sock, line string, wait, quiet time.Duration) error {
 				fmt.Printf("%5.1fs CALLS %s %s -> %s: %s\n", at, t.Name, b, t.GetResult().GetStatus(), t.GetResult().GetText())
 			}
 			if r := e.GetReplyDone(); r != nil && strings.TrimSpace(r.Said) != "" {
-				fmt.Printf("%5.1fs NINA %s\n", at, strings.TrimSpace(r.Said))
+				if !asJSON {
+					fmt.Printf("%5.1fs NINA %s\n", at, strings.TrimSpace(r.Said))
+				}
 				answered = true
 				over.Reset(quiet)
 			}
