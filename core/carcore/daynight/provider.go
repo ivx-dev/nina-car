@@ -9,13 +9,16 @@ import (
 // when it was published while it listened, for five seconds (ivx-hmi vehicle/README, the link's rule).
 const Every = 2 * time.Second
 
-// AreaEvery: how often the observer's area is asked while there is no fix (the area is a cell of a tenth of a degree;
-// it does not change faster).
-const AreaEvery = time.Minute
+// AreaEvery: how often the observer's area is asked (a cell of a tenth of a degree: it does not change faster); AreaAgain:
+// how often while it has none (it may start after this program).
+const (
+	AreaEvery = time.Minute
+	AreaAgain = 10 * time.Second
+)
 
-// Sources: what the provider reads and where it publishes. Fix and Area say Place{} when they know of none.
+// Sources: what the provider reads and where it publishes. Area says Place{} when it knows of none. No exact place: that is
+// the navigation's alone.
 type Sources struct {
-	Fix     func() Place                    // the car's own fix, while it is fresh
 	Area    func(ctx context.Context) Place // the Vehicle Observer's area cell, asked
 	Publish func(ctx context.Context, m Mode) error
 	Changed func(m Mode)    // a change of day and night, to be logged; never a position
@@ -23,20 +26,23 @@ type Sources struct {
 	Now     func() time.Time
 }
 
-// Run publishes DayNightMode every Every until ctx ends: from the fix, else the area (asked at most every
-// AreaEvery), else the last value, and night before any.
+// Run publishes DayNightMode every Every until ctx ends: from the last area known (asked every AreaEvery, or
+// AreaAgain), and night before any.
 func Run(ctx context.Context, s Sources, tick <-chan time.Time) {
 	var j Judge
 	var area Place
 	var asked time.Time
+	var wait time.Duration
 	last := j.Now()
 	for {
 		now := s.Now()
-		fix := s.Fix()
-		if !fix.Valid() && (asked.IsZero() || now.Sub(asked) >= AreaEvery) {
-			area, asked = s.Area(ctx), now
+		if asked.IsZero() || now.Sub(asked) >= wait {
+			asked, wait = now, AreaAgain
+			if a := s.Area(ctx); a.Valid() { // else the last one stands: the car is not far from there, and the sun goes on
+				area, wait = a, AreaEvery
+			}
 		}
-		m, _ := j.Next(now, fix, area)
+		m, _ := j.Next(now, Place{}, area)
 		if m != last {
 			last = m
 			s.Changed(m)

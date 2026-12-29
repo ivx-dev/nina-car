@@ -17,7 +17,7 @@ Built from this module like her core, without cgo (`CGO_ENABLED=0 go build ./cmd
     DynamicUser=yes
     Environment=IVX_VEHICLE_BROKER=<host:port>
     Environment=IVX_VEHICLE_BROKER_CA=<its CA file> IVX_VEHICLE_BROKER_NAME=<the name in its certificate>
-    # the token: provide DayNightMode, read Vehicle.CurrentLocation.Latitude and .Longitude, nothing else
+    # the token: provide DayNightMode, nothing else (the area is the Vehicle Observer's answer, over TIPC)
     LoadCredential=vehicle-token:<the provider's token file, 0600 root>
     Environment=IVX_VEHICLE_BROKER_TOKEN=%d/vehicle-token
     Restart=always
@@ -32,8 +32,9 @@ Built from this module like her core, without cgo (`CGO_ENABLED=0 go build ./cmd
     [Install]
     WantedBy=multi-user.target
 
-Without a position on the Databroker it asks the Vehicle Observer's area cell over Theia (TIPC: hence
-systemd-modules-load). Its log: DAY/NIGHT changes and the Databroker's coming and going by a status word only.
+It asks the Vehicle Observer's area cell over Theia (TIPC: hence systemd-modules-load), every 10 s until there is one, then
+once a minute. Its log: its start, whether the area is known, DAY/NIGHT changes and the Databroker's coming and going by a
+status word only.
 
 ## Her core: `nina-car-core.service`, three changes
 
@@ -107,8 +108,11 @@ be the same path as her core's `-pages`.
 
 | who | provide | read |
 |---|---|---|
-| nina-car-daynight | Vehicle.Cabin.Infotainment.HMI.DayNightMode | Vehicle.CurrentLocation.Latitude, .Longitude |
+| nina-car-daynight | Vehicle.Cabin.Infotainment.HMI.DayNightMode | (none) |
 | nina-car-core | (none) | Vehicle.Cabin.Infotainment.HMI.DayNightMode |
+
+The exact place (Vehicle.CurrentLocation) is the navigation's alone (ivx `manifests/addresses.yaml`): the provider asks the
+Vehicle Observer for the area, 0.1 degree, about 11 km. That moves sunset by less than a minute.
 
 `%d` (the credentials' folder) needs systemd 248 or later. With an older one, give each a plain path that only its user
 can read.

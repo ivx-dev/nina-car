@@ -22,8 +22,8 @@ M = [
  (DN, "TestNoFix", "neither source clears the mode", "\t\tj.pending = \"\"\n\t\treturn j.Now(), false", "\t\tj.mode = \"\"\n\t\treturn j.Now(), false"),
  (PR, "TestProviderPublishesEveryTickNightFirst", "it publishes only at a change", "if err := s.Publish(ctx, m); err != nil {", "if err := error(nil); m != last && err != nil {"),
  (PR, "TestProviderSaysAChangeOnce", "a change is said at every tick", "if m != last {", "if m != last || true {"),
- (PR, "TestProviderAsksTheAreaOnlyWithoutAFix", "the area is asked at every tick", "(asked.IsZero() || now.Sub(asked) >= AreaEvery)", "(asked.IsZero() || now.Sub(asked) >= 0)"),
- (PR, "TestProviderAsksTheAreaOnlyWithoutAFix", "the area is asked with a fix too", "if !fix.Valid() && (", "if ("),
+ (PR, "TestProviderAsksTheAreaSoonThenOnceAMinute", "the area is asked at every tick", "now.Sub(asked) >= wait", "now.Sub(asked) >= 0"),
+ (PR, "TestProviderKeepsTheLastArea", "an area that is gone is forgotten", "a.Valid() { // else", "a.Valid() || true { // else"),
  (PR, "TestProviderTriesAgainAfterAFailure", "a failed publish is not said", "s.Failed(err)", "_ = err"),
 ]
 
