@@ -65,7 +65,8 @@ func TestTheCarsLogAndEventsHoldAPluginsValues(t *testing.T) {
 }
 
 // What was said is in her events' file by its length alone: the name to be called is in the person's words, the number
-// a plugin gave in hers. CONTROL: a test unit (-log-values) has the conversation, and a plugin's notes held all the same.
+// a plugin gave in hers. CONTROL: a test unit (-log-values) has the whole dialogue, what she was told to say too (#37),
+// but a sign-in's address held.
 func TestTheCarsEventsHoldWhatWasSaid(t *testing.T) {
 	for _, unit := range []bool{false, true} {
 		home := carHome(t, "http://127.0.0.1:1", "")
@@ -85,6 +86,7 @@ func TestTheCarsEventsHoldWhatWasSaid(t *testing.T) {
 			"not_yet_made": {"a_new_name": who, "list": []string{who}}, // an event of a later dialogue
 			"mind_error":   {"err": "dial tcp: no route to host"},
 			"note_queued":  {"level": "important", "text": "Bob Sample rings"},
+			"card":         {"text": "Sign in at https://accounts.google.com/o/oauth2/v2/auth?client_id=CLIENT-WORD"},
 		} {
 			car.D.Log(ev, f)
 		}
@@ -96,8 +98,11 @@ func TestTheCarsEventsHoldWhatWasSaid(t *testing.T) {
 		if n := strings.Count(file, "Ann Example"); (n == 0) == unit {
 			t.Errorf("a test unit %v: the name is written %d times:\n%s", unit, n, file)
 		}
-		if strings.Contains(file, "Bob Sample") {
-			t.Errorf("a test unit %v: a note's words are written:\n%s", unit, file)
+		if strings.Contains(file, "Bob Sample") != unit {
+			t.Errorf("a test unit %v: a note's words written %v:\n%s", unit, !unit, file)
+		}
+		if strings.Contains(file, "CLIENT-WORD") || strings.Contains(file, "accounts.google.com") {
+			t.Errorf("a test unit %v: the sign-in's address is written:\n%s", unit, file)
 		}
 		if !strings.Contains(file, "dial tcp: no route to host") || !strings.Contains(file, `"level":"important"`) {
 			t.Errorf("a test unit %v: what finds a fault is gone:\n%s", unit, file)

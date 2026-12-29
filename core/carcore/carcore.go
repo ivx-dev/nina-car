@@ -632,12 +632,12 @@ func (o Options) sentWait() time.Duration {
 	return max(o.SentWait, 0)
 }
 
-// Reported: the heading over what the car's systems reported since her model's last turn (her dialogue's
-// dialog.words.reported; ivx-controller's orders: "the heading's word for the place").
 // ScreenLanguage: the language of the car's screens (BCP-47). IVX's words are in English alone; when its screens
 // have others, the car's own choice of them is read here instead.
 const ScreenLanguage = "en"
 
+// Reported: the heading over what the car's systems reported since her model's last turn (her dialogue's
+// dialog.words.reported; ivx-controller's orders: "the heading's word for the place").
 const Reported = "CAR (reported by the car's systems since your last turn; for you, not to announce):"
 
 // askNotices: how the car's notices are asked. (For her tests alone, as askCar is.)

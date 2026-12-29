@@ -224,6 +224,13 @@ func (k *Keeper) event(line string) string {
 	}
 	ev, _ := d["ev"].(string)
 	note, _ := d["note"].(bool)
+	if k.Talk { // a test unit: the whole dialogue as it is (#37), but for a sign-in's address, code or token
+		b, err := json.Marshal(signIns(d))
+		if err != nil {
+			return unread(len(line))
+		}
+		return string(b)
+	}
 	switch {
 	case ev == "tool":
 		name, _ := d["name"].(string)
@@ -236,15 +243,7 @@ func (k *Keeper) event(line string) string {
 			if t, is := r["text"].(string); is {
 				h["text"] = k.heldText(name, t)
 			}
-			if g, is := r["gate"].(string); is && k.Talk { // her dialogue gate's verdict and its reason: its own words, no plugin's
-				h["gate"], h["text"] = g, r["text"]
-			}
 			out["result"] = h
-		}
-		if a, is := d["args"].(map[string]any); is && k.Talk { // the person's words the call rests on are the conversation's
-			if ev, is := a["evidence"]; is {
-				out["args"].(map[string]any)["evidence"] = ev
-			}
 		}
 		d = out
 	case note || strings.HasPrefix(ev, "note_") || ev == "card": // what her port and her core have her say, a question's words
@@ -252,9 +251,6 @@ func (k *Keeper) event(line string) string {
 	case settingsOf[ev]:
 		return line
 	default:
-		if k.Talk {
-			return line
-		}
 		out := hold(d, "", talkRow).(map[string]any)
 		for _, e := range []string{"err", "error", "move_err", "adopt_err"} { // of the network, a device, a model: not of a call
 			if v, is := d[e]; is {
@@ -288,3 +284,42 @@ func object(s string) (d map[string]any, ok bool) {
 }
 
 func unread(n int) string { return fmt.Sprintf(`{"held":%d}`, n) }
+
+// signIn: words that are, or carry, a sign-in's secret: its page's address (whose query has the client and the
+// challenge), the code it gives back, a token. Held on a test unit too: never in a log (the owner's word on #37:
+// "never keys, tokens or the sign-in").
+var signIn = []string{"accounts.google.com", "oauth2.googleapis.com", "/o/oauth2", "code_challenge", "client_secret",
+	"refresh_token", "access_token", "id_token", "bearer ", "ya29.", "1//0", "4/0a", "gocspx-", "authorization: "}
+
+func secret(s string) bool {
+	l := strings.ToLower(s)
+	for _, w := range signIn {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// signIns: v with every text that is a sign-in's secret held (Words), at any depth; the rest as it is.
+func signIns(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = signIns(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = signIns(e)
+		}
+		return out
+	case string:
+		if secret(x) {
+			return Words(x)
+		}
+	}
+	return v
+}

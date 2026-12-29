@@ -113,3 +113,45 @@ func TestTalkLogInACarHoldsTheWords(t *testing.T) {
 		t.Fatalf("the counts or the refusal's level lost: %v %v", ev["voice_usage"], ev["tool"])
 	}
 }
+
+// On a test unit every event of her dialogue is written as it is: a call of a tool of her own (no plugin's pack asked
+// about it), what she was told to say (note_*, card). A sign-in's address, code or token is held all the same, at any
+// depth, in her events' file and in her process's log (the owner's word on #37: "never keys, tokens or the sign-in").
+func TestATestUnitHasTheWholeDialogueButNoSignIn(t *testing.T) {
+	k := &Keeper{Talk: true}
+	for _, c := range []struct{ line, want string }{
+		{`{"ev":"tool","name":"web_question","args":{"question":"weather in Springfield"},"result":{"status":"done","text":"Sunny, 21 degrees."}}`,
+			"weather in Springfield|Sunny, 21 degrees."},
+		{`{"ev":"note_queued","level":"important","text":"Bob Sample rings"}`, "Bob Sample rings"},
+		{`{"ev":"card","text":"Your drive home takes 20 minutes"}`, "Your drive home takes 20 minutes"},
+	} {
+		got := k.event(c.line)
+		for _, w := range strings.Split(c.want, "|") {
+			if !strings.Contains(got, w) {
+				t.Errorf("%q held on a test unit: %s", w, got)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	tl := k.TalkLog()
+	tl.To(slog.New(slog.NewJSONHandler(&buf, nil)))
+	for _, l := range []string{
+		`{"ev":"tool","name":"google_sign_in","args":{"act":"request"},"result":{"status":"done","text":"Open https://accounts.google.com/o/oauth2/v2/auth?client_id=CLIENT-WORD&code_challenge=CHALLENGE-WORD"}}`,
+		`{"ev":"tool","name":"google_status","result":{"status":"done","items":[{"token":"ya29.a0AbC-123"},{"code":"4/0AQlEd8x"}]}}`,
+		`{"ev":"heard","text":"my code is 4/0AQlEd8x"}`,
+		`{"ev":"reply_done","said":"Your refresh_token is 1//0gREFRESH-WORD"}`,
+	} {
+		if _, err := tl.Write([]byte(l)); err != nil {
+			t.Fatal(err)
+		}
+		if got := k.event(l); strings.Contains(got, "WORD") || strings.Contains(got, "ya29.") || strings.Contains(got, "4/0AQ") {
+			t.Errorf("a sign-in's secret in her events' file: %s", got)
+		}
+	}
+	if log := buf.String(); strings.Contains(log, "WORD") || strings.Contains(log, "ya29.") || strings.Contains(log, "4/0AQ") {
+		t.Errorf("a sign-in's secret in her process's log:\n%s", log)
+	}
+	if !strings.Contains(buf.String(), "google_sign_in") {
+		t.Errorf("the call itself is gone from her log:\n%s", buf.String())
+	}
+}
