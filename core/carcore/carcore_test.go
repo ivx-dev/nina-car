@@ -227,3 +227,40 @@ func TestHerPanelIsGRPCAloneWhateverHerConfigSays(t *testing.T) {
 		t.Fatalf("her config's addr was served: %q", w)
 	}
 }
+
+// With no language of the person's or her config's, her transcriber is given the car's screens' as a hint (the car,
+// 2026-12-29: in the car the locale is C, and "Hey Nina" came back in Devanagari letters); the person's own comes first.
+// CONTROL: the process's locale (C) does not decide it.
+func TestHerTranscriberHasTheScreensLanguage(t *testing.T) {
+	t.Setenv("LANG", "C")
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	for _, c := range []struct{ extra, want string }{{"", ScreenLanguage}, {"ro", "ro"}} {
+		home := carHome(t, "http://127.0.0.1:1", "")
+		if c.extra != "" {
+			b, err := os.ReadFile(ConfigPath(home))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := strings.Replace(string(b), "\nprefs:\n", "\nprefs:\n  language: "+c.extra+"\n", 1)
+			if s == string(b) {
+				t.Fatal("no prefs in the car's config")
+			}
+			if err := os.WriteFile(ConfigPath(home), []byte(s), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + socket(t)})
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		got := car.D.Ears.Languages
+		car.Log.Close()
+		cancel()
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("prefs language %q: her transcriber has %q, want %q", c.extra, got, c.want)
+		}
+	}
+}

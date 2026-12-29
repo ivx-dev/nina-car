@@ -246,7 +246,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	spotter := &spotterSeen{}
 	keeper := &discreet.Keeper{Talk: o.LogValues} // what of a plugin's values, and of what is said, the disk may have
-	writers := []io.Writer{keeper.Events(out), spotter}
+	// her dialogue in her process's log too (Theia's: nina-core.log), held as her events' file holds it: the words of
+	// the conversation on a test unit alone (#37); its logger is her node's, given once her node is made
+	talk := keeper.TalkLog()
+	writers := []io.Writer{keeper.Events(out), spotter, talk}
 	if o.Events != nil {
 		writers = append(writers, o.Events)
 	}
@@ -454,6 +457,16 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if strings.TrimSpace(cfg.Dialog.Words.Reported) == "" {
 		cfg.Dialog.Words.Reported = Reported
 	}
+	// The language her transcriber is given as a hint, where neither the person (prefs.language, first) nor her config
+	// names one: the car's screens', not the process's locale, which in the car is C (the car, 2026-12-29: with no
+	// language, "Hey Nina" came back in Devanagari letters, and her name was not matched). A hint, not a lock: the
+	// service still hears another language spoken (its languageCodes: "hints about the languages present").
+	if len(cfg.Dialog.Languages) == 0 {
+		cfg.Dialog.Languages = []string{ScreenLanguage}
+	}
+	if agent != nil {
+		talk.To(agent.Logger())
+	}
 	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent, own...))
 	if err != nil {
 		out.Close()
@@ -621,6 +634,10 @@ func (o Options) sentWait() time.Duration {
 
 // Reported: the heading over what the car's systems reported since her model's last turn (her dialogue's
 // dialog.words.reported; ivx-controller's orders: "the heading's word for the place").
+// ScreenLanguage: the language of the car's screens (BCP-47). IVX's words are in English alone; when its screens
+// have others, the car's own choice of them is read here instead.
+const ScreenLanguage = "en"
+
 const Reported = "CAR (reported by the car's systems since your last turn; for you, not to announce):"
 
 // askNotices: how the car's notices are asked. (For her tests alone, as askCar is.)

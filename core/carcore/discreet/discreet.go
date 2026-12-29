@@ -236,7 +236,15 @@ func (k *Keeper) event(line string) string {
 			if t, is := r["text"].(string); is {
 				h["text"] = k.heldText(name, t)
 			}
+			if g, is := r["gate"].(string); is && k.Talk { // her dialogue gate's verdict and its reason: its own words, no plugin's
+				h["gate"], h["text"] = g, r["text"]
+			}
 			out["result"] = h
+		}
+		if a, is := d["args"].(map[string]any); is && k.Talk { // the person's words the call rests on are the conversation's
+			if ev, is := a["evidence"]; is {
+				out["args"].(map[string]any)["evidence"] = ev
+			}
 		}
 		d = out
 	case note || strings.HasPrefix(ev, "note_") || ev == "card": // what her port and her core have her say, a question's words

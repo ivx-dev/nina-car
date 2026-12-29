@@ -107,3 +107,40 @@ func TestTheCarsEventsHoldWhatWasSaid(t *testing.T) {
 		}
 	}
 }
+
+// Her dialogue is in her process's log (Theia's, nina-core.log; #37): on a test unit with its words, what she put
+// aside with why; in a car every word held. CONTROL: without the dialogue's writer nothing of it is there.
+func TestTheCarsProcessLogHasHerDialogue(t *testing.T) {
+	for _, unit := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "nina-core.log")
+		t.Setenv("THEIA_LOGGER", "file:"+path)
+		home := carHome(t, "http://127.0.0.1:1", "")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		car, err := Open(ctx, Options{Home: home, Grpc: "unix:" + socket(t), Plugins: []string{installed(t, "The radio.")}, LogValues: unit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer car.Log.Close()
+		car.D.Log("heard", map[string]any{"seq": 1, "text": "Nina, play the radio", "late": false})
+		car.D.Log("program_aside", map[string]any{"text": "Stop music please."})
+		car.D.Log("voice_usage", map[string]any{"prompt": 32233, "total": 32380})
+		car.D.Log("oww_peak", map[string]any{"peak": 0.1})
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := string(b)
+		for _, want := range []string{"ev=heard", "ev=program_aside", `why="a program plays: no name and no window"`, "total=32380"} {
+			if !strings.Contains(log, want) {
+				t.Errorf("a test unit %v: %s is not in her log:\n%s", unit, want, log)
+			}
+		}
+		if strings.Contains(log, "oww_peak") {
+			t.Errorf("the wake word's scores in her log:\n%s", log)
+		}
+		if words := strings.Contains(log, "play the radio") && strings.Contains(log, "Stop music please."); words != unit {
+			t.Errorf("a test unit %v: the conversation's words written %v:\n%s", unit, words, log)
+		}
+	}
+}
