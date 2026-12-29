@@ -44,6 +44,9 @@ func (x *Gate) Tool(t VoiceTool) (parameters map[string]any, call dialoguegate.T
 	if x == nil {
 		return t.Parameters, plain
 	}
+	if !t.Read { // a deed: the values its parameters enumerate are words a person may name its thing by (LL-01)
+		x.G.Declare(t.Name, t.Parameters)
+	}
 	gated := x.G.Wrap(t.Name, plain)
 	switch {
 	case t.Read && t.Asked: // judged as a call of the turn, made only on a question or a request (askedOnly)

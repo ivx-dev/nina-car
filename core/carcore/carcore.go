@@ -999,10 +999,14 @@ func pluginTools(gate *port.Gate, all []port.VoiceTool) dialogue.Tools {
 		decls = append(decls, &genai.FunctionDeclaration{Name: t.Name, Description: t.Description, ParametersJsonSchema: parameters})
 		funcs[t.Name] = call
 	}
-	if len(decls) == 0 {
-		return dialogue.Tools{Funcs: funcs}
+	tools := dialogue.Tools{Funcs: funcs}
+	if len(decls) > 0 {
+		tools.Decls = []*genai.Tool{{FunctionDeclarations: decls}}
 	}
-	return dialogue.Tools{Decls: []*genai.Tool{{FunctionDeclarations: decls}}, Funcs: funcs}
+	if gate != nil { // a round of a turn with no call that ends in words is asked of her gate first (LL-01 section 4)
+		tools.Closing = gate.G.WordsAlone
+	}
+	return tools
 }
 
 // UnsensedSeats is the car's table of seats while nothing senses which seat a turn comes from: a turn is from no seat
