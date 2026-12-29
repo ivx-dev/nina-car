@@ -159,16 +159,18 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	D     *dialogue.Dialogue
-	K     *core.Core
-	Log   *nlog.Log
-	opts  Options
-	who   *personaHost
-	port  *port.Agent      // nil: no plugins given
-	own   []port.VoiceTool // her voice's tools that are this process's own (what is coming)
-	gate  *port.Gate       // her dialogue gate around every tool
-	ears  *sound.Sound
-	voice *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
+	D    *dialogue.Dialogue
+	K    *core.Core
+	Log  *nlog.Log
+	opts Options
+	who  *personaHost
+	port *port.Agent // nil: no plugins given
+	// switched: a plugin was switched off or on, and her prompt is to be given anew
+	switched chan struct{}
+	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
+	gate     *port.Gate       // her dialogue gate around every tool
+	ears     *sound.Sound
+	voice    *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
 	// deafFor: why her microphone is closed for as long as she runs (noWakeWord; "": it is not)
 	deafFor string
 	out     io.Closer // her events' file (bounded.go)
@@ -369,6 +371,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	var agent *port.Agent
 	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go)
 	gate := port.NewGate(func(kind, key string, data any) { L.Append(now(), "gate", kind, key, "", data, 1) }, k.NoDeed)
+	switched := make(chan struct{}, 1) // a plugin was switched off or on
 	if len(o.Plugins) > 0 {
 		agent = port.New(port.Config{Plugins: o.Plugins, Core: k, LogValues: o.LogValues,
 			Say: func(key, text string) {
@@ -384,6 +387,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 				}
 				if err := d.Do("program", word); err != nil {
 					L.Append(now(), "sys", "plugin_sounds", "", "", map[string]any{"error": err.Error()}, 1)
+				}
+			},
+			Switched: func() {
+				select {
+				case switched <- struct{}{}:
+				default: // told, and not yet looked at
 				}
 			},
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
@@ -601,7 +610,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
+	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -779,7 +788,11 @@ func (c *Car) Run(ctx context.Context) error {
 				case <-ctx.Done():
 					return
 				case e := <-events:
-					if e["ev"] == "sleep" { // a plugin that was installed or updated while she was awake
+					if e["ev"] == "sleep" { // a plugin that was installed, updated or switched off while she was awake
+						c.who.refresh()
+					}
+				case <-c.switched: // awake, it ends her conversation: her tools are other ones already (Tools.Offer)
+					if !c.D.Status().Awake {
 						c.who.refresh()
 					}
 				}
@@ -941,7 +954,11 @@ func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent, own ...port.
 		all = append(all, plugins.Tools()...)
 	}
 	all = append(all, own...)
-	return pluginTools(gate, all)
+	tools := pluginTools(gate, all)
+	if plugins != nil { // asked at each session and each turn: those of a plugin that is switched off are not hers
+		tools.Offer = plugins.Offers
+	}
+	return tools
 }
 
 // pluginTools: tools as her voice has them, each behind her dialogue gate (gate nil: a test's, as they are).

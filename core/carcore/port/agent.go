@@ -52,7 +52,9 @@ type Config struct {
 	Added func([]VoiceTool) error
 	// Sounds: a plugin of hers makes sound now, or none does any more (Pack.Sounds)
 	Sounds func(on bool)
-	Log    func(kind string, data map[string]any)
+	// Switched: another set of plugins is switched off now (Off): Prompt and Offers say another thing than before
+	Switched func()
+	Log      func(kind string, data map[string]any)
 }
 
 // VoiceTool is a plugin's tool as her voice has it.
@@ -84,6 +86,10 @@ type Agent struct {
 	late    map[uint32]int    // ids whose address came before they were known: lateSeen looks for each (under mu)
 	work    chan func()       // loading and taking away, one after the other, outside the node's handlers
 
+	off    []string      // the plugins a person switched off, as IVI Core says it (switched.go; under mu)
+	offDue chan struct{} // that is to be asked anew
+	coreUp atomic.Bool   // IVI Core's address is bound
+
 	spoke    time.Time     // when the person last said something to her (attention.go; under mu)
 	attended chan struct{} // the last attention's end: the next one waits for it (under mu)
 }
@@ -107,7 +113,7 @@ type plugin struct {
 
 // New reads what is installed and makes her node. Run starts it.
 func New(cfg Config) *Agent {
-	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, served: map[uint32]*served{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, work: make(chan func(), 256)}
+	a := &Agent{cfg: cfg, plugins: map[uint32]*plugin{}, served: map[uint32]*served{}, byTool: map[string]*plugin{}, loud: map[string]bool{}, work: make(chan func(), 256), offDue: make(chan struct{}, 1)}
 	if a.cfg.Log == nil {
 		a.cfg.Log = func(string, map[string]any) {}
 	}
@@ -123,14 +129,23 @@ func New(cfg Config) *Agent {
 	a.proc = theia.NewProcess("nina_car_core")
 	a.node = a.proc.Node("nina_agent", theia.Addr{Type: ninaType})
 	a.calls = a.node.Log()
+	a.serve()
+	return a
+}
+
+// serve: what her node answers, whom it watches, and what goes on beside it.
+func (a *Agent) serve() {
 	theia.OnCall(a.node, a.attach)
 	theia.OnCast(a.node, a.changed)
 	a.node.OnInit(func() error {
 		// in a second stack on one host every instance is moved by the same number: her own is 0 as declared
 		at := a.node.Addr().Instance
+		if err := a.node.WatchAddrs(coreType, at, at, func(_ theia.Addr, up bool) { a.coreUp.Store(up); a.lookOff() }); err != nil {
+			return err
+		}
 		return a.node.WatchAddrs(pluginType, at+1, at+maxID, a.seen)
 	})
-	return a
+	a.proc.Go("plugins_off", a.followOff)
 }
 
 func (a *Agent) log(kind string, d map[string]any) { a.cfg.Log("plugin_"+kind, d) }
@@ -182,16 +197,18 @@ func (a *Agent) know(i Installed) (*plugin, error) {
 }
 
 // Prompt is what her system prompt says of the plugins, from each one's prompt.md on this device's disk: of all that are
-// installed, by id, whether their processes run or not. "" when there is none.
+// installed and not switched off, by id, whether their processes run or not. "" when there is none.
 func (a *Agent) Prompt() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if len(a.plugins) == 0 {
-		return ""
-	}
 	parts := []string{"# What is plugged in\n\nThese are installed in the car. One of them may not be running at the moment: its tools say so then."}
 	for _, id := range slices.Sorted(maps.Keys(a.plugins)) {
-		parts = append(parts, a.plugins[id].pack.Prompt)
+		if p := a.plugins[id]; !slices.Contains(a.off, p.inst.Name) {
+			parts = append(parts, p.pack.Prompt)
+		}
+	}
+	if len(parts) == 1 {
+		return ""
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -420,6 +437,7 @@ func (a *Agent) judge(m *ivx.PluginAttach) (ivx.PluginReason, string, string, bo
 // videos, the map) is passed over: it is not unknown, and no attach of it is to come. One that belongs to no plugin of
 // the record is said, and looked at again for a moment, for a plugin installed while she runs.
 func (a *Agent) seen(at theia.Addr, up bool) {
+	a.lookOff()
 	id := at.Instance - a.node.Addr().Instance
 	a.mu.Lock()
 	if a.served[id] != nil { // her own card's node: she does not attach to herself
@@ -571,7 +589,7 @@ func (a *Agent) unload(p *plugin) {
 		if l != nil {
 			l.end()
 		}
-		if a.cfg.Know != nil {
+		if a.cfg.Know != nil && !a.Off(name) {
 			a.cfg.Know("plugin "+name, title+": not running")
 		}
 		a.sounds(name, false)
@@ -587,6 +605,9 @@ func (a *Agent) unload(p *plugin) {
 func (a *Agent) changed(m *ivx.PluginChanged) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if m.Plugin == screenID { // IVI Core's own plugin for her: it says so too when another set of plugins is off
+		a.lookOff()
+	}
 	if p := a.plugins[m.Plugin]; p != nil && p.live != nil && p.live.start == m.GetStamp().GetStart() {
 		p.live.look()
 	}
@@ -654,15 +675,17 @@ func (a *Agent) call(ctx context.Context, tool string, args map[string]any) (sta
 	a.mu.Lock()
 	p := a.byTool[tool]
 	var l *life
-	refused := ""
+	refused, off := "", false
 	if p != nil {
-		l, refused = p.live, p.refused
+		l, refused, off = p.live, p.refused, slices.Contains(a.off, p.inst.Name)
 	}
 	a.mu.Unlock()
 	if p == nil {
 		return "refused", fmt.Sprintf("Not done: there is no %s any more. Say so.", tool), ""
 	}
 	switch {
+	case off:
+		return "refused", fmt.Sprintf("Not done: %s is switched off in this car. A person switches it on again in Settings, under Plugins. Say so; do not try another way.", p.inst.Title), p.inst.Name
 	case l == nil && refused != "": // it runs, and her part of it was not taken: the words for one that is away would be false
 		return "refused", fmt.Sprintf("Not done: %s is installed and running, but its part for you was not taken when it was loaded (%s). "+
 			"It will not come right by itself: it has to be installed again. Say so; do not try another way.", p.inst.Title, refused), p.inst.Name
