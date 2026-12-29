@@ -36,7 +36,9 @@ dialogue with two voices.
 Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
 start; her log and events under `.local/`). Her panel's socket is her only door: no TCP port, and an audio device only with `-sound`. Build
 with `CGO_CFLAGS=-I<metis-lang>/runtime/c CGO_LDFLAGS="-L<metis-lang>/runtime/build"` (metis-lang at the
-`PIN_METIS_LANG` of `.github/workflows/ci.yml`); `go test -tags grpc,nosherpa ./...` runs her tests.
+`PIN_METIS_LANG` of `.github/workflows/ci.yml`); `ci/test.sh DEPS` runs her tests as CI does, with DEPS holding
+the four checkouts at that file's pins (it refuses to run without them, since a test that needs one skips itself), and
+says at the end how many passed and every skip by name. A bare `go test` skips the car's own tests.
 
 **Before her name no sound leaves the car** (`core/carcore/wake.go`): she starts asleep and hears her name herself
 (openWakeWord in Go over the ONNX runtime), whatever her config says. `-wake DIR` (`/usr/share/nina/wake`) has the models

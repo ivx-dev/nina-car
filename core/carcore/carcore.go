@@ -29,6 +29,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-core/timers"
@@ -925,6 +926,25 @@ var notOfACabin = map[string]bool{"home_read": true}
 // driver still in it (ivx-controller, 24 December).
 var notYetInACar = map[string]map[string]string{"home_timers": {"REMIND": "In the car I can remind you at a time."}}
 
+// atATime: a refused verb whose call already names a time is hers to put right, by the verb the car has for it (SITL,
+// 2026-12-29: "Remind me every weekday at eight to call the office" came as REMIND with at and every, was refused "In
+// the car I can remind you at a time.", and she gave up): sent back to be called again.
+var atATime = map[string]map[string]func(args map[string]any) string{"home_timers": {"REMIND": func(args map[string]any) string {
+	switch {
+	case filled(args["every"]):
+		return dialoguegate.Repair("In the car a reminder that comes back is intent REPEAT, with its at and every")
+	case filled(args["at"]):
+		return dialoguegate.Repair("In the car a reminder at a clock time is intent ALARM, with its at")
+	}
+	return ""
+}}}
+
+// filled: an argument the call gives (a model sends "" or "false" for one it leaves out).
+func filled(v any) bool {
+	s := strings.TrimSpace(fmt.Sprint(v))
+	return v != nil && s != "" && s != "false" && s != "0" && s != "<nil>"
+}
+
 // refusing: t, with the verbs the car does not offer yet refused before her rules are asked, and said so in her log.
 func refusing(k *core.Core, t tasks.Tool) func(context.Context, map[string]any) (string, string) {
 	verbs := notYetInACar[t.Name]
@@ -936,6 +956,11 @@ func refusing(k *core.Core, t tasks.Tool) func(context.Context, map[string]any) 
 		sentence, no := verbs[strings.ToUpper(strings.TrimSpace(verb))]
 		if !no {
 			return t.Call(ctx, args)
+		}
+		if put := atATime[t.Name][strings.ToUpper(strings.TrimSpace(verb))]; put != nil {
+			if repair := put(args); repair != "" {
+				sentence = repair
+			}
 		}
 		k.Log.Append(k.Cfg.Now(), "sys", "not_in_a_car", t.Name, "", map[string]any{"verb": verb, "said": sentence}, 1)
 		return "refused", sentence

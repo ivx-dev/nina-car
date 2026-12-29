@@ -55,7 +55,13 @@ func TestOnATestUnitTheValuesAreWrittenButPlacesAndSecrets(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
 	l, _ := radioLife(t, n)
 	var got lines
-	l.a.calls = slog.New(slog.NewTextHandler(&got, nil))
+	// without the line's time: its digits are no value of the call (18:24:11.539 holds "1.5", the latitude below)
+	l.a.calls = slog.New(slog.NewTextHandler(&got, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}}))
 	l.a.cfg.LogValues = true
 	playIt(l)
 	l.a.Call(context.Background(), "radio_gone", map[string]any{"volume": 7, "destination": "Somewhere 1", "token": "t-0123",

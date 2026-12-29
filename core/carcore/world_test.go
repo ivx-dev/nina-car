@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
 	vo "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/vehicle_observer"
@@ -252,4 +253,36 @@ func TestInACarAReminderByAnOccasionIsRefused(t *testing.T) {
 	if r := rows(t, home, "sys", "not_in_a_car"); len(r) != 2 || !strings.Contains(r[0], `"verb":"REMIND"`) || !strings.Contains(r[0], "at a time") {
 		t.Errorf("her log's rows of what the car does not offer: %v", r)
 	}
+}
+
+// IN A CAR A REMINDER THAT ALREADY NAMES A TIME IS SENT BACK TO BE PUT RIGHT, by the verb the car has: REPEAT with
+// every, ALARM with a clock time; nothing is set by the refused call (SITL, 2026-12-29: "Remind me every weekday at
+// eight…" came as REMIND, was refused plainly, and she gave up). CONTROL: by an occasion it stays the plain refusal.
+func TestInACarATimedReminderIsSentBackToItsVerb(t *testing.T) {
+	home := startHome(t)
+	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
+		timers := voiceTools(nil, c.K, nil).Funcs["home_timers"]
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		for _, tc := range []struct {
+			args map[string]any
+			verb string
+		}{
+			{map[string]any{"intent": "REMIND", "at": "08:00", "every": "weekday", "subject": "call the office"}, "REPEAT"},
+			{map[string]any{"intent": "REMIND", "at": "08:00", "every": "", "subject": "call the office"}, "ALARM"},
+		} {
+			got := timers(ctx, tc.args)
+			text, _ := got["text"].(string)
+			if got["status"] != "refused" || !dialoguegate.ToRepair(text) || !strings.Contains(text, tc.verb) {
+				t.Errorf("%v: %v", tc.args, got)
+			}
+		}
+		got := timers(ctx, map[string]any{"intent": "REMIND", "occasion": "leaving", "subject": "the keys", "every": "false"})
+		if got["text"] != "In the car I can remind you at a time." {
+			t.Errorf("CONTROL: by an occasion: %v", got)
+		}
+		if items := c.K.Timers.Items(); len(items) != 0 {
+			t.Errorf("a refused reminder is set: %+v", items)
+		}
+	})
 }

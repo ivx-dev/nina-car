@@ -9,6 +9,10 @@
                                                  skipped test is not on the list, when a listed one was not skipped,
                                                  when a test failed, when a package or a test began and did not
                                                  end (a run cut short), or when nothing ran
+    python3 ci/skips.py check --here ci/skips.txt tests.json
+                                                 the same on a maintainer's machine (ci/test.sh outside CI): a listed
+                                                 test that ran there and passed is said, not failed (the list is CI's:
+                                                 a machine may give what the runner does not, a network namespace)
 
 A run that only prints `ok` for a package says nothing of a test inside it that skipped itself: for want of a
 variable nobody sets in CI it would be skipped for ever and nobody would know (nina-car's five tests of the wire with
@@ -88,7 +92,7 @@ def show(path):
     return 0
 
 
-def check(list_path, path):
+def check(list_path, path, here=False):
     want = listed(list_path)
     tests, _, packages, _ = read(path)
     top = [k for k in tests if "/" not in k[1]]
@@ -110,6 +114,9 @@ def check(list_path, path):
             print("  %s %s\n      NOT ON THE LIST (%s)" % (k[0], k[1], list_path))
             wrong.append("%s %s was skipped and is not on the list" % k)
     for k in sorted(want):
+        if here and tests.get(k) == "pass":
+            print("RAN HERE %s %s (pass): skipped in CI, %s" % (k[0], k[1], want[k][0]))
+            continue
         if k not in skipped:
             what = "ran (%s)" % tests[k] if k in tests else "is not a test of this run"
             wrong.append("%s %s is on the list and %s: take its line out" % (k[0], k[1], what))
@@ -135,6 +142,8 @@ def main(argv):
         return show(argv[1])
     if len(argv) == 3 and argv[0] == "check":
         return check(argv[1], argv[2])
+    if len(argv) == 4 and argv[0] == "check" and argv[1] == "--here":
+        return check(argv[2], argv[3], here=True)
     print(__doc__, file=sys.stderr)
     return 2
 
