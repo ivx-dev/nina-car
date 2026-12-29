@@ -605,7 +605,15 @@ func TestWhatAPluginThatOnlyReadsIsAbout(t *testing.T) {
 	if err != nil || !slices.Equal(p.About, []string{"music", "feed"}) || p.byName["radio_now"].About != "music" || p.byName["radio_stations"].About != "feed" {
 		t.Fatalf("a tool that reads another class: %+v, %v", p, err)
 	}
-	put(d, "    about: feed\n", "    about: The News\n")
+	// a read of what is said of the world answers anything: made on a question or a request alone (AskedClasses)
+	if p.byName["radio_now"].Asked || p.byName["radio_stations"].Asked {
+		t.Fatalf("CONTROL: a read of music or a feed is asked of nobody's act: %+v", p.byName)
+	}
+	put(d, "    about: feed\n", "    about: statement\n")
+	if p, err = read(d); err != nil || !p.byName["radio_stations"].Asked || p.byName["radio_now"].Asked {
+		t.Fatalf("a read of statements: %+v, %v", p.byName["radio_stations"], err)
+	}
+	put(d, "    about: statement\n", "    about: The News\n")
 	if _, err = read(d); err == nil || !strings.Contains(err.Error(), `radio_stations: about: "The News" is no name of a class`) {
 		t.Errorf("a word that is no name: %v", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"sync"
 
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
@@ -16,7 +17,8 @@ import (
 // director with the deed (nina-core carry.go). A read has its addressee alone. Before it (revisor, s-9421bfa0 step 4,
 // finding 2) every call her model made was the owner's plain request: "what is Radio Paradise?" could play it.
 type Gate struct {
-	G *dialoguegate.Gate
+	G     *dialoguegate.Gate
+	asked sync.Map // the asked reads by name (VoiceTool.Asked): judged with their act, and no deed all the same
 }
 
 // NewGate: a gate that refuses what it does not commit. rec: its claims and verdicts, for her log (stream "gate").
@@ -25,7 +27,10 @@ type Gate struct {
 // it is not judged as a deed at all (Tool).
 func NewGate(rec dialoguegate.Recorder, noDeed func(tool string, args map[string]any) bool) *Gate {
 	x := &Gate{G: dialoguegate.New(true, rec)}
-	x.G.NoDeed = noDeed
+	x.G.NoDeed = func(tool string, args map[string]any) bool {
+		_, asked := x.asked.Load(tool)
+		return asked || noDeed != nil && noDeed(tool, args)
+	}
 	return x
 }
 
@@ -40,13 +45,32 @@ func (x *Gate) Tool(t VoiceTool) (parameters map[string]any, call dialoguegate.T
 		return t.Parameters, plain
 	}
 	gated := x.G.Wrap(t.Name, plain)
-	if t.Read {
+	switch {
+	case t.Read && t.Asked: // judged as a call of the turn, made only on a question or a request (askedOnly)
+		x.asked.Store(t.Name, true)
+		gated = x.G.Wrap(t.Name, askedOnly(plain))
+	case t.Read:
 		gated = x.G.Addressed(t.Name, plain)
 	}
-	return gateArguments(t.Parameters, !t.Read), func(ctx context.Context, args map[string]any) map[string]any {
+	return gateArguments(t.Parameters, !t.Read || t.Asked), func(ctx context.Context, args map[string]any) map[string]any {
 		return core.SaysWhatBecame(gated(ctx, args))
 	}
 }
+
+// askedOnly: an asked read is made on the person's question or request alone; on a remark it tells her voice why not
+// (Nina Live's app/gate.go, the same words).
+func askedOnly(f dialoguegate.ToolFunc) dialoguegate.ToolFunc {
+	return func(ctx context.Context, args map[string]any) map[string]any {
+		if force := dialoguegate.Force(ctx); force != "" && force != dialoguegate.Request && force != dialoguegate.Question {
+			return map[string]any{"status": "refused", "text": notLookedUp}
+		}
+		return f(ctx, args)
+	}
+}
+
+// notLookedUp: what a refused asked read tells her voice.
+const notLookedUp = "Not looked up: the person asked nothing to be looked up (they told you something, or only talked). " +
+	"Answer them in your own words, from what you know and what they said; bring nothing from outside into it."
 
 // gateArguments: a tool's parameters with the gate's own beside them: said_to on every tool; act, evidence and also on
 // one that asks for something. What they mean is told once, in her charter (nina-core prompts.Acts), not on each tool.

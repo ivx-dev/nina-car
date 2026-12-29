@@ -60,6 +60,7 @@ type VoiceTool struct {
 	Name, Description string
 	Parameters        map[string]any
 	Read              bool // it asks for nothing: no deed (her dialogue gate judges its addressee alone)
+	Asked             bool // a read made only on the person's question or request (Tool.Asked): its act is judged too
 	Call              func(ctx context.Context, args map[string]any) (status, text string)
 }
 
@@ -601,7 +602,7 @@ func (a *Agent) toolsOf(p *plugin) (out []VoiceTool) {
 	defer a.mu.Unlock()
 	for _, t := range p.pack.Tools {
 		name := t.Name
-		out = append(out, VoiceTool{Name: name, Description: t.Description, Parameters: p.pack.Schema(t), Read: t.Read,
+		out = append(out, VoiceTool{Name: name, Description: t.Description, Parameters: p.pack.Schema(t), Read: t.Read, Asked: t.Asked,
 			Call: func(ctx context.Context, args map[string]any) (string, string) { return a.Call(ctx, name, args) }})
 	}
 	return out

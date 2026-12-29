@@ -492,3 +492,59 @@ func TestTheSentenceFitsItsField(t *testing.T) {
 		}
 	}
 }
+
+// Nina Live's TestTheWebIsSearchedOnlyWhenAsked, in the car: the web is searched only on the person's question or
+// request (Live's user, 2026-12-19: "When search plugin enabled, anything what I say, she do the search and mix the
+// result from the search into conversation"). A plugin's read of statements (AskedClasses: ivx-plugin-search's
+// web_search) is judged with the turn's act: small talk ("I had a long day at work", "I like jazz": a statement)
+// searches nothing; "who won the 2022 World Cup?" (a question) and "search the web for the Mars rover" (a request) do.
+// It is no deed all the same: the same words carry a request beside it. CONTROL: a read that is not asked (the
+// radio's) takes no act and is called on its addressee alone.
+func TestTheWebIsSearchedOnlyWhenAsked(t *testing.T) {
+	g := NewGate(func(string, string, any) {}, nil)
+	searched, played := 0, 0
+	search := VoiceTool{Name: "web_search", Read: true, Asked: true,
+		Parameters: map[string]any{"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string"}}, "required": []any{"query"}},
+		Call:       func(context.Context, map[string]any) (string, string) { searched++; return "done", "found" }}
+	params, web := g.Tool(search)
+	if props := params["properties"].(map[string]any); props["act"] == nil || props["evidence"] == nil || props[dialoguegate.SaidTo] == nil {
+		t.Fatalf("web_search carries no act: %v", params)
+	}
+	nowParams, now := g.Tool(VoiceTool{Name: "radio_now", Read: true, Call: func(context.Context, map[string]any) (string, string) { return "ok", "a station" }})
+	if nowParams["properties"].(map[string]any)["act"] != nil {
+		t.Fatalf("CONTROL: the radio's read is no asked read: %v", nowParams)
+	}
+	_, play := g.Tool(VoiceTool{Name: "radio_play", Call: func(context.Context, map[string]any) (string, string) { played++; return "done", "playing" }})
+	n := 0
+	turn := func(words string) {
+		n++
+		g.G.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprint(n), "text": words})
+	}
+	ask := func(words, act string) map[string]any {
+		return web(context.Background(), map[string]any{"query": words, "act": act, "evidence": words, dialoguegate.SaidTo: dialoguegate.AddressedHer})
+	}
+	for _, w := range []string{"I had a long day at work", "I like jazz"} {
+		turn(w)
+		if r := ask(w, "statement"); r["status"] != "refused" || searched != 0 || !strings.Contains(fmt.Sprint(r["text"]), "Not looked up") {
+			t.Fatalf("small talk %q searched: %v", w, r)
+		}
+	}
+	turn("who won the 2022 World Cup?")
+	if r := ask("who won the 2022 World Cup?", "question"); r["status"] != "done" || searched != 1 {
+		t.Fatalf("a question: %v", r)
+	}
+	turn("search the web for the Mars rover and play some jazz")
+	if r := ask("search the web for the Mars rover and play some jazz", "request"); r["status"] != "done" || searched != 2 {
+		t.Fatalf("a request: %v", r)
+	}
+	// no deed: the same words carry the request beside it
+	if r := play(context.Background(), map[string]any{"act": "request", "evidence": "search the web for the Mars rover and play some jazz",
+		dialoguegate.SaidTo: dialoguegate.AddressedHer}); r["status"] != "done" || played != 1 {
+		t.Fatalf("a search took the quote of the request beside it: %v", r)
+	}
+	// CONTROL: the radio's read on a remark is made as before
+	turn("nice weather today")
+	if r := now(context.Background(), map[string]any{dialoguegate.SaidTo: dialoguegate.AddressedHer}); r["status"] != "ok" {
+		t.Errorf("CONTROL: a read that is not asked: %v", r)
+	}
+}

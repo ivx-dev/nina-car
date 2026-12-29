@@ -97,6 +97,8 @@ type Tool struct {
 	// About: for a plugin that only reads, the class of hers this tool reads (tools.yaml's about:, on the tool or at
 	// the top for all; "" none said). No permission and no deed: it lets nothing be done.
 	About string
+	// Asked: a read that she makes only on the person's question or request, never on a remark (Asked, AskedClasses).
+	Asked bool
 	// Thing: in a plugin with things (Pack.Things), the field of its request that says which thing the deed is
 	// about (tools.yaml's thing:). Then its sent, its say and its reading speak of that element, not of the state.
 	Thing  protoreflect.FieldDescriptor
@@ -462,6 +464,7 @@ func ReadPack(dir string) (*Pack, error) {
 		case x.About != "" && !slices.Contains(p.About, x.About):
 			p.About = append(p.About, x.About)
 		}
+		x.Asked = x.Read && AskedClasses[x.About]
 		// Which thing it is about: a deed of a plugin with things says it, by a field of its request of the key's
 		// type and bound. An absent word never means all of them (revisor, c): a forgotten thing: would be a deed
 		// on every zone.
@@ -1223,6 +1226,13 @@ func (p *Pack) Prefix(want string) (string, error) {
 var prefix = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
 var className = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// AskedClasses: the classes of hers whose read answers anything, so that a remark would become a search woven into her
+// reply (Nina Live's user, 2026-12-19: "anything what I say, she do the search and mix the result from the search into
+// conversation"). statement: what is said of the world, each with its source (the web's). A read of one is judged by her
+// dialogue gate as a call of the person's turn (act, evidence), and made only on a question or a request; it is still no
+// deed (it takes no quote). Nina Live's own rule (tasks.Tool.Asked), here by the class, not by the plugin's name.
+var AskedClasses = map[string]bool{"statement": true}
 
 // linkSentences: linkWords' five values that are news, by the end of the value's name.
 var linkSentences = map[string]string{
