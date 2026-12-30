@@ -12,40 +12,20 @@ import (
 	kuksa "github.com/nina-ai-dev/nina-car/core/carcore/vss/kuksa"
 )
 
-// withReadings: the shipped rules with the readings' table installed beside her.rows, as the package will have it
-// (revisor, s-c1be9513: the recipe installs this one file of her ontology with the next pin). The table is the
-// readings package's testdata copy of revisor's file until then.
-func withReadings(t *testing.T) string {
-	t.Helper()
-	rules := shipped(t, true)
-	b, err := os.ReadFile(filepath.Join("readings", "testdata", "car-readings.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	to := filepath.Join(rules, "domains", "ontology", readings.File)
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(to, b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return rules
-}
-
 // WHAT HER WORLD READS OF THE CAR REACHES HER RULES. With the table in her rules' package, a reading of the cabin's
 // air is her world's event, its level her world's member's, and a level that moves is an edge for her rules
 // (became), as her home's are; her log has the level, never the degrees. CONTROL: a package without the table: her
-// log says readings_none, and no reading is taken.
+// log says readings_none.
 func TestInACarWhatHerWorldReadsOfTheCarReachesHerRules(t *testing.T) {
 	home := startHome(t)
-	runningCar(t, home, []string{withReadings(t)}, func(c *Car) {
+	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
 		if r := rows(t, home, "sys", "readings_none"); len(r) != 0 {
 			t.Fatalf("the table is there and she says: %v", r)
 		}
 		if c.K.World == nil {
 			t.Fatal("no world")
 		}
-		tb, err := readings.Read(filepath.Join("readings", "testdata", "car-readings.yaml"))
+		tb, err := readings.Read(filepath.Join(os.Getenv("CAR_PERSONALITY"), "domains", "ontology", readings.File))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,9 +78,12 @@ func TestInACarWhatHerWorldReadsOfTheCarReachesHerRules(t *testing.T) {
 		}
 	}
 
-	// CONTROL: the package as shipped today, without the table
-	home2 := startHome(t)
-	runningCar(t, home2, []string{shipped(t, true)}, func(c *Car) {})
+	// CONTROL: a package without the table
+	home2, bare := startHome(t), shipped(t, true)
+	if err := os.Remove(filepath.Join(bare, "domains", "ontology", readings.File)); err != nil {
+		t.Fatal(err)
+	}
+	runningCar(t, home2, []string{bare}, func(c *Car) {})
 	if r := rows(t, home2, "sys", "readings_none"); len(r) != 1 {
 		t.Errorf("CONTROL, no table: readings_none %v", r)
 	}

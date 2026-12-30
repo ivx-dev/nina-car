@@ -1,6 +1,7 @@
 package cabinworld
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,7 +17,11 @@ import (
 
 func carTable(t *testing.T) *readings.Table {
 	t.Helper()
-	tb, err := readings.Read(filepath.Join("..", "readings", "testdata", "car-readings.yaml"))
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
+	}
+	tb, err := readings.Read(filepath.Join(car, "domains", "ontology", readings.File))
 	if err != nil {
 		t.Fatal(err)
 	}

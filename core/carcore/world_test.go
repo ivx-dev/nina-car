@@ -17,6 +17,8 @@ import (
 	nlog "github.com/nina-ai-dev/nina-core/log"
 
 	vo "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/vehicle_observer"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 )
 
 // rows: her log's rows of one stream and kind, their data.
@@ -192,7 +194,7 @@ func imageAlone(t *testing.T) string {
 		t.Skip("CAR_PERSONALITY not set")
 	}
 	d := filepath.Join(t.TempDir(), "nina-car-personality-plugin")
-	for _, p := range []string{"plugin.yaml", "domains/composition.yaml", "domains/image.golden", "domains/build", "domains/ontology/port/her.rows"} {
+	for _, p := range []string{"plugin.yaml", "domains/composition.yaml", "domains/image.golden", "domains/build", "domains/ontology/port/her.rows", "domains/ontology/" + readings.File} {
 		from, to := filepath.Join(car, p), filepath.Join(d, p)
 		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 			t.Fatal(err)

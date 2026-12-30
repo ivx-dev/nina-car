@@ -11,6 +11,8 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/core"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 )
 
 // startHome: a car home with her config written (her mind never reached: these starts stop before it).
@@ -109,7 +111,7 @@ func shipped(t *testing.T, rows bool) string {
 		t.Skip("CAR_PERSONALITY not set")
 	}
 	d := filepath.Join(t.TempDir(), "nina-car-personality-plugin")
-	files := []string{"plugin.yaml", "domains/ontology/port/her.rows"}
+	files := []string{"plugin.yaml", "domains/ontology/port/her.rows", "domains/ontology/" + readings.File}
 	es, err := os.ReadDir(filepath.Join(car, "domains"))
 	if err != nil {
 		t.Fatal(err)

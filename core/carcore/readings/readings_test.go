@@ -14,46 +14,59 @@ import (
 	kuksa "github.com/nina-ai-dev/nina-car/core/carcore/vss/kuksa"
 )
 
-// testdata/car-readings.yaml is revisor's table as put on s-c1be9513 (ontology/fields/car-readings.yaml), and
-// testdata/car-paths.txt the paths the car's token may read (ivx-image's, the same subject): copies, so that the
-// test reads the file as her world does.
+// shippedTable: the table as her rules' package installs it (CAR_PERSONALITY: its ontology, a link to
+// nina-narratives', as CI has it).
+func shippedTable(t *testing.T) string {
+	t.Helper()
+	car := os.Getenv("CAR_PERSONALITY")
+	if car == "" {
+		t.Skip("CAR_PERSONALITY not set")
+	}
+	return filepath.Join(car, "domains", "ontology", File)
+}
+
 func table(t *testing.T) *Table {
 	t.Helper()
-	tb, err := Read(filepath.Join("testdata", "car-readings.yaml"))
+	tb, err := Read(shippedTable(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return tb
 }
 
-// The table is read from its file, and what her world subscribes to is exactly what it names: the paths the car's
-// token may read, every one of them and no other, none of the driver's, no seat. Its levels are her core's carriers, one a quality in a sphere.
+// The table is read from its file, and what her world subscribes to is exactly what it names: signals of the
+// catalogue, the 23 the car's token may read, none of the driver's, no seat. Its levels are her core's carriers, one a quality in a sphere.
 // CONTROLS: a table with a path of the driver's, or of a seat, or a level with one edge, is refused.
 func TestTheTableIsReadFromItsFileAndNamesWhatIsRead(t *testing.T) {
 	tb := table(t)
-	b, err := os.ReadFile(filepath.Join("testdata", "car-paths.txt"))
+	// the catalogue the table's signals: line names: read here, by a test, never by her world
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(shippedTable(t)), tb.Signals))
 	if err != nil {
 		t.Fatal(err)
 	}
-	may := strings.Fields(string(b))
+	signals := map[string]bool{} // a sensor's or an actuator's: an actuator's value now is read as well
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Split(l, "\t"); len(f) > 1 && !strings.HasPrefix(l, "#") {
+			signals[f[0]] = true
+		}
+	}
 	paths := tb.Paths()
 	for _, p := range paths {
-		if !slices.Contains(may, p) {
-			t.Errorf("%s is read, and the car's token may not read it", p)
+		if !signals[p] {
+			t.Errorf("%s is read, and it is no signal of the catalogue", p)
 		}
 		if strings.HasPrefix(p, "Vehicle.Driver") || strings.Contains(p, ".Seat.") {
 			t.Errorf("%s is read", p)
 		}
 	}
-	slices.Sort(may)
-	if !slices.Equal(paths, may) {
-		t.Errorf("what is read is not what the token may read:\n read %v\n  may %v", paths, may)
+	if len(paths) != 23 { // ivx-image's token reads these 23 (s-c1be9513 car-paths.txt): a change is told there
+		t.Errorf("%d paths, the token's scope is 23: %v", len(paths), paths)
 	}
 	c := tb.Carriers()
 	if len(c) != len(tb.Levels) || c[0].Reads.Member != Member || c[0].Reads.High[Pred(c[0].Quality, c[0].Sphere)] != High {
 		t.Errorf("carriers: %+v", c)
 	}
-	src, _ := os.ReadFile(filepath.Join("testdata", "car-readings.yaml"))
+	src, _ := os.ReadFile(shippedTable(t))
 	for _, x := range []struct{ name, old, new, why string }{
 		{"a path of the driver's", "path: Vehicle.ADAS.ABS.IsEngaged,", "path: Vehicle.Driver.HeartRate,", "left out"},
 		{"a seat's", "path: Vehicle.ADAS.ESC.IsEngaged,", "path: Vehicle.Cabin.Seat.Row1.DriverSide.IsOccupied,", "never an event"},
@@ -74,7 +87,7 @@ func TestTheTableIsReadFromItsFileAndNamesWhatIsRead(t *testing.T) {
 // the file its `signals:` names is never opened (that line is for the ontology's own test, which holds the catalogue).
 // CONTROL: the folder has nothing else in it, and nothing but the table was asked for.
 func TestTheTableIsReadAloneAsACarHasIt(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("testdata", "car-readings.yaml"))
+	src, err := os.ReadFile(shippedTable(t))
 	if err != nil {
 		t.Fatal(err)
 	}

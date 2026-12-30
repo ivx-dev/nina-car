@@ -38,8 +38,8 @@ env:
   PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f
   # her rules as the car's image ships them, the nina-narratives that image is built from (its domains/image.golden;
   # the plugin links its ontology beside it), and Live's, which the car refuses
-  PIN_CAR_PERSONALITY: 7b87908c463834fcc3e06e9643b5b0b23957df84
-  PIN_NARRATIVES: 06eacc96d6400cbac3883b7784d6c29e65d5fbb2
+  PIN_CAR_PERSONALITY: cc7bf776e573810f8835cafa1df6622c314e4fd5
+  PIN_NARRATIVES: c5961da8155eb6f30de52dd1fb8f56d061527dd4
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
   # Nina Live's persons, the car's too: nina-plugins, its folder personas/ as it is (core/carcore/personas.go)
   PIN_NINA_PLUGINS: 169b1f0f93a3055a06e214272c8911c0de8c84a4

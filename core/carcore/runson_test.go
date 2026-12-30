@@ -18,16 +18,23 @@ import (
 //
 //   - In one beat the rules run to quiescence: the three steps of the goal, not one.
 //   - Over beats, what a beat concluded is taken away after it, but for what its asker keeps (going) and, only
-//     where the host turns keeping on (Live's rules.keep; the car has none) and the director declares it
-//     (keeps.yaml; the car's composition has none), its declared predicates. So in the car, and in Live as shipped
-//     (rules.keep off), an errand stops after its first step: the answer finds nothing waiting. In Live with
-//     rules.keep and her director's keeps.yaml, it runs its three steps over three beats.
+//     where the host turns keeping on (rules.keep) and the director declares it (keeps.yaml), its declared
+//     predicates. The car's director declares its keeps since nina-narratives c5961da, and the car turns keeping
+//     off: so in the car, as in Live as shipped (rules.keep off), an errand stops after its first step: the answer
+//     finds nothing waiting. With rules.keep and the director's keeps.yaml, it runs its three steps over three beats.
 func TestHowFarHerRulesRunOn(t *testing.T) {
-	// the car's case is the car's: its composition's director declares no keeps (CAR_PERSONALITY, as CI has it)
+	// the car's case is the car's (CAR_PERSONALITY, as CI has it): its director declares what it keeps, and the car
+	// keeps nothing, for its core starts with rules.keep off
 	if p := os.Getenv("CAR_PERSONALITY"); p != "" {
-		if _, err := os.Stat(filepath.Join(p, "domains", "director", "keeps.yaml")); err == nil {
-			t.Fatal("the car's director declares keeps now: its case below is no longer the car's")
+		b, err := os.ReadFile(filepath.Join(p, "domains", "director", "keeps.yaml"))
+		if err != nil || !strings.Contains(string(b), "keeps:") || !strings.Contains(string(b), "pursuing") {
+			t.Fatalf("the car's director declares no keeps: its case below is no longer the car's (%v)", err)
 		}
+		runningCar(t, startHome(t), []string{shipped(t, true)}, func(c *Car) {
+			if c.K.Cfg.RulesKeep {
+				t.Error("the car's core keeps her rules' conclusions between beats (rules.keep on): its case below is no longer the car's")
+			}
+		})
 	}
 	all := func(string) bool { return true }
 	going := func(a string) bool { return strings.HasPrefix(a, "going(") } // what ontolink's gate keeps
@@ -41,13 +48,13 @@ func TestHowFarHerRulesRunOn(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name        string
-		keeps       bool   // the host's switch (nina-core Config.RulesKeep: Live's rules.keep; the car sets none)
-		declared    string // the director's keeps.yaml ("": none, as in the car's composition)
+		keeps       bool   // the host's switch (nina-core Config.RulesKeep: Live's rules.keep; off in the car)
+		declared    string // the director's keeps.yaml ("": none)
 		overBeats   int    // the errand's steps over three beats
 		heldBetween bool
 	}{
-		{name: "the car (no rules.keep, no keeps.yaml)", overBeats: 1},
-		{name: "Live as shipped (rules.keep off)", declared: "keeps: [out1, out2]\n", overBeats: 1},
+		{name: "the car and Live as shipped (keeps.yaml, rules.keep off)", declared: "keeps: [out1, out2]\n", overBeats: 1},
+		{name: "no keeps.yaml, no rules.keep", overBeats: 1},
 		{name: "a host with the switch on, no keeps.yaml", keeps: true, overBeats: 1},
 		{name: "Live with rules.keep and her keeps.yaml", keeps: true, declared: "keeps: [out1, out2]\n", overBeats: 3, heldBetween: true},
 	} {
