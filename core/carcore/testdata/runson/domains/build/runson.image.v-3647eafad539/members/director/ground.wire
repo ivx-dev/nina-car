@@ -1,0 +1,10 @@
+# metis ground-wire artifact — catalog runson_director v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 one[G=g] ; c aim(g) 1 ; o did1(g) 1 first(g) 1
+E 0 -1 1 two[G=g] ; c first(g) 1 ; o did2(g) 1 second(g) 1
+E 0 -1 1 three[G=g] ; c second(g) 1 ; o did3(g) 1 reached(g) 1
+E 0 -1 1 errand_one[G=g] ; c errand(g) 1 ; o out1(g) 1 ran1(g) 1
+E 0 -1 1 errand_two[G=g] ; c answered(g) 1 out1(g) 1 ; o out2(g) 1 ran2(g) 1
+E 0 -1 1 errand_three[G=g] ; c answered(g) 1 out2(g) 1 ; o finished(g) 1 ran3(g) 1
+I 
+S 0

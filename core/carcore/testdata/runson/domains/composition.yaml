@@ -1,0 +1,6 @@
+# TEST FIXTURE (TestHowFarHerRulesRunOn): a composition whose director has a goal of three rule steps on its own
+# state, and an errand of three steps that each wait for the world's answer. Not her knowledge, not her composition.
+name: runson
+capacity: capacity.llp
+direct: director
+specialists: [observer]

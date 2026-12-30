@@ -1,0 +1,37 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "runson_observer",
+ "key": "f8e89ecf091d0050c0bf324b51ee9c8f8f59332039f25532dbec21e769f4e2d0",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "watch"
+ ],
+ "events": [],
+ "cards": [
+  {
+   "name": "runson_observer",
+   "text": null,
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": []
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "runson_observer",
+   "relation": "served",
+   "text": null,
+   "clauses": [],
+   "atoms": [],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": []
+   }
+  }
+ ],
+ "ir": null
+}

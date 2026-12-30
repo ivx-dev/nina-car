@@ -1,0 +1,41 @@
+% TEST FIXTURE: how far a member's rules run on (TestHowFarHerRulesRunOn). A goal of three steps on the member's
+% own state (aim → first → second → reached), each step leaving its mark (did1..did3); and an errand of three steps,
+% the second and third each waiting for the world's answer (answered) in a later beat (ran1..ran3).
+catalog runson_director 1.
+layers (dyn).
+stages (act).
+include "../capacity.llp".
+bwd specialist(domain).
+specialist(observer).
+type goal {g}.
+namespace runson produce (dyn).
+pred aim(goal) : runson.
+pred first(goal) : runson.
+pred second(goal) : runson.
+pred reached(goal) : runson.
+pred did1(goal) : runson.
+pred did2(goal) : runson.
+pred did3(goal) : runson.
+pred errand(goal) : runson.
+pred out1(goal) : runson.
+pred out2(goal) : runson.
+pred finished(goal) : runson.
+pred answered(goal) : runson.
+pred ran1(goal) : runson.
+pred ran2(goal) : runson.
+pred ran3(goal) : runson.
+
+stage act {
+  %% the first step
+  one [dyn] : aim(G) -o first(G) * did1(G).
+  %% the second step
+  two [dyn] : first(G) -o second(G) * did2(G).
+  %% the third step: reached
+  three [dyn] : second(G) -o reached(G) * did3(G).
+  %% the errand's first deed goes out
+  errand_one [dyn] : errand(G) -o out1(G) * ran1(G).
+  %% the world answered it: the second goes out
+  errand_two [dyn] : out1(G) * answered(G) -o out2(G) * ran2(G).
+  %% answered again: finished
+  errand_three [dyn] : out2(G) * answered(G) -o finished(G) * ran3(G).
+}

@@ -1,0 +1,377 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "runson_director",
+ "key": "73d1c738efa6e8fbc624d0a623f45d1d9118b5b6ba4d961afa391ed69d757383",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "act"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 0,
+   "name": "one[G=g]",
+   "rule": "one",
+   "kind": "clause",
+   "stage": "act",
+   "line": "the first step"
+  },
+  {
+   "i": 1,
+   "canon": 4,
+   "name": "two[G=g]",
+   "rule": "two",
+   "kind": "clause",
+   "stage": "act",
+   "line": "the second step"
+  },
+  {
+   "i": 2,
+   "canon": 5,
+   "name": "three[G=g]",
+   "rule": "three",
+   "kind": "clause",
+   "stage": "act",
+   "line": "the third step: reached"
+  },
+  {
+   "i": 3,
+   "canon": 3,
+   "name": "errand_one[G=g]",
+   "rule": "errand_one",
+   "kind": "clause",
+   "stage": "act",
+   "line": "the errand's first deed goes out"
+  },
+  {
+   "i": 4,
+   "canon": 1,
+   "name": "errand_two[G=g]",
+   "rule": "errand_two",
+   "kind": "clause",
+   "stage": "act",
+   "line": "the world answered it: the second goes out"
+  },
+  {
+   "i": 5,
+   "canon": 2,
+   "name": "errand_three[G=g]",
+   "rule": "errand_three",
+   "kind": "clause",
+   "stage": "act",
+   "line": "answered again: finished"
+  }
+ ],
+ "cards": [
+  {
+   "name": "runson_director",
+   "text": null,
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "goal"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "runson_director",
+   "relation": "served",
+   "text": null,
+   "clauses": [
+    {
+     "name": "one",
+     "stage": "act",
+     "doc": "the first step",
+     "premises": [
+      {
+       "atom": "aim(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "first(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did1(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "two",
+     "stage": "act",
+     "doc": "the second step",
+     "premises": [
+      {
+       "atom": "first(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "second(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did2(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "three",
+     "stage": "act",
+     "doc": "the third step: reached",
+     "premises": [
+      {
+       "atom": "second(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "reached(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "did3(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "errand_one",
+     "stage": "act",
+     "doc": "the errand's first deed goes out",
+     "premises": [
+      {
+       "atom": "errand(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "out1(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "ran1(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "errand_two",
+     "stage": "act",
+     "doc": "the world answered it: the second goes out",
+     "premises": [
+      {
+       "atom": "out1(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "answered(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "out2(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "ran2(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "errand_three",
+     "stage": "act",
+     "doc": "answered again: finished",
+     "premises": [
+      {
+       "atom": "out2(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "answered(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "finished(G)",
+       "n": 1,
+       "kept": false
+      },
+      {
+       "atom": "ran3(G)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "aim",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "first",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "second",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "reached",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "did1",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "did2",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "did3",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "errand",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "out1",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "out2",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "finished",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "answered",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "ran1",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "ran2",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    },
+    {
+     "name": "ran3",
+     "doc": "",
+     "args": [
+      "goal"
+     ]
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "aim",
+     "first",
+     "second",
+     "reached",
+     "did1",
+     "did2",
+     "did3",
+     "errand",
+     "out1",
+     "out2",
+     "finished",
+     "answered",
+     "ran1",
+     "ran2",
+     "ran3"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

@@ -1,0 +1,72 @@
+{
+  "format": "metis-image/1",
+  "name": "runson",
+  "composition_key": "69b544f3ac93f437e440e73d5f76aca5e93e8246de4819a35739426b5f2d6fcd",
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "capacity": {
+    "domain": ["observer"],
+    "resource": [],
+    "key": "3f117f366f3b8edb155134cb1a9d0588e420caf55de87588582bff011c376f6a"
+  },
+  "protocol": {
+    "file": "",
+    "key": "",
+    "tokens": {
+      "tick": "injected",
+      "tick_s": "injected",
+      "changed": "injected"
+    }
+  },
+  "planner": null,
+  "director": {
+    "name": "director",
+    "generated": false,
+    "facts": ["specialist(observer)."],
+    "kinds": ["none"]
+  },
+  "members": [
+    {
+      "name": "director",
+      "role": "direct",
+      "bundle": "members/director",
+      "bundle_key": "a40f4fcf70e6",
+      "wire_key": "73d1c738efa6e8fbc624d0a623f45d1d9118b5b6ba4d961afa391ed69d757383",
+      "source_key": "05ae18ccbd88c561420e02917079df1ded639f8f8dc7592eef05e5b54d0fe636",
+      "program": "director.llp",
+      "generated": false,
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "response_turns": null,
+      "shared": {},
+      "status": {}
+    },
+    {
+      "name": "observer",
+      "role": "specialist",
+      "bundle": "members/observer",
+      "bundle_key": "8c92687c8cd3",
+      "wire_key": "f8e89ecf091d0050c0bf324b51ee9c8f8f59332039f25532dbec21e769f4e2d0",
+      "source_key": "146b8c8e4bc22d988ba37ce715d09d7aa6fef6919751bf1bcc9985b648d12772",
+      "program": "observer.llp",
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "response_turns": null,
+      "shared": {},
+      "status": {}
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}
