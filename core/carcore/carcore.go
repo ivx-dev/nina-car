@@ -391,6 +391,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		conf.Tasks.Gate, conf.TaskForce = gate.G.TaskCall, gate.G.TaskFrom
 		conf.Escalate = tasks.On(ts.Escalate)
 	}
+	if herClock != nil {
+		conf.Now = herClock
+	}
 	k, err = core.Open(ctx, conf)
 	if err != nil {
 		out.Close()
@@ -737,6 +740,10 @@ var coreActions = map[string]bool{"dnd": true, "dnd_spans": true}
 // askCar: who is asked how the car stands: Theia's State Management. (A variable for her tests alone: no option, no
 // configuration and no environment selects another source, so a product cannot read a stand-in's word.)
 var askCar = carstate.AskSM
+
+// herClock: her core's clock, in seconds; nil: the car's own (now). (A variable for her tests alone, as askCar is: a
+// test drives her clock on through hours that are not waited for.)
+var herClock func() float64
 
 // SentWait: how long her core waits in a car for what became of a deed its plugin only took, before she answers. The
 // car's default (ivx-controller, 25 December 2026, after claudia's count in a guest: with it ten of ten were said as
