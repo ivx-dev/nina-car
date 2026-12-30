@@ -37,6 +37,7 @@ var talkKinds = map[string]string{
 	"echo":              "her own voice heard back",
 	"stop_word_echo":    "a stop word in her own voice",
 	"stop_word_idle":    "a stop word with nothing to stop",
+	"stop_done":         "a bare stop that cut her: done, no turn",
 	"floor_refused":     "the floor was not hers",
 	"voice_leftover":    "words of a closed turn",
 	"busy_queued":       "",
@@ -89,6 +90,10 @@ func (t *TalkLog) Write(line []byte) (int, error) {
 		level = slog.LevelWarn
 	}
 	attrs := []any{"ev", ev}
+	if own, _ := d["why"].(string); why != "" && own != "" { // the kind's and the event's own: one key, both
+		why = why + " (" + own + ")"
+		delete(d, "why")
+	}
 	if why != "" {
 		attrs = append(attrs, "why", why)
 	}

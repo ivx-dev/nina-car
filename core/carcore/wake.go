@@ -68,6 +68,10 @@ func byHerName(cfg *dialogue.Config, models string) {
 	// writes it down. A question of hers still open keeps her awake (Open: her dialogue's Asking); a sound hushed for
 	// her exchange, hushed_awake_for (30 s, fsttm-live's own).
 	cfg.Dialog.AwakeFor = AwakeFor
+	// A bare "Stop." (or "Wait.", "Hold on.") that cut her voice is the stop button by voice: no turn, no tool, nothing
+	// said (the car, 2026-12-30: "stop works. but she tells nothing was playing, nothing to stop"). Live's persona
+	// answers a stop with "Okay.", so it is the car's switch, not fsttm-live's default; no kept config turns it off.
+	cfg.Dialog.StopDone = true
 	w := &cfg.Dialog.Wake
 	w.Mode, w.Engine, w.Pref = "local", "oww", ""
 	// Her name's model knows it said alone, and seldom at the head of a sentence said in one breath. Measured 30 Dec

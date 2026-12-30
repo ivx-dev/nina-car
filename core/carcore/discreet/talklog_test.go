@@ -21,6 +21,7 @@ var talkMorning = []string{
 	`{"ev":"reply_done","t":8,"said":"I didn't hear you ask for that.","audio":true}`,
 	`{"ev":"voice_usage","t":9,"prompt":32233,"total":32380}`,
 	`{"ev":"voice_closed","t":10,"err":"websocket: close 1008 (policy violation): Session closed due to client inactivity.","open_turns":0}`,
+	`{"ev":"stop_done","t":11,"seq":12,"text":"Hold on, please.","why":"it cut her voice: the stop button by voice"}`,
 }
 
 func talkLines(t *testing.T, talk bool) []map[string]any {
@@ -92,14 +93,20 @@ func TestTalkLogOnATestUnitHasTheDialogue(t *testing.T) {
 	if l := ev["voice_closed"]; l["level"] != "WARN" || !strings.Contains(l["err"].(string), "inactivity") {
 		t.Fatalf("the session's closing: %v", l)
 	}
+	if l := ev["stop_done"]; l["text"] != "Hold on, please." || !strings.Contains(fmtAny(l["why"]), "no turn") ||
+		!strings.Contains(fmtAny(l["why"]), "the stop button by voice") { // the kind's why and the event's, one key
+		t.Fatalf("a bare stop done, without its words or why: %v", l)
+	}
 }
+
+func fmtAny(v any) string { s, _ := v.(string); return s }
 
 // In a car the same lines are there, every word of the conversation held, but not why or how much.
 func TestTalkLogInACarHoldsTheWords(t *testing.T) {
 	lines := talkLines(t, false)
 	for _, l := range lines {
 		b, _ := json.Marshal(l)
-		for _, w := range []string{"Stop music", "helina", "babina", "turn that thing", "hear you ask"} {
+		for _, w := range []string{"Stop music", "helina", "babina", "turn that thing", "hear you ask", "Hold on"} {
 			if strings.Contains(string(b), w) {
 				t.Fatalf("%q of the conversation in a car's log: %s", w, b)
 			}
@@ -108,6 +115,9 @@ func TestTalkLogInACarHoldsTheWords(t *testing.T) {
 	ev := byEv(lines)
 	if l := ev["program_aside"]; l["text"] != Words("Stop music please.") || l["why"] == nil {
 		t.Fatalf("an aside in a car: %v", l)
+	}
+	if l := ev["stop_done"]; l["text"] != Words("Hold on, please.") {
+		t.Fatalf("a bare stop done in a car: %v", l)
 	}
 	if ev["voice_usage"]["total"] != float64(32380) || ev["tool"]["level"] != "WARN" {
 		t.Fatalf("the counts or the refusal's level lost: %v %v", ev["voice_usage"], ev["tool"])

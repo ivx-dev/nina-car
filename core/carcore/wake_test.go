@@ -407,6 +407,20 @@ func TestHerAwakeTimeIsTheCars(t *testing.T) {
 	}
 }
 
+// A bare stop that cut her voice is the car's stop button by voice, whatever her kept file says (fsttm-live's
+// dialog.Config.StopDone; off by default there, for Live's "Okay."). CONTROL: without the car's choices it is off.
+func TestABareStopIsTheCarsStopButton(t *testing.T) {
+	if cfg := (&dialogue.Config{}); cfg.Dialog.StopDone {
+		t.Fatal("CONTROL: on without the car")
+	}
+	cfg := &dialogue.Config{}
+	cfg.Dialog.StopDone = false
+	byHerName(cfg, t.TempDir())
+	if !cfg.Dialog.StopDone {
+		t.Fatal("the car's stop_done is off")
+	}
+}
+
 // HER STOP WORDS ARE THE SPOTTER'S WHERE THE IMAGE HAS THEIR FILE (beside her name's, in the models' kws folder), and
 // no kept config gives them: without the file none, nor without the spotter. CONTROL: a config's own keywords are not
 // kept.
