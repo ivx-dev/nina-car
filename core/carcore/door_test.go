@@ -10,9 +10,8 @@ import (
 // A DOOR IS OPENED AT ONCE WHEN ASKED, WHILE THE CAR IS PARKED (the owner, 2026-12-30, s-c1be9513 OWNER-DECISIONS-
 // 2026-12-30-night.md; revisor's case A): the Cabin plugin's cabin_open on a door, called as her voice calls it, is
 // asked of her director and carried out with no question before it: one deed, no row of a held question (core/
-// confirm.go). CONTROL: the same while driving is not done, the Cabin's node answering that it is not parked; and
-// what her side does alone with a node that says free while driving is told (no want: the parked condition is the
-// node's). Seen (2026-12-30, Cabin 0.4.5 from ivx-hvac-plugin main): parked, one deed and no question; driving as
+// confirm.go). CONTROL: the same while driving is not done, the Cabin's node answering that it is not parked. And
+// what her side does alone with a node that says free while driving, as it is today: carried (D3 turns it over). Seen (2026-12-30, Cabin 0.4.5 from ivx-hvac-plugin main): parked, one deed and no question; driving as
 // the node says, refused; driving with a node that says free, her side carries it as well. CAR_CABIN_PLUGIN: the Cabin plugin's folder, as
 // installed, with the doors (Cabin 0.4.2 on), read where it is (a private plugin, never copied here); without it:
 // skipped.
@@ -28,7 +27,10 @@ func TestACarDoorOpensAtOnceWhileParked(t *testing.T) {
 	}{
 		{"parked", "PARKED", []string{"reach(free)"}, 1},
 		{"driving, as its node says", "DRIVING", []string{"reach(barred)", "because(ready)"}, 0},
-		{"driving, a node that says free", "DRIVING", []string{"reach(free)"}, -1}, // what her side does alone: told
+		// TODAY her side carries it: parked is the node's word alone (it takes it from State Management, and refuses in
+		// its service too). With D3 the plugin names a door's own class and the ontology's car-conditions.yaml bars it
+		// in her director: then this case is 0 (revisor, s-c1be9513, 30 Dec 2026)
+		{"driving, a node that says free", "DRIVING", []string{"reach(free)"}, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			startCabin(t, false, []string{pluginRoot(t, dir)}, func(cb *cabinRun) {
@@ -52,7 +54,7 @@ func TestACarDoorOpensAtOnceWhileParked(t *testing.T) {
 					all += len(rows(t, cb.home, "confirm", kind))
 				}
 				t.Logf("%s: status %s (%d chars), deeds %v, rows of a question %d", c.state, st, len(text), cb.carry.deeds, all)
-				if got := cb.carry.count(); c.deeds >= 0 && got != c.deeds {
+				if got := cb.carry.count(); got != c.deeds {
 					t.Errorf("%s: %d deeds, want %d (%s)", c.state, got, c.deeds, st)
 				}
 				if c.name == "parked" && (held > 0 || all > 0 || st != "ok" && st != "done") {

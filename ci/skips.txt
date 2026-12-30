@@ -37,3 +37,7 @@ github.com/nina-ai-dev/nina-car/core/carcore TestHerNameAtTheHeadOfASentence | W
 # The kernel's word of a network change, in a network namespace of its own: GitHub's runner refuses one without
 # privilege (unshare -rn), so the test skips itself there.
 github.com/nina-ai-dev/nina-car/core/carcore TestTheKernelTellsOfANetworkChange | the runner gives no network namespace without privilege (unshare -rn) | on the maintainer's machine: go test -tags grpc -run TestTheKernelTellsOfANetworkChange ./carcore (passed there 28 Dec 2026)
+
+# The owner's door (s-c1be9513, OWNER-DECISIONS-2026-12-30-night.md): the Cabin plugin is private, so its folder is
+# named by the person who runs the test, and read where it is.
+github.com/nina-ai-dev/nina-car/core/carcore TestACarDoorOpensAtOnceWhileParked | CAR_CABIN_PLUGIN not set | by claudia, by hand, whenever the Cabin plugin, her director or core/confirm.go moves: go test -tags grpc with CAR_CABIN_PLUGIN (a Cabin folder with its nina/messages.binpb; passed 30 Dec 2026 on Cabin 0.4.5 and 0.4.6)
