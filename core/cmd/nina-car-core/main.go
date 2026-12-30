@@ -36,7 +36,8 @@ func main() {
 	micSpeech := flag.Int("mic-speech", 0, "with -mic-source: the channel she hears (the array's processed speech)")
 	micRef := flag.Int("mic-ref", -1, "with -mic-source: the echo reference's channel (what the array plays); her microphone is shut while her sound is in it, unless the person speaks over her; -1: none")
 	duplex := flag.Bool("duplex", false, "with -sound: she hears while she speaks (headphones, or an echo canceller)")
-	micFloor := flag.Float64("mic-floor", 0, "with -sound: voiced frames quieter than this (dBFS) are not a voice; 0: the car's -38 (the ReSpeaker array); a laptop's own microphone: -60, as Nina Live there")
+	micFloor := flag.Float64("mic-floor", 0, "voiced frames quieter than this (dBFS) are not a voice; 0: the car's -38 (the ReSpeaker array); a laptop's own microphone: -60, as Nina Live there")
+	bargeMargin := flag.Float64("barge-margin", 0, "dB: a voice this close to her echo reference is the person's (fsttm-live audio.barge), over the -audio part's; the board's, where its array has another gain; 0: the part's")
 	audioFile := flag.String("audio", "", "a file with an 'audio:' part in Nina Live's keys (device, out, channels, ref, echo_cancel, barge_level ...): her dialogue opens her microphone and speaker itself, as Nina Live does, never shut while she speaks; not with -sound")
 	micTail := flag.Duration("mic-tail", 0, "with -sound: her microphone stays silent this long after the last sound of her voice has played (the room, the sound card's buffers); 0: 400ms; under 250ms it opens when her dialogue says the reply is complete, about that long after")
 	panelGroup := flag.Bool("panel-group", false, "her group may reach her panel's socket too (her view runs as another user)")
@@ -82,7 +83,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, PagesGroup: *pagesGroup, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, BargeMargin: *bargeMargin, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
 	}

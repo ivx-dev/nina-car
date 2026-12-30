@@ -365,3 +365,30 @@ func TestTheCarsOwnAudioByName(t *testing.T) {
 		t.Fatal("CONTROL: a name that is none of the car's was taken")
 	}
 }
+
+// A board's own levels over the array's part, as its configuration package gives them (NINA_MIC_ARGS): the floor
+// (-mic-floor, carLevels before the part) stays through the part, the margin (-barge-margin) is set after it; neither
+// given, the part's and the car's. pi4-nuc-5, 30 December 2026: the array at gain 4, floor -43, margin 0.5.
+func TestTheBoardsLevelsOverTheArraysPart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dialogue.yaml")
+	if err := os.WriteFile(path, defaultConfig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pi, plain := mustLoad(t, path), mustLoad(t, path)
+	carLevels(pi, false, -43)
+	if err := byDialogue(pi, "respeaker"); err != nil {
+		t.Fatal(err)
+	}
+	boardLevels(pi, 0.5)
+	if pi.Audio.MinLevel != -43 || pi.Audio.Barge != 0.5 {
+		t.Fatalf("the board's: floor %v, margin %v", pi.Audio.MinLevel, pi.Audio.Barge)
+	}
+	carLevels(plain, false, 0)
+	if err := byDialogue(plain, "respeaker"); err != nil {
+		t.Fatal(err)
+	}
+	boardLevels(plain, 0)
+	if plain.Audio.MinLevel != -38 || plain.Audio.Barge != 12 {
+		t.Fatalf("CONTROL, none given: floor %v, margin %v", plain.Audio.MinLevel, plain.Audio.Barge)
+	}
+}

@@ -125,6 +125,10 @@ type Options struct {
 	// laptop's own microphone gives a softly said word far lower: Nina Live there hears from -60, and at -38 Nina Qt
 	// on a PC lost the "Hey" of "Hey Nina" (the user, 27 December 2026)
 	MicFloor float64
+	// BargeMargin: the board's own barge-in margin (dB of the echo reference, fsttm-live audio.barge), over its audio
+	// part's (-audio): a board whose array is set to another gain than its part assumes (its configuration package,
+	// with the array's values: pi4-nuc-5, 30 December 2026, the array at gain 4 and 0.5 dB). 0: the part's.
+	BargeMargin float64
 	// Audio: a file with an "audio:" part in Nina Live's own keys (device, out, channels, speech, ref, echo_cancel,
 	// barge_level, ...): given, her dialogue opens her microphone and her speaker itself, as Nina Live does (fsttm-live's
 	// capture and speaker), and the car's own sound (Sound, package sound) is not started. Its microphone is never
@@ -229,6 +233,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return nil, err
 		}
 	}
+	boardLevels(cfg, o.BargeMargin)
 	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil { // not there (fsttm-live's own default): the car's
 		cfg.Charter = filepath.Join(filepath.Dir(cfgPath), "charter.md")
 	}
@@ -1116,6 +1121,14 @@ func carLevels(cfg *dialogue.Config, ref bool, floor float64) {
 	cfg.Audio.VADMode, cfg.Audio.Hang, cfg.Audio.MinLevel, cfg.Audio.MaxUtt = 3, 700*time.Millisecond, floor, 25*time.Second
 	if ref {
 		cfg.Audio.Barge, cfg.Audio.BargeLevel = -1, -38
+	}
+}
+
+// boardLevels: what the board's configuration says over her audio part's: the barge-in margin, set where the board's
+// array has its own gain (0: the part's).
+func boardLevels(cfg *dialogue.Config, margin float64) {
+	if margin != 0 {
+		cfg.Audio.Barge = margin
 	}
 }
 
