@@ -221,8 +221,8 @@ func TestTheSameSettingOfTheSameThingIsDisplaced(t *testing.T) {
 	}
 }
 
-// The third list: a state in which whether it happened cannot be seen (the car did not report it; a hand took the
-// dial) ends the deed as not known, at once, and she is told to say that; it is neither failed nor left to run out.
+// The third list: a state in which whether it happened cannot be seen (the car did not report it; a hand on the dial
+// is the fourth list's) ends the deed as not known, at once, and she is told to say that; it is neither failed nor left to run out.
 func TestAStateThatCannotBeSeenEndsADeedAsNotKnown(t *testing.T) {
 	n := newAir()
 	l, h := airLife(t, n)
@@ -461,7 +461,7 @@ func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
 // The fourth list: somebody's own act came after her deed (a hand on the dial). It is a newer deed, a person's: hers
 // ends as not known at once and NOTHING is said, as when her own newer deed takes its place; its verdict, overtaken, is
 // her rules' edge (nina-core verdict.go). CONTROL: not seen by the car is not known too, and that she says; its
-// verdict is not_seen.
+// verdict is not_seen. CONTROL: the plugin's start value (NONE) ends it as not known with no verdict.
 func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
 	n := newAir()
 	l, h := airLife(t, n)
@@ -488,8 +488,16 @@ func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
 	if a := h.aloud(); !strings.Contains(a, "whether it happened is not known") {
 		t.Errorf("CONTROL, not seen by the car: %q", a)
 	}
-	if v := h.verdicts(); len(v) != 2 || v[0] != core.VerdictOvertaken || v[1] != core.VerdictNotSeen {
-		t.Errorf("the port's verdicts: %q, want overtaken then not_seen", v)
+	// NONE, the plugin's start value (it knows of no deed: started again), is listed under unknown too: nobody watched,
+	// so it is no verdict of the car's and the span keeps its end (revisor, s-c1be9513)
+	if st, text := air(l, "air_set", "passenger", map[string]any{"celsius": 22}); st != "sent" {
+		t.Fatal(st, text)
+	}
+	n.put(n.set, "passenger", "AIR_NONE")
+	l.look()
+	h.ended(t, 3, 2*time.Second)
+	if v := h.verdicts(); len(v) != 3 || v[0] != core.VerdictOvertaken || v[1] != core.VerdictNotSeen || v[2] != "" {
+		t.Errorf("the port's verdicts: %q, want overtaken, not_seen, then none for a plugin that knows of no deed", v)
 	}
 }
 

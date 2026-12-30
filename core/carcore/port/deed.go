@@ -459,9 +459,15 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 			// Hers ends as not known and nothing is said, as when her own newer deed takes its place
 			l.settle(d, &core.Carried{Status: "unknown", Verdict: core.VerdictOvertaken, Text: saysOvertaken + " " + l.pack.Words(part)})
 		case x.Unknown != nil && x.Unknown.of(part):
-			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
-			// not known, never failed, and she says once what is true
-			l.settle(d, &core.Carried{Status: "unknown", Verdict: core.VerdictNotSeen, Text: saysUnseen + " " + l.pack.Words(part)})
+			// the plugin itself says that it cannot be seen (the car did not report it in time): not known, never
+			// failed, and she says once what is true. A hand on the dial is Overtaken, never listed here. Its verdict,
+			// not_seen, is the car's: somebody watched and nothing changed. A value of 0 is the plugin's start (it
+			// knows of no deed, started again): nobody watched, so no verdict, and the span keeps its end (revisor)
+			verdict := core.VerdictNotSeen
+			if x.Unknown.atStart(part) {
+				verdict = ""
+			}
+			l.settle(d, &core.Carried{Status: "unknown", Verdict: verdict, Text: saysUnseen + " " + l.pack.Words(part)})
 			said = append(said, func() { l.sayOver(d.tool, false, l.pack.Words(part)) })
 		case !x.While.of(part):
 			// what the person is owed for it is her core's to call (Late): with her wait (core.Config.SentWait) a

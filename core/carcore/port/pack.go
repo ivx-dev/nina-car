@@ -169,6 +169,16 @@ func (m match) of(s protoreflect.Message) bool {
 	return true
 }
 
+// atStart: a field of the match is at its enum's 0, the plugin's start value (it knows of no deed).
+func (m match) atStart(s protoreflect.Message) bool {
+	for f := range m {
+		if s.Get(f).Enum() == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // reading: which atoms of its rules a field of its state is, for one verb.
 type reading struct {
 	field protoreflect.FieldDescriptor
