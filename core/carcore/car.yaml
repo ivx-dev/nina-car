@@ -26,3 +26,15 @@ plugins:
   web:
     enabled: true
     addr: ""                             # gRPC alone (set from -grpc at each start)
+
+tasks:                                   # her tasks (the agent loop): what her voice hands on, done with the car's tools
+  enabled: false                         # off until its round on the stand (s-c1be9513 step C); needs her rules
+  provider: google
+  model: gemini-3.5-flash
+  key: ""                                # "": her voice's own key file (key: above)
+  fallback:
+    - {provider: google, model: gemini-3.5-flash-lite, key: ~/.config/fsttm/gemini.key}
+  max_turns: 8
+  max_tokens: 60000                      # a run's tokens, every request's in and out
+  timeout: 60s
+  thinking: low

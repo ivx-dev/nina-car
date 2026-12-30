@@ -345,7 +345,32 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if told != nil {
 		conf.Unsaid, conf.UnsaidGone = told.Told, told.Gone
 	}
-	k, err := core.Open(ctx, conf)
+	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go); her
+	// tasks' calls too, so it is there before her core
+	var k *core.Core
+	gate := port.NewGate(func(kind, key string, data any) { L.Append(now(), "gate", kind, key, "", data, 1) },
+		func(tool string, args map[string]any) bool { return k != nil && k.NoDeed(tool, args) })
+	// her tasks (agentloop.go): the tasks: block of her config; only with her rules, whose escalate package starts them
+	ts, err := carTasks(cfgPath)
+	if err != nil {
+		L.Close()
+		out.Close()
+		return nil, fmt.Errorf("her tasks: %w", err)
+	}
+	if ts.Enabled && !composed {
+		L.Append(now(), "sys", "tasks_none", "", "", map[string]any{"why": "no rules: nothing starts a task"}, 1)
+	}
+	if ts.Enabled && composed {
+		conf.Tasks = ts.Config(taskCharter, taskPlace, "", filepath.Join(filepath.Dir(LogPath(o.Home)), "task-models.json"), cfg.Expand)
+		if conf.Tasks.KeyFile == "" { // her voice's own key file, read at run time (never in a config, a log or a package)
+			conf.Tasks.KeyFile = cfg.Expand(cfg.Key)
+		} else {
+			conf.Tasks.KeyFile = cfg.Expand(conf.Tasks.KeyFile)
+		}
+		conf.Tasks.Gate, conf.TaskForce = gate.G.TaskCall, gate.G.TaskFrom
+		conf.Escalate = tasks.On(ts.Escalate)
+	}
+	k, err = core.Open(ctx, conf)
 	if err != nil {
 		out.Close()
 		if composed { // her composition was not taken: named, and no start without it
@@ -390,8 +415,6 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	var d *dialogue.Dialogue
 	var agent *port.Agent
-	// her dialogue gate: what a turn was, to whom, and in which words, with every call of a tool (port/gate.go)
-	gate := port.NewGate(func(kind, key string, data any) { L.Append(now(), "gate", kind, key, "", data, 1) }, k.NoDeed)
 	switched := make(chan struct{}, 1) // a plugin was switched off or on
 	if len(o.Plugins) > 0 {
 		agent = port.New(port.Config{Plugins: o.Plugins, Core: k, LogValues: o.LogValues,
@@ -419,6 +442,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Added: func(ts []port.VoiceTool) error { return d.AddTools(pluginTools(gate, ts)) },
 			Log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }})
 		keeper.Ask(agent)
+	}
+	if k.Tasks != nil { // a task's tools as the car gives them (agentloop.go), asked at each task's start
+		k.Tasks.SetCatalog(taskCatalog(k, agent))
+		L.Append(now(), "sys", "tasks_on", "", "", map[string]any{"provider": ts.Provider, "model": ts.Model, "escalate": conf.Escalate,
+			"max_turns": conf.Tasks.MaxTurns, "max_tokens": conf.Tasks.MaxTokens}, 1)
 	}
 	// Her Timers card: a plugin to IVI Core whose node is here (timerscard.go). She keeps timers when she has her
 	// world (her rules given); without one k.Timers is nil and there is no card.
