@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,19 +19,26 @@ import (
 	panelv1 "github.com/nina-ai-dev/fsttm-live/api/panel/v1"
 )
 
-// panel: her panel as far as -ask uses it. Her status first; on a typed line, the tool she called and her reply.
+// panel: her panel as far as -ask uses it. Her status first; on a typed line, the tool she called and her reply, to
+// the stream that asked (the newest: a stream of an ask that ended may still be open here a moment, and with one
+// channel for all it took the next ask's tool, sent to nobody; the maintainer's machine under load, 2026-12-30).
 type panel struct {
-	typed  chan string
-	events chan *panelv1.Event
+	typed chan string
+	mu    sync.Mutex
+	cur   chan *panelv1.Event
 }
 
 func (p *panel) Stream(_ *emptypb.Empty, s grpc.ServerStreamingServer[panelv1.Event]) error {
+	events := make(chan *panelv1.Event, 4)
+	p.mu.Lock()
+	p.cur = events
+	p.mu.Unlock()
 	if err := s.Send(&panelv1.Event{Kind: &panelv1.Event_Status{Status: &panelv1.Status{Awake: true}}}); err != nil {
 		return err
 	}
 	for {
 		select {
-		case e := <-p.events:
+		case e := <-events:
 			if err := s.Send(e); err != nil {
 				return err
 			}
@@ -43,10 +51,13 @@ func (p *panel) Stream(_ *emptypb.Empty, s grpc.ServerStreamingServer[panelv1.Ev
 func (p *panel) Do(_ context.Context, a *panelv1.Action) (*panelv1.Status, error) {
 	if a.Action == "type" {
 		p.typed <- a.Arg
+		p.mu.Lock()
+		events := p.cur
+		p.mu.Unlock()
 		go func() {
-			p.events <- &panelv1.Event{Kind: &panelv1.Event_Tool{Tool: &panelv1.Tool{Name: "web_search",
+			events <- &panelv1.Event{Kind: &panelv1.Event_Tool{Tool: &panelv1.Tool{Name: "web_search",
 				Args: []*panelv1.Arg{{Key: "query", Value: "heat pump"}}, Result: &panelv1.ToolResult{Status: "done", Text: "found"}}}}
-			p.events <- &panelv1.Event{Kind: &panelv1.Event_ReplyDone{ReplyDone: &panelv1.Reply{Said: "A heat pump moves heat."}}}
+			events <- &panelv1.Event{Kind: &panelv1.Event_ReplyDone{ReplyDone: &panelv1.Reply{Said: "A heat pump moves heat."}}}
 		}()
 	}
 	return &panelv1.Status{}, nil
@@ -90,7 +101,7 @@ func TestAskAsJSONGivesEveryEventOnALine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &panel{typed: make(chan string, 2), events: make(chan *panelv1.Event, 4)}
+	p := &panel{typed: make(chan string, 2)}
 	s := grpc.NewServer()
 	panelv1.RegisterPanelServer(s, p)
 	go s.Serve(l)

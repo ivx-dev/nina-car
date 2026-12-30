@@ -43,6 +43,7 @@ var wakeFiles = []string{"melspectrogram.onnx", "embedding_model.onnx", "nina.on
 const (
 	wakeSentence = "kws"
 	wakeKeywords = "nina-keywords.txt"
+	wakeStops    = "stop-keywords.txt" // her stop words, on the same spotter (byHerName)
 )
 
 func dirHas(dir, file string) bool {
@@ -80,6 +81,15 @@ func byHerName(cfg *dialogue.Config, models string) {
 	w.KWS, w.Keywords, w.KWSThreshold = "", "", 0
 	if kws := filepath.Join(models, wakeSentence); hearsInASentence && dirHas(kws, wakeKeywords) {
 		w.KWS, w.Keywords, w.KWSThreshold = kws, filepath.Join(kws, wakeKeywords), 0.35
+	}
+	// Her stop words over her voice ("Stop.", "Wait.", "Nina, stop."): the same spotter, a stream of its own fed every
+	// frame while she speaks (fsttm-live kws.Stops), its file beside her name's, each word at its own threshold (0.25 in
+	// the file). On the Pi on 30 December 2026 a "Stop." over her passed the level's barge-in 2 times of 8, her voice's
+	// residue in the array's channel -46 dBFS; from files at that residue the spotter heard them 23 of 24 at a normal and
+	// a loud voice, 7 of 12 quiet, and none in her replies without them. Where the image has no such file, as before.
+	w.Stops.Keywords, w.Stops.Say = "", nil
+	if w.KWS != "" && dirHas(w.KWS, wakeStops) {
+		w.Stops.Keywords, w.Stops.Say = filepath.Join(w.KWS, wakeStops), map[string]string{"NINA_STOP": "Nina, stop."}
 	}
 	w.Model, w.Word = models, filepath.Join(models, wakeFiles[2])
 	w.Label, w.Threshold = "NINA", 0.3 // Nina Live's (its phone's and its desk's)

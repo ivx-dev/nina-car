@@ -407,6 +407,49 @@ func TestHerAwakeTimeIsTheCars(t *testing.T) {
 	}
 }
 
+// HER STOP WORDS ARE THE SPOTTER'S WHERE THE IMAGE HAS THEIR FILE (beside her name's, in the models' kws folder), and
+// no kept config gives them: without the file none, nor without the spotter. CONTROL: a config's own keywords are not
+// kept.
+func TestHerStopWordsAreTheSpottersWhereTheImageHasThem(t *testing.T) {
+	models := t.TempDir()
+	kws := filepath.Join(models, wakeSentence)
+	if err := os.MkdirAll(kws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put := func(f string) {
+		if err := os.WriteFile(filepath.Join(kws, f), []byte("x @X\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := func() *dialogue.Config {
+		cfg := &dialogue.Config{}
+		cfg.Dialog.Wake.Stops.Keywords = "/elsewhere/kept.txt"
+		byHerName(cfg, models)
+		return cfg
+	}
+	put(wakeStops) // no spotter yet: its name's file missing
+	if st := set().Dialog.Wake.Stops; st.Keywords != "" {
+		t.Fatalf("without the spotter: %q", st.Keywords)
+	}
+	put(wakeKeywords)
+	st := set().Dialog.Wake.Stops
+	if !hearsInASentence {
+		if st.Keywords != "" {
+			t.Fatalf("built without the spotter: %q", st.Keywords)
+		}
+		return
+	}
+	if st.Keywords != filepath.Join(kws, wakeStops) || st.Say["NINA_STOP"] != "Nina, stop." {
+		t.Fatalf("with both files: %q %v", st.Keywords, st.Say)
+	}
+	if err := os.Remove(filepath.Join(kws, wakeStops)); err != nil {
+		t.Fatal(err)
+	}
+	if st := set().Dialog.Wake.Stops; st.Keywords != "" {
+		t.Fatalf("CONTROL, without its file a config's kept: %q", st.Keywords)
+	}
+}
+
 // HER OWN QUESTION KEEPS HER AWAKE: a question of hers open when AwakeFor passes, and she still listens for its answer;
 // answered, she sleeps after AwakeFor. CONTROL: the same wait with no question puts her to sleep (above).
 func TestHerOpenQuestionKeepsHerAwake(t *testing.T) {
