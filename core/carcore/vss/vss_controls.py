@@ -16,6 +16,11 @@ M = [
  (V, "TestHeardWhileFreshThenGone", "a value is kept past Fresh", " || l.now().Sub(h.at) > Fresh", ""),
  (V, "TestHeardWhileFreshThenGone", "a path with no value is handed on", "if v == nil || v.GetTypedValue() == nil {", "if false {"),
  (V, "TestFromEnv", "no broker is taken for one", 'return to, to.Address != ""', "return to, true"),
+ (V, "TestEveryReadingOfAPathAValueOrWhyThereIsNone", "the datapoint's own time is not taken", "taken = ts.AsTime()", "_ = ts"),
+ (V, "TestEveryReadingOfAPathAValueOrWhyThereIsNone", "a path with no value is not told", "tell(path, Reading{Heard: at, Taken: at, Absent: NoValue})", "_ = at"),
+ (V, "TestEveryReadingOfAPathAValueOrWhyThereIsNone", "a stale path is told again and again", 'if r.Absent != "" && last[path] == r.Absent {', "if false {"),
+ (V, "TestEveryReadingOfAPathAValueOrWhyThereIsNone", "a denied path is told disconnected", "case codes.PermissionDenied, codes.Unauthenticated:", "case codes.Unauthenticated:"),
+ (V, "TestEveryReadingOfAPathAValueOrWhyThereIsNone", "Listen hands on an absence", 'if r.Absent == "" && each != nil {', "if each != nil {"),
 ]
 
 def run(case):

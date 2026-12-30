@@ -14,9 +14,12 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	kuksa "github.com/nina-ai-dev/nina-car/core/carcore/vss/kuksa"
 )
@@ -29,6 +32,7 @@ type broker struct {
 	auth      []string
 	paths     []string
 	send      chan map[string]*kuksa.Datapoint
+	end       chan error // the stream ends with it
 }
 
 func (b *broker) handle(_ any, s grpc.ServerStream) error {
@@ -59,6 +63,8 @@ func (b *broker) handle(_ any, s grpc.ServerStream) error {
 			select {
 			case <-s.Context().Done():
 				return nil
+			case err := <-b.end:
+				return err
 			case e := <-b.send:
 				if err := s.SendMsg(&kuksa.SubscribeResponse{Entries: e}); err != nil {
 					return err
@@ -71,7 +77,7 @@ func (b *broker) handle(_ any, s grpc.ServerStream) error {
 
 func serve(t *testing.T, token string) (*Link, *broker) {
 	t.Helper()
-	b := &broker{send: make(chan map[string]*kuksa.Datapoint, 4)}
+	b := &broker{send: make(chan map[string]*kuksa.Datapoint, 4), end: make(chan error, 1)}
 	lis := bufconn.Listen(1 << 16)
 	srv := grpc.NewServer(grpc.UnknownServiceHandler(b.handle))
 	go srv.Serve(lis)
@@ -176,6 +182,101 @@ func TestHeardWhileFreshThenGone(t *testing.T) {
 	mu.Unlock()
 	if _, ok := l.String("Vehicle.Cabin.Infotainment.HMI.DayNightMode"); ok {
 		t.Fatal("a value older than Fresh is still taken")
+	}
+}
+
+// EVERY READING OF A PATH, A VALUE OR WHY THERE IS NONE (s-c1be9513 step C, B.1). A value comes with the time it was
+// taken (the datapoint's own) and the time it was heard; a path with no value is NoValue; one heard and silent past
+// Fresh is Stale, once, and a value again ends it; when the stream ends, every path is Denied, UnknownPath or
+// Disconnected by the broker's code. CONTROLs: a datapoint with no time of its own is taken when heard; Listen hands
+// on values alone, as before.
+func TestEveryReadingOfAPathAValueOrWhyThereIsNone(t *testing.T) {
+	const temp, hum = "Vehicle.Cabin.HVAC.AmbientAirTemperature", "Vehicle.Cabin.HVAC.AmbientAirHumidity"
+	for _, c := range []struct {
+		code codes.Code
+		why  string
+	}{{codes.PermissionDenied, Denied}, {codes.NotFound, UnknownPath}, {codes.Unavailable, Disconnected}} {
+		t.Run(c.why, func(t *testing.T) {
+			l, b := serve(t, "tok")
+			l.staleEvery = 20 * time.Millisecond
+			clock := time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
+			var mu sync.Mutex
+			l.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+			got := make(chan [2]any, 16)
+			ended := make(chan error, 1)
+			go func() {
+				ended <- l.Readings(context.Background(), []string{temp, hum}, func(path string, r Reading) { got <- [2]any{path, r} })
+			}()
+			next := func(what string) (string, Reading) {
+				t.Helper()
+				select {
+				case x := <-got:
+					return x[0].(string), x[1].(Reading)
+				case <-time.After(2 * time.Second):
+					t.Fatalf("%s: nothing told", what)
+				}
+				return "", Reading{}
+			}
+			taken := clock.Add(-3 * time.Second)
+			b.send <- map[string]*kuksa.Datapoint{temp: {Value: &kuksa.Value{TypedValue: &kuksa.Value_Float{Float: 21.5}}, Timestamp: timestamppb.New(taken)}}
+			if p, r := next("a value"); p != temp || r.Absent != "" || !r.Taken.Equal(taken) || !r.Heard.Equal(clock) || r.Value.GetFloat() != 21.5 {
+				t.Fatalf("a value: %s %+v", p, r)
+			}
+			b.send <- map[string]*kuksa.Datapoint{hum: {}}
+			if p, r := next("no value"); p != hum || r.Absent != NoValue || r.Value != nil {
+				t.Fatalf("no value: %s %+v", p, r)
+			}
+			b.send <- map[string]*kuksa.Datapoint{temp: {Value: &kuksa.Value{TypedValue: &kuksa.Value_Float{Float: 21.0}}}}
+			if p, r := next("CONTROL: a value with no time of its own"); p != temp || !r.Taken.Equal(clock) {
+				t.Fatalf("CONTROL: no time of its own: %s %+v", p, r)
+			}
+			mu.Lock()
+			clock = clock.Add(Fresh + time.Second)
+			mu.Unlock()
+			if p, r := next("stale"); p != temp || r.Absent != Stale {
+				t.Fatalf("stale: %s %+v", p, r)
+			}
+			select { // told once
+			case x := <-got:
+				t.Fatalf("told again: %v", x)
+			case <-time.After(150 * time.Millisecond):
+			}
+			b.send <- map[string]*kuksa.Datapoint{temp: {Value: &kuksa.Value{TypedValue: &kuksa.Value_Float{Float: 20.5}}}}
+			if p, r := next("heard again"); p != temp || r.Absent != "" {
+				t.Fatalf("heard again: %s %+v", p, r)
+			}
+			b.end <- status.Error(c.code, "the broker's own")
+			seen := map[string]string{}
+			for i := 0; i < 2; i++ {
+				p, r := next("the stream ended")
+				seen[p] = r.Absent
+			}
+			if seen[temp] != c.why || seen[hum] != c.why {
+				t.Fatalf("the stream ended with %v: %v", c.code, seen)
+			}
+			if err := <-ended; status.Code(err) != c.code {
+				t.Fatalf("Readings ended with %v", err)
+			}
+		})
+	}
+	// CONTROL: Listen hands on values alone
+	l, b := serve(t, "tok")
+	vals := make(chan string, 4)
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		l.Listen(context.Background(), []string{temp, hum}, func(path string, _ *kuksa.Value) { vals <- path })
+	}()
+	defer func() { <-over }() // it ends with its stream, before the test does
+	b.send <- map[string]*kuksa.Datapoint{hum: {}, temp: {Value: &kuksa.Value{TypedValue: &kuksa.Value_Float{Float: 21.5}}}}
+	if p := <-vals; p != temp {
+		t.Fatalf("Listen: %s", p)
+	}
+	b.end <- status.Error(codes.Unavailable, "gone")
+	select {
+	case p := <-vals:
+		t.Fatalf("Listen handed on %s with no value", p)
+	case <-time.After(200 * time.Millisecond):
 	}
 }
 

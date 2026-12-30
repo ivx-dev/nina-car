@@ -24,9 +24,11 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	kuksa "github.com/nina-ai-dev/nina-car/core/carcore/vss/kuksa"
 )
@@ -53,6 +55,8 @@ type Link struct {
 	conn  *grpc.ClientConn
 	token string
 	now   func() time.Time
+	// staleEvery: how often a path heard before is looked at for staleness while a stream is open (Readings)
+	staleEvery time.Duration
 
 	mu    sync.Mutex
 	heard map[string]heard
@@ -89,7 +93,7 @@ func Dial(to To) (*Link, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Link{conn: conn, token: token, now: time.Now, heard: map[string]heard{}}, nil
+	return &Link{conn: conn, token: token, now: time.Now, staleEvery: time.Second, heard: map[string]heard{}}, nil
 }
 
 // Close ends the link.
@@ -102,37 +106,126 @@ func (l *Link) ctx(ctx context.Context) context.Context {
 	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+l.token)
 }
 
+// Reading: what the link says of one path at one moment (s-c1be9513 step C, B.1). A value with when it was taken (the
+// datapoint's own time; its arrival when it has none) and when it was heard; or, with no value, why there is none
+// (Absent): the absence is a reading too. Her world orders readings by Taken, never by Heard.
+type Reading struct {
+	Value  *kuksa.Value // nil when Absent
+	Taken  time.Time
+	Heard  time.Time
+	Absent string // "": a value; else one of the reasons below
+}
+
+// Why a path has no value. Her rules see three of them (the port folds them): unsensed (UnknownPath: this car has no
+// such sensor), stale (Stale, NoValue), silent (Denied, Disconnected).
+const (
+	NoValue      = "no_value"     // the broker has the path and no value of it yet
+	Stale        = "stale"        // heard, and nothing again within Fresh
+	Denied       = "denied"       // the token may not read it
+	UnknownPath  = "unknown_path" // the broker has no such path
+	Disconnected = "disconnected" // the stream broke, or could not be opened
+)
+
 // Listen subscribes to paths and keeps what is heard until ctx ends or the stream breaks (its error then). Each
 // value heard is also handed to each, when it is not nil.
 func (l *Link) Listen(ctx context.Context, paths []string, each func(path string, v *kuksa.Value)) error {
-	desc := &grpc.StreamDesc{StreamName: "Subscribe", ServerStreams: true}
-	s, err := l.conn.NewStream(l.ctx(ctx), desc, "/kuksa.val.v2.VAL/Subscribe")
-	if err != nil {
+	return l.Readings(ctx, paths, func(path string, r Reading) {
+		if r.Absent == "" && each != nil {
+			each(path, r.Value)
+		}
+	})
+}
+
+// Readings subscribes to paths as Listen does and hands each every reading: a value as it comes, a path with no
+// value as NoValue, one heard before and silent for longer than Fresh as Stale (once, until it is heard again), and
+// when the stream ends with an error every path as Denied, UnknownPath or Disconnected by the broker's code. Nothing
+// is said of a path whose reason is the same as the last one told. It ends when ctx ends or the stream breaks.
+func (l *Link) Readings(ctx context.Context, paths []string, each func(path string, r Reading)) error {
+	var tellMu sync.Mutex
+	last := map[string]string{} // path → the reason last told ("": a value)
+	tell := func(path string, r Reading) {
+		tellMu.Lock()
+		defer tellMu.Unlock()
+		if r.Absent != "" && last[path] == r.Absent {
+			return
+		}
+		last[path] = r.Absent
+		if each != nil {
+			each(path, r)
+		}
+	}
+	gone := func(err error) error {
+		why := Disconnected
+		switch status.Code(err) {
+		case codes.PermissionDenied, codes.Unauthenticated:
+			why = Denied
+		case codes.NotFound:
+			why = UnknownPath
+		}
+		if ctx.Err() == nil {
+			at := l.now()
+			for _, p := range paths {
+				tell(p, Reading{Heard: at, Taken: at, Absent: why})
+			}
+		}
 		return err
+	}
+	sctx, stop := context.WithCancel(ctx)
+	defer stop()
+	desc := &grpc.StreamDesc{StreamName: "Subscribe", ServerStreams: true}
+	s, err := l.conn.NewStream(l.ctx(sctx), desc, "/kuksa.val.v2.VAL/Subscribe")
+	if err != nil {
+		return gone(err)
 	}
 	if err := s.SendMsg(&kuksa.SubscribeRequest{SignalPaths: paths}); err != nil {
-		return err
+		return gone(err)
 	}
 	if err := s.CloseSend(); err != nil {
-		return err
+		return gone(err)
 	}
+	go func() { // a path heard before and silent past Fresh: stale
+		tick := time.NewTicker(l.staleEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-sctx.Done():
+				return
+			case <-tick.C:
+			}
+			now := l.now()
+			l.mu.Lock()
+			var old []string
+			for _, p := range paths {
+				if h, ok := l.heard[p]; ok && now.Sub(h.at) > Fresh {
+					old = append(old, p)
+				}
+			}
+			l.mu.Unlock()
+			for _, p := range old {
+				tell(p, Reading{Heard: now, Taken: now, Absent: Stale})
+			}
+		}
+	}()
 	for {
 		var r kuksa.SubscribeResponse
 		if err := s.RecvMsg(&r); err != nil {
-			return err
+			return gone(err)
 		}
 		at := l.now()
 		for path, dp := range r.GetEntries() {
 			v := dp.GetValue()
 			if v == nil || v.GetTypedValue() == nil { // a path with no value yet
+				tell(path, Reading{Heard: at, Taken: at, Absent: NoValue})
 				continue
+			}
+			taken := at
+			if ts := dp.GetTimestamp(); ts != nil && ts.IsValid() {
+				taken = ts.AsTime()
 			}
 			l.mu.Lock()
 			l.heard[path] = heard{v: v, at: at}
 			l.mu.Unlock()
-			if each != nil {
-				each(path, v)
-			}
+			tell(path, Reading{Value: v, Taken: taken, Heard: at})
 		}
 	}
 }
