@@ -155,3 +155,52 @@ func TestATestUnitHasTheWholeDialogueButNoSignIn(t *testing.T) {
 		t.Errorf("the call itself is gone from her log:\n%s", buf.String())
 	}
 }
+
+// Her voice's pauses are in her process's log, with their numbers, so that a gap in her voice tells its cause there: a
+// voice over hers (barge_pause, barge_resume) or her words cut (cut); an underrun has none of these (the owner, 30 Dec).
+// The words two of them carry (cut's said, late_barge's heard and kept) are held in a car as every word is; on a test
+// unit (Talk) they are there.
+func TestTalkLogHasHerPauses(t *testing.T) {
+	for _, talk := range []bool{false, true} {
+		var buf bytes.Buffer
+		tl := (&Keeper{Talk: talk}).TalkLog()
+		tl.To(slog.New(slog.NewJSONHandler(&buf, nil)))
+		for _, l := range []string{
+			`{"ev":"vad_start","t":1,"seq":34,"ref":46}`,
+			`{"ev":"barge_pause","t":2,"seq":34,"ref":345}`,
+			`{"ev":"barge_resume","t":3,"seq":34,"paused_ms":3221,"why":"timeout"}`,
+			`{"ev":"cut","t":4,"heard_s":4.55,"written_s":12.99,"said":"private words of hers"}`,
+			`{"ev":"late_barge","t":5,"seq":35,"heard":"private words of his","kept":"private words kept"}`,
+		} {
+			if _, err := tl.Write([]byte(l + "\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got := map[string]map[string]any{}
+		for _, l := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(l), &m); err != nil {
+				t.Fatalf("%q: %v", l, err)
+			}
+			got[m["ev"].(string)] = m
+		}
+		if _, has := got["vad_start"]; has {
+			t.Error("vad_start is the endpointer's: in her events' file alone")
+		}
+		if p := got["barge_pause"]; p == nil || p["ref"] != float64(345) || p["why"] == nil {
+			t.Errorf("barge_pause: %v", p)
+		}
+		if r := got["barge_resume"]; r == nil || r["paused_ms"] != float64(3221) {
+			t.Errorf("barge_resume: %v", r)
+		}
+		if c := got["cut"]; c == nil || c["heard_s"] != 4.55 || c["written_s"] != 12.99 {
+			t.Errorf("cut: %v", c)
+		}
+		if got["late_barge"] == nil {
+			t.Error("late_barge is not in the log")
+		}
+		if words := strings.Contains(buf.String(), "private words"); words != talk {
+			t.Errorf("Talk %v: the words in the log %v\n%s", talk, words, buf.String())
+		}
+	}
+}

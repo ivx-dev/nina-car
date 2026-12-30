@@ -17,6 +17,13 @@ var talkKinds = map[string]string{
 	// what was heard and what she said
 	"heard": "", "turn": "", "reply_done": "", "delivered": "", "tool": "", "mind_tool": "", "mind_tool_quiet": "",
 	"stop_word_turn": "", "program_stop": "", "barge_in": "", "mind_interrupted": "", "reply_stalled": "",
+	// her voice stopped, and why: a voice over hers paused her (barge_pause: ref, the echo reference's level), she went
+	// on (barge_resume: paused_ms, why) or was cut (cut: heard_s of written_s). The owner, 30 Dec 2026: "hard to
+	// distinguish where it's underrun on the sound output or it's just my barge in"; on the Pi that morning the 3-4 s
+	// gaps were her own echo pausing her (barge_pause, then barge_resume after 3.2 s, why timeout), seen only in her
+	// events' file
+	"barge_pause": "a voice over hers: she paused", "barge_resume": "", "barge_onset_ignored": "", "barge_hold": "",
+	"late_barge": "", "program_barge_onset": "", "cut": "",
 	// her attention
 	"wake": "", "sleep": "", "program": "", "program_sleep": "", "program_listen": "", "program_listen_over": "",
 	// what she put aside, and why
