@@ -297,16 +297,22 @@ func TestASentDeedIsSettledByTheState(t *testing.T) {
 func TestAnOldStateSettlesNothing(t *testing.T) {
 	n := &fakeNode{phase: "RADIO_PLAYING", after: "RADIO_PLAYING"}
 	l, _ := radioLife(t, n)
-	later := l.wait(l.pack.byName["radio_play"], "")
-	l.mu.Lock()
-	old := l.open[""].after
-	l.mu.Unlock()
+	tool := l.pack.byName["radio_play"]
+	later := l.wait(tool, "")
 	playing := dynamicpb.NewMessage(l.pack.State.Reply)
 	f := l.pack.State.Reply.Fields().ByName("phase")
 	playing.Set(f, valueOf(enumValue(f.Enum(), "RADIO_PLAYING")))
+	// the deed's pending read and replaced in one hold, whether or not it is still open: its follower may settle it
+	// before (its answer window is 3 s here; ci on a loaded machine, 30 Dec 2026, took longer between two holds, the
+	// test met nil with the lock held, and its cleanup's end waited for that lock ten minutes)
 	l.mu.Lock()
-	open := l.open[""]
-	l.open[""] = &pending{tool: open.tool, later: make(chan core.Carried, 1), after: old + 1000, timer: time.NewTimer(time.Hour)}
+	old := l.looks
+	if d := l.open[""]; d != nil {
+		old = d.after
+		d.timer.Stop()
+	}
+	mine := &pending{tool: tool, later: make(chan core.Carried, 1), after: old + 1000, timer: time.NewTimer(time.Hour)}
+	l.open[""] = mine
 	l.mu.Unlock()
 	l.took(old+1000, playing, nil)
 	l.mu.Lock()
@@ -320,7 +326,7 @@ func TestAnOldStateSettlesNothing(t *testing.T) {
 		t.Error("CONTROL: not settled by a look begun after it")
 	}
 	l.mu.Unlock()
-	open.timer.Stop()
+	mine.timer.Stop()
 	_ = later
 }
 
