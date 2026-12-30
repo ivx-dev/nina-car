@@ -29,10 +29,11 @@ github.com/nina-ai-dev/nina-car/core/carcore TestVAL_IT34ANoticeAfterHerDeath | 
 
 github.com/nina-ai-dev/nina-car/core/carcore TestEXP_T15TheOneRunFindsARefusedPickSaidAsChosen | T15_PLANTED is not set: a run that must FAIL (the stand-in says a pick her core refused as chosen) | on the maintainer's machine, by nina-controller, when the driver changes (s-fd30baf8)
 
-# Her name at the head of a sentence, by sherpa's listener: this run is built with nosherpa, as the image is.
+# Her name at the head of a sentence, by sherpa's listener: built with it, as the image is, but its model is in no
+# repository, and getting it here would add a download to CI (s-854bd641: nothing added to CI).
 
-github.com/nina-ai-dev/nina-car/core/carcore TestHerNameAtTheHeadOfASentence | built with nosherpa, and WAKE_KWS names no model | on the maintainer's machine, by ivx-plugin: go test -tags grpc with WAKE_KWS
+github.com/nina-ai-dev/nina-car/core/carcore TestHerNameAtTheHeadOfASentence | WAKE_KWS names no model | by claudia, by hand, whenever wake.go, sherpa-onnx's version or the model moves: go test -tags grpc with WAKE_KWS (passed 30 Dec 2026, the int8 model nina-wake packs)
 
 # The kernel's word of a network change, in a network namespace of its own: GitHub's runner refuses one without
 # privilege (unshare -rn), so the test skips itself there.
-github.com/nina-ai-dev/nina-car/core/carcore TestTheKernelTellsOfANetworkChange | the runner gives no network namespace without privilege (unshare -rn) | on the maintainer's machine: go test -tags grpc,nosherpa -run TestTheKernelTellsOfANetworkChange ./carcore (passed there 28 Dec 2026)
+github.com/nina-ai-dev/nina-car/core/carcore TestTheKernelTellsOfANetworkChange | the runner gives no network namespace without privilege (unshare -rn) | on the maintainer's machine: go test -tags grpc -run TestTheKernelTellsOfANetworkChange ./carcore (passed there 28 Dec 2026)

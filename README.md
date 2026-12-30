@@ -28,9 +28,10 @@ dialogue with two voices.
 
 ## Her core
 
-    cd core && go build -tags grpc,nosherpa -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt
-    # a car's image adds pipewire (-tags grpc,nosherpa,pipewire: libpipewire-0.3) for -audio respeaker / pipewire
-    # nosherpa: without sherpa-onnx (31 MB), whose listener hears her name at the head of a sentence said in one breath
+    cd core && go build -tags grpc -o nina-car-core ./cmd/nina-car-core      # cgo: metis-lang's libmetis_rt, sherpa-onnx
+    # a car's image adds pipewire (-tags grpc,pipewire: libpipewire-0.3) for -audio respeaker / pipewire
+    # sherpa-onnx: her second listener, her name at the head of a sentence said in one breath (its library and model
+    # about 9.5 MB in a car, nina-wake); -tags nosherpa leaves it out, and the first listens alone
     nina-car-core -home DIR -grpc unix:/run/nina/core.sock
 
 Everything she keeps is under `-home` (her dialogue's config `.config/nina-car/dialogue.yaml`, written at the first
@@ -166,7 +167,7 @@ nothing of a seat. What a judging's own row says (the rear's air, referred) is t
 implies that somebody sat there then.
 
 A product loads its judge from the image at the checksum its listing pins (not built yet: it comes with the cabin's
-package). Until then the only way in is a test build's: `go build -tags grpc,nosherpa,bench` has a flag `-judge DIR`
+package). Until then the only way in is a test build's: `go build -tags grpc,bench` has a flag `-judge DIR`
 (built folders, colon separated, each taken at its own checksum, in her log as `sys` `judge` with `bench: true`). A
 binary built without the tag does not know the flag. The stand-in for it is
 `core/carcore/port/testjudge/steward/rules/build`.
@@ -230,8 +231,8 @@ Theia is not needed. With it, a taken address ends her with exit code 78, which 
 
 ## Build and test
 
-Her core: Go, in `core/` (`cmd/nina-car-core`), built as the image builds it with `-tags grpc,nosherpa`; it links
-metis-lang's runtime (libmetis_rt, cgo) and its tests want her rules as the car's image ships them
+Her core: Go, in `core/` (`cmd/nina-car-core`), built as the image builds it with `-tags grpc`; it links
+metis-lang's runtime (libmetis_rt, cgo) and sherpa-onnx (its Go module's library) and its tests want her rules as the car's image ships them
 (`CAR_PERSONALITY`: a checkout of nina-car-personality-plugin). The CI's `core` job is the recipe, step by step.
 
 Her view: in ivx-hmi, `nina-qt/README.md` and `nina-qt/qt/README.md`.

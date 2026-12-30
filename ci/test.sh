@@ -31,8 +31,8 @@ export CAR_PERSONALITY="$deps/nina-car-personality-plugin" LIVE_PERSONALITY="$de
        NINA_PLUGINS="$deps/nina-plugins" GOWORK=off
 json=${TESTS_JSON:-$(mktemp -d)/tests.json}
 cd "$here/core" || exit 2
-go vet -tags grpc,nosherpa ./... || { echo "FAIL go vet"; exit 1; }
-rc=0; go test -json -count=1 -tags grpc,nosherpa "$@" ./... > "$json" || rc=$?
+go vet -tags grpc ./... || { echo "FAIL go vet"; exit 1; }
+rc=0; go test -json -count=1 -tags grpc "$@" ./... > "$json" || rc=$?
 python3 "$here/ci/skips.py" show "$json"
 # outside CI (GitHub sets CI) a test the list skips for the runner's want may run here: said, not failed
 where=; [ -n "${CI:-}" ] || where=--here

@@ -69,13 +69,17 @@ func byHerName(cfg *dialogue.Config, models string) {
 	cfg.Dialog.AwakeFor = AwakeFor
 	w := &cfg.Dialog.Wake
 	w.Mode, w.Engine, w.Pref = "local", "oww", ""
-	// Her name's model knows it said alone, and seldom at the head of a sentence said in one breath ("Nina, play the
-	// radio": 6 of 60 clips; alone or before a pause 60 of 60). Nina Live's second listener hears it there (49 of 60 by
-	// the two, and none of 84 without her name): sherpa's keyword spotter, on the machine too. Where the image has no
-	// model of it, or this program is built without it (nosherpa), the first listens alone.
+	// Her name's model knows it said alone, and seldom at the head of a sentence said in one breath. Measured 30 Dec
+	// 2026 on her running stack, four voices at three speeds (72 clips): the first alone, "Nina." and "Hey Nina." 24 of
+	// 24, "Nina, play the radio" and the like 3 of 48. The second listener hears it there: sherpa's keyword spotter, on
+	// the machine too. At 0.35, the two on her running stack: 69 of 72, 45 of the 48 in a sentence (the same three missed
+	// at 0.25); by the spotter alone (fsttm-live kws-check, as her engine feeds it) 70 of 72, at 0.25 71, at 0.45 62. Its price, in 17 minutes of talk full of names like hers: 5 wakes of
+	// 272 sentences ("Nino said", "Nine o'clock", "Gina and Dina"; 7 at 0.25), and every mention of her name ("I told
+	// Nina yesterday") wakes her at any threshold. The first had none. Where the image has no model of it, or this
+	// program is built without it (nosherpa), the first listens alone.
 	w.KWS, w.Keywords, w.KWSThreshold = "", "", 0
 	if kws := filepath.Join(models, wakeSentence); hearsInASentence && dirHas(kws, wakeKeywords) {
-		w.KWS, w.Keywords, w.KWSThreshold = kws, filepath.Join(kws, wakeKeywords), 0.25
+		w.KWS, w.Keywords, w.KWSThreshold = kws, filepath.Join(kws, wakeKeywords), 0.35
 	}
 	w.Model, w.Word = models, filepath.Join(models, wakeFiles[2])
 	w.Label, w.Threshold = "NINA", 0.3 // Nina Live's (its phone's and its desk's)
