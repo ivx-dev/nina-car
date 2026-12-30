@@ -24,6 +24,7 @@ var talkKinds = map[string]string{
 	// events' file
 	"barge_pause": "a voice over hers: she paused", "barge_resume": "", "barge_onset_ignored": "", "barge_hold": "",
 	"late_barge": "", "program_barge_onset": "", "cut": "",
+	"levels": "her microphone's levels: the board's while its array holds, else the shipped",
 	// her attention
 	"wake": "", "sleep": "", "program": "", "program_sleep": "", "program_listen": "", "program_listen_over": "",
 	// what she put aside, and why

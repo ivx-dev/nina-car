@@ -391,4 +391,11 @@ func TestTheBoardsLevelsOverTheArraysPart(t *testing.T) {
 	if plain.Audio.MinLevel != -38 || plain.Audio.Barge != 12 {
 		t.Fatalf("CONTROL, none given: floor %v, margin %v", plain.Audio.MinLevel, plain.Audio.Barge)
 	}
+	// with -array-state her config keeps the shipped ones, and the board's are hers only while the array holds
+	if board, shipped := arrayLevels(plain, -43, 0.5); board != (levels{-43, 0.5}) || shipped != (levels{-38, 12}) {
+		t.Fatalf("the board's %v and the shipped %v", board, shipped)
+	}
+	if board, _ := arrayLevels(plain, 0, 0); board != (levels{-38, 12}) {
+		t.Fatalf("no board's flags: the board's are the shipped, %v", board)
+	}
 }

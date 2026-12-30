@@ -129,6 +129,9 @@ type Options struct {
 	// part's (-audio): a board whose array is set to another gain than its part assumes (its configuration package,
 	// with the array's values: pi4-nuc-5, 30 December 2026, the array at gain 4 and 0.5 dB). 0: the part's.
 	BargeMargin float64
+	// ArrayState: ivx-audiod's state of the board's microphone array (/run/ivx/respeaker.json): MicFloor and
+	// BargeMargin are hers only while it says held, else the shipped ones (arraystate.go). "": always hers, as given.
+	ArrayState string
 	// Audio: a file with an "audio:" part in Nina Live's own keys (device, out, channels, speech, ref, echo_cancel,
 	// barge_level, ...): given, her dialogue opens her microphone and her speaker itself, as Nina Live does (fsttm-live's
 	// capture and speaker), and the car's own sound (Sound, package sound) is not started. Its microphone is never
@@ -175,7 +178,9 @@ type Car struct {
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
 	gate     *port.Gate       // her dialogue gate around every tool
 	ears     *sound.Sound
-	voice    *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
+	// board, shipped: her levels while the board's array holds its values and while it does not (Options.ArrayState)
+	board, shipped levels
+	voice          *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
 	// deafFor: why her microphone is closed for as long as she runs (noWakeWord; "": it is not)
 	deafFor string
 	out     io.Closer // her events' file (bounded.go)
@@ -227,14 +232,21 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		return nil, err
 	}
 	byHerName(cfg, o.WakeModels)
-	carLevels(cfg, o.MicSource != "" && o.MicChannels > 1, o.MicFloor)
+	floor := o.MicFloor
+	if o.ArrayState != "" {
+		floor = 0 // the shipped floor in her config; the board's only while the array holds (followArray)
+	}
+	carLevels(cfg, o.MicSource != "" && o.MicChannels > 1, floor)
 	if o.Audio != "" {
 		if err := byDialogue(cfg, o.Audio); err != nil {
 			return nil, err
 		}
 	}
-	boardLevels(cfg, o.BargeMargin)
-	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil { // not there (fsttm-live's own default): the car's
+	if o.ArrayState == "" {
+		boardLevels(cfg, o.BargeMargin)
+	}
+	board, shipped := arrayLevels(cfg, o.MicFloor, o.BargeMargin) // used with ArrayState alone
+	if _, err := os.Stat(cfg.Expand(cfg.Charter)); err != nil {   // not there (fsttm-live's own default): the car's
 		cfg.Charter = filepath.Join(filepath.Dir(cfgPath), "charter.md")
 	}
 	if err := panelOnGRPC(cfg, o.Grpc); err != nil {
@@ -623,7 +635,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor}
+	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -786,6 +798,14 @@ func (c *Car) Run(ctx context.Context) error {
 		heard := make(chan struct{})
 		go func() { c.ears.Run(ctx); close(heard) }()
 		defer func() { cancel(); <-heard }()
+	}
+	if c.opts.ArrayState != "" { // the levels set before her microphone opens, and followed while she runs
+		waitArray(ctx, c.opts.ArrayState, 5*time.Second, 250*time.Millisecond)
+		l, _, _ := boardOrShipped(c.opts.ArrayState, c.board, c.shipped)
+		c.D.SetLevels(l.floor, l.margin)
+		start("the array's state", func() {
+			followArray(ctx, c.opts.ArrayState, c.board, c.shipped, time.Second, c.D.SetLevels, c.D.Log)
+		})
 	}
 	done := make(chan error, 1)
 	go func() { done <- c.D.Run(ctx) }()
