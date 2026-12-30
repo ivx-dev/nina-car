@@ -180,7 +180,10 @@ type Car struct {
 	ears     *sound.Sound
 	// board, shipped: her levels while the board's array holds its values and while it does not (Options.ArrayState)
 	board, shipped levels
-	voice          *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
+	// setLevels, runDialogue: her dialogue's, between Run and it (a test sees their order)
+	setLevels   func(floor, margin float64)
+	runDialogue func(context.Context) error
+	voice       *sound.VoiceTurn // her voice's turn while her own dialogue plays it (-audio with -audio-port); nil: none asked
 	// deafFor: why her microphone is closed for as long as she runs (noWakeWord; "": it is not)
 	deafFor string
 	out     io.Closer // her events' file (bounded.go)
@@ -635,7 +638,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped}
+	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -802,13 +805,13 @@ func (c *Car) Run(ctx context.Context) error {
 	if c.opts.ArrayState != "" { // the levels set before her microphone opens, and followed while she runs
 		waitArray(ctx, c.opts.ArrayState, 5*time.Second, 250*time.Millisecond)
 		l, _, _ := boardOrShipped(c.opts.ArrayState, c.board, c.shipped)
-		c.D.SetLevels(l.floor, l.margin)
+		c.setLevels(l.floor, l.margin)
 		start("the array's state", func() {
-			followArray(ctx, c.opts.ArrayState, c.board, c.shipped, time.Second, c.D.SetLevels, c.D.Log)
+			followArray(ctx, c.opts.ArrayState, c.board, c.shipped, time.Second, c.setLevels, c.D.Log)
 		})
 	}
 	done := make(chan error, 1)
-	go func() { done <- c.D.Run(ctx) }()
+	go func() { done <- c.runDialogue(ctx) }()
 	var plugins chan error // nil: never
 	if c.port != nil {
 		plugins = make(chan error, 1)

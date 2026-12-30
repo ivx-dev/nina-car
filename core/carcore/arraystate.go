@@ -3,9 +3,11 @@ package carcore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
@@ -21,13 +23,23 @@ import (
 // levels: a floor (dBFS) and a barge-in margin (dB of the reference; 0 none), as fsttm-live's SetLevels takes them.
 type levels struct{ floor, margin float64 }
 
-// arrayHeld: whether the state file says held, and if not, why. Only a plain file, not a link, that no one but its
-// owner may write, of at most 4 KiB.
+// arrayHeld: whether the state file says held, and if not, why (in words of its own, never the file's). Opened first
+// (not through a link, without waiting on a pipe), then the opened file judged: a plain file that no one but its owner
+// may write, of at most 4 KiB.
 func arrayHeld(path string) (bool, string) {
-	fi, err := os.Lstat(path)
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, syscall.ENOENT):
 		return false, "no state"
+	case errors.Is(err, syscall.ELOOP):
+		return false, "the state not a plain file"
+	case err != nil:
+		return false, "the state unreadable"
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	fi, err := f.Stat()
+	switch {
 	case err != nil:
 		return false, "the state unreadable"
 	case !fi.Mode().IsRegular():
@@ -37,11 +49,6 @@ func arrayHeld(path string) (bool, string) {
 	case fi.Size() > 4096:
 		return false, "the state too long"
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return false, "the state unreadable"
-	}
-	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 4096))
 	if err != nil {
 		return false, "the state unreadable"
@@ -52,10 +59,13 @@ func arrayHeld(path string) (bool, string) {
 	if json.Unmarshal(b, &st) != nil {
 		return false, "the state not understood"
 	}
-	if st.Array != "held" {
+	switch st.Array {
+	case "held":
+		return true, "the array held"
+	case "not held", "gone":
 		return false, "the array " + st.Array
 	}
-	return true, "the array held"
+	return false, "the state not understood"
 }
 
 // boardOrShipped: the levels for what the state says now.

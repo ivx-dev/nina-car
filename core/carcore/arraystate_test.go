@@ -2,9 +2,12 @@ package carcore
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -45,6 +48,25 @@ func TestTheArrayHeldOnlyByItsState(t *testing.T) {
 			t.Fatalf("%q %o taken for held (%s)", c.text, c.mode, why)
 		}
 	}
+	writeState(t, path, `{"array":"whatever the file may say, up to 4 KB"}`, 0o644)
+	if ok, why := arrayHeld(path); ok || why != "the state not understood" {
+		t.Fatalf("words of the file's own in her log: %v %q", ok, why)
+	}
+	_ = os.Remove(path)
+	if err := syscall.Mkfifo(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { _, why := arrayHeld(path); done <- why }()
+	select {
+	case why := <-done:
+		if why != "the state not a plain file" {
+			t.Fatalf("a pipe: %q", why)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a pipe laid there holds her follower")
+	}
+	_ = os.Remove(path)
 	other := filepath.Join(dir, "elsewhere.json")
 	writeState(t, other, held, 0o644)
 	_ = os.Remove(path)
@@ -129,5 +151,81 @@ func TestHerStartWaitsForTheArrayBounded(t *testing.T) {
 	waitArray(context.Background(), filepath.Join(t.TempDir(), "none.json"), 150*time.Millisecond, 10*time.Millisecond)
 	if d := time.Since(t0); d < 140*time.Millisecond || d > time.Second {
 		t.Fatalf("no array: waited %v, want the bound", d)
+	}
+}
+
+// THROUGH OPEN AND RUN: with -array-state her config keeps the shipped levels (the board's floor and margin are not
+// laid into it), and with the state held the board's are set before her dialogue runs. CONTROL: without -array-state
+// the flags are in her config at once.
+func TestHerLevelsWiredThroughOpenAndRun(t *testing.T) {
+	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	state := filepath.Join(d, "respeaker.json")
+	opened := 0
+	open := func(ctx context.Context, array string) *Car {
+		t.Helper()
+		opened++
+		sock := filepath.Join(d, fmt.Sprintf("core%d.sock", opened))
+		o := Options{Home: keyedHome(t, ""), MicFloor: -43, BargeMargin: 0.5, ArrayState: array, Grpc: "unix:" + sock}
+		car, err := Open(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return car
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	plain := open(ctx, "")
+	if a := plain.D.Cfg.Audio; a.MinLevel != -43 || a.Barge != 0.5 {
+		t.Fatalf("without the state, her config: floor %v margin %v", a.MinLevel, a.Barge)
+	}
+	cancel()
+
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	car := open(ctx, state)
+	if a := car.D.Cfg.Audio; a.MinLevel != -38 || a.Barge == 0.5 {
+		t.Fatalf("with the state, her config: floor %v margin %v (the shipped -38 and 12 wanted)", a.MinLevel, a.Barge)
+	}
+	writeState(t, state, `{"array":"held","at":"usb 1-1.3","values":{}}`, 0o644)
+	var mu sync.Mutex
+	var order []string
+	set := car.setLevels
+	car.setLevels = func(floor, margin float64) {
+		mu.Lock()
+		order = append(order, fmt.Sprintf("set %v %v", floor, margin))
+		mu.Unlock()
+		set(floor, margin)
+	}
+	run := car.runDialogue
+	car.runDialogue = func(ctx context.Context) error {
+		mu.Lock()
+		order = append(order, "run")
+		mu.Unlock()
+		return run(ctx)
+	}
+	done := make(chan error, 1)
+	go func() { done <- car.Run(ctx) }()
+	for until := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		mu.Lock()
+		n := len(order)
+		mu.Unlock()
+		if n >= 2 || time.Now().After(until) {
+			break
+		}
+	}
+	cancel()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if len(order) < 2 || order[0] != "set -43 0.5" || order[1] == "set -38 12" {
+		t.Fatalf("her levels and her dialogue, in order: %q", order)
+	}
+	if i := slices.Index(order, "run"); i < 1 {
+		t.Fatalf("her dialogue ran before her levels were set: %q", order)
 	}
 }
