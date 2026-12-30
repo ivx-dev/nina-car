@@ -102,6 +102,8 @@ github.com/nina-ai-dev/fsttm-live v0.0.0-20261230092644-ba6ef4125e45 h1:qk/IlZlm
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261230092644-ba6ef4125e45/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261230112506-304d1540586b h1:Co+PWXpd4p4+J2SHPfoso4PXO8yZjfKUwipYsDxQ4ho=
 github.com/nina-ai-dev/fsttm-live v0.0.0-20261230112506-304d1540586b/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261230140612-6a9dfa62772f h1:iW8a1qV1FhiYj/Da1nPx4IeOkAZ5GjcocTziG3qAN+Q=
+github.com/nina-ai-dev/fsttm-live v0.0.0-20261230140612-6a9dfa62772f/go.mod h1:Diy0KbpnCYBPkta/QXJJX5lkFHtc9IKpImwykR6GDX8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225123159-383ff7a34d45 h1:dTuqSQJq/BvtF8uJrLJWh/DtN4oMnJtHi3HdNfdjrWw=
 github.com/nina-ai-dev/nina-core v0.0.0-20261225123159-383ff7a34d45/go.mod h1:PMSHlrnUg2BepKmcQ8mqcdt+UeskPqfmaNBS9nPlXv8=
 github.com/nina-ai-dev/nina-core v0.0.0-20261229081711-8391f7ed70be h1:kSnec6K48UgxK8osSt9O3L8LUhiwbm8hcHWu6nuPfOk=
