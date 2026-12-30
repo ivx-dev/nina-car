@@ -499,6 +499,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
 	}
+	// a question of hers open (her card's, the held calls it asks for) keeps her awake past AwakeFor until it is
+	// answered or lapses (fsttm-live dialog.Config.Asking): she does not fall asleep over her own question
+	d.Asking = func() bool { return len(k.Asking()) > 0 }
 	if o.Audio != "" { // her dialogue plays her voice itself: the sound bubble is its gain, now and at each change
 		d.SetGain(bubbleGain(d.Prefs()))
 		d.OnPrefs = func(p dialogue.Prefs) { d.SetGain(bubbleGain(p)) }

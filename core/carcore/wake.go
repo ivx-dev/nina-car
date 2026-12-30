@@ -20,10 +20,15 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"google.golang.org/genai"
 )
+
+// AwakeFor: how long she listens after her name, or her last turn, with nothing said or replied (the car follows Nina
+// Live; revisor, 30 December 2026). A variable for the tests alone.
+var AwakeFor = 90 * time.Second
 
 // WakeModels: where an image has her wake word's models (Options.WakeModels). They are no part of this repository.
 const WakeModels = "/usr/share/nina/wake"
@@ -57,6 +62,11 @@ func byHerName(cfg *dialogue.Config, models string) {
 		os.Setenv("ORT_LIB", wakeRuntime)
 	}
 	cfg.Dialog.StartAsleep = true
+	// Asleep again after AwakeFor without a turn, as Nina Live (fsttm-live default.yaml: 90s). Not set, she never was:
+	// on the Pi on 30 December 2026 one "Hey Nina" kept her listening for 16 minutes, all of it to the service that
+	// writes it down. A question of hers still open keeps her awake (Open: her dialogue's Asking); a sound hushed for
+	// her exchange, hushed_awake_for (30 s, fsttm-live's own).
+	cfg.Dialog.AwakeFor = AwakeFor
 	w := &cfg.Dialog.Wake
 	w.Mode, w.Engine, w.Pref = "local", "oww", ""
 	// Her name's model knows it said alone, and seldom at the head of a sentence said in one breath ("Nina, play the

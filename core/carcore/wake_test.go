@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
+	"github.com/nina-ai-dev/nina-core/core"
 )
 
 // cloud: a stand-in for the service her ears and her mind are at. It counts every byte of sound it is sent.
@@ -362,4 +364,84 @@ func TestHerNameAtTheHeadOfASentence(t *testing.T) {
 			}
 		})
 	}
+}
+
+// AFTER HER NAME SHE SLEEPS AGAIN: awake, and AwakeFor with no turn, she is asleep, and what is said then (without her
+// name) does not reach the service. Before, in a car, she never did (the Pi, 30 Dec 2026: 16 minutes after one "Hey
+// Nina"). CONTROL: her name wakes her and its sound is at the service.
+func TestAfterHerNameSheSleepsAgain(t *testing.T) {
+	was := AwakeFor
+	AwakeFor = 6 * time.Second // longer than speak's silence after her name
+	t.Cleanup(func() { AwakeFor = was })
+	c := newCloud(t)
+	runningWith(t, Options{Home: keyedHome(t, ""), WakeModels: models(t)}, func(car *Car) {
+		car.D.HomeMic(true)
+		speak(car, herName(t))
+		if !car.D.Status().Awake || c.heard() < 16000 {
+			t.Fatalf("CONTROL: her name: awake %v, %d bytes at the service", car.D.Status().Awake, c.heard())
+		}
+		asleep := false
+		for end := time.Now().Add(AwakeFor + 6*time.Second); time.Now().Before(end) && !asleep; time.Sleep(100 * time.Millisecond) {
+			asleep = !car.D.Status().Awake
+		}
+		if !asleep {
+			t.Fatalf("still awake %v after her name with no turn", AwakeFor+6*time.Second)
+		}
+		n := c.heard()
+		speak(car, recording(t, "vent_q"))
+		if m := c.heard(); m != n {
+			t.Fatalf("asleep, and %d more bytes of sound at the service", m-n)
+		}
+	})
+}
+
+// Her config is the car's in this: AwakeFor whatever her kept file says (none, or another), the hushed one fsttm-live's.
+func TestHerAwakeTimeIsTheCars(t *testing.T) {
+	for _, kept := range []time.Duration{0, 10 * time.Minute} {
+		cfg := &dialogue.Config{}
+		cfg.Dialog.AwakeFor = kept
+		byHerName(cfg, t.TempDir())
+		if cfg.Dialog.AwakeFor != 90*time.Second || cfg.Dialog.HushedAwakeFor != 0 {
+			t.Errorf("kept %v: awake_for %v, hushed_awake_for %v", kept, cfg.Dialog.AwakeFor, cfg.Dialog.HushedAwakeFor)
+		}
+	}
+}
+
+// HER OWN QUESTION KEEPS HER AWAKE: a question of hers open when AwakeFor passes, and she still listens for its answer;
+// answered, she sleeps after AwakeFor. CONTROL: the same wait with no question puts her to sleep (above).
+func TestHerOpenQuestionKeepsHerAwake(t *testing.T) {
+	was := AwakeFor
+	AwakeFor = 6 * time.Second
+	t.Cleanup(func() { AwakeFor = was })
+	newCloud(t)
+	standIn(t, "PARKED") // her questions are asked while the car stands (the car's rules)
+	runningWith(t, Options{Home: keyedHome(t, ""), WakeModels: models(t), Rules: []string{shipped(t, true)}}, func(car *Car) {
+		for end := time.Now().Add(6 * time.Second); car.car.State() != "parked" && time.Now().Before(end); {
+			time.Sleep(50 * time.Millisecond)
+		}
+		car.D.HomeMic(true)
+		speak(car, herName(t))
+		if !car.D.Status().Awake {
+			t.Fatal("her name did not wake her")
+		}
+		st := car.K.HoldForConfirmation(core.Held{ID: "q1", Demander: "plugin", Plugin: "web-radio", Tool: "radio", Deed: "begin",
+			Class: "music", What: "play the radio", Answer: func(string) (string, error) { return "done", nil }})
+		if st != "asked" {
+			t.Fatalf("held: %s", st)
+		}
+		time.Sleep(AwakeFor + 3*time.Second)
+		if !car.D.Status().Awake || len(car.K.Asking()) == 0 {
+			t.Fatalf("her question open: awake %v, asking %v", car.D.Status().Awake, car.K.Asking())
+		}
+		if !car.K.ConfirmFrom(core.ViaRoom, "yes") {
+			t.Fatal("the yes was not taken")
+		}
+		asleep := false
+		for end := time.Now().Add(AwakeFor + 6*time.Second); time.Now().Before(end) && !asleep; time.Sleep(100 * time.Millisecond) {
+			asleep = !car.D.Status().Awake
+		}
+		if !asleep {
+			t.Fatal("answered, and still awake")
+		}
+	})
 }
