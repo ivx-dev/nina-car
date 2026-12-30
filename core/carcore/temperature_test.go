@@ -48,6 +48,8 @@ type phaseSeen struct {
 type carried struct {
 	mu    sync.Mutex
 	deeds []string
+	// reach: what a plugin's node would answer of the thing a deed is about (its readings' atoms); nil: no answer
+	reach func(verb string) []string
 }
 
 func (c *carried) carry(plugin string) core.Delegate {
@@ -55,7 +57,7 @@ func (c *carried) carry(plugin string) core.Delegate {
 		c.mu.Lock()
 		c.deeds = append(c.deeds, plugin+" "+verb)
 		c.mu.Unlock()
-		return core.Carried{Status: "done", Text: "done"}, nil
+		return core.Carried{Status: "confirmed"}, nil
 	}
 }
 
@@ -63,7 +65,7 @@ func (c *carried) count() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.d
 
 // loadPlugins: each plugin of root that brings rules, loaded into her core as her port loads it when its node attaches
 // (port/agent.go load): its package, its things' kind and its things (thingsOf), the classes its state keeps. No
-// process: a deed of its tools is carried by c, and a reading of its own is not answered.
+// process: a deed of its tools is carried by c, and a reading of its own is answered by c.reach.
 func loadPlugins(t *testing.T, k *core.Core, root string, c *carried) (names []string) {
 	t.Helper()
 	found, why := port.ReadRecord([]string{root})
@@ -84,7 +86,14 @@ func loadPlugins(t *testing.T, k *core.Core, root string, c *carried) (names []s
 			t.Fatalf("%s: %v", inst.Name, err)
 		}
 		err = k.LoadPackage(core.PluginPackage{Plugin: inst.Name, Carry: c.carry(inst.Name),
-			Read: func(context.Context, string, map[string]any) (string, error) { return "", fmt.Errorf("no process") },
+			Read: func(_ context.Context, _ string, args map[string]any) (string, error) {
+				if c.reach == nil {
+					return "", fmt.Errorf("no process")
+				}
+				verb, _ := args["verb"].(string)
+				b, err := json.Marshal(map[string]any{"atoms": c.reach(verb)}) // as the port answers (port/deed.go read)
+				return string(b), err
+			},
 			Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
 				SHA256: strings.TrimSpace(string(sum))}})
 		if err == nil && pack.Things != nil {
@@ -110,9 +119,10 @@ func loadPlugins(t *testing.T, k *core.Core, root string, c *carried) (names []s
 
 // thingsOf: the things a plugin's state would list, by their kind: no process tells them here.
 var thingsOf = map[string][]string{
-	"air_zone":      {"driver", "passenger", "rear"},
-	"hvac_zone":     {"driver", "passenger", "rear"},
-	"cabin_opening": {"front_left", "front_right", "rear_left", "rear_right", "roof"},
+	"air_zone":  {"driver", "passenger", "rear"},
+	"hvac_zone": {"driver", "passenger", "rear"},
+	"cabin_opening": {"driver's window", "passenger's window", "rear left window", "rear right window", "roof", "driver's door",
+		"passenger's door", "rear left door", "rear right door", "trunk", "hood"},
 }
 
 // pluginRoot: a plugins folder with these plugin folders in it (links), as the image's has them.
@@ -120,7 +130,16 @@ func pluginRoot(t *testing.T, dirs ...string) string {
 	t.Helper()
 	root := t.TempDir()
 	for _, d := range dirs {
-		if err := os.Symlink(d, filepath.Join(root, filepath.Base(d))); err != nil {
+		name := filepath.Base(d) // the installed folder is named as its plugin.yaml names it
+		if b, err := os.ReadFile(filepath.Join(d, "plugin.yaml")); err == nil {
+			for _, l := range strings.Split(string(b), "\n") {
+				if v, ok := strings.CutPrefix(l, "name:"); ok {
+					name = strings.Trim(strings.TrimSpace(v), `"'`)
+					break
+				}
+			}
+		}
+		if err := os.Symlink(d, filepath.Join(root, name)); err != nil {
 			t.Fatal(err)
 		}
 	}
