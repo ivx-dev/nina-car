@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	_ "github.com/nina-ai-dev/fsttm-live/pkg/plugins/web" // her panel (gRPC alone); no gpio in the car
 	"google.golang.org/genai"
@@ -43,6 +44,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
 	"github.com/nina-ai-dev/nina-car/core/carcore/notices"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
+	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
 	"github.com/nina-ai-dev/nina-car/core/carcore/vss"
 )
@@ -328,6 +330,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// whole: she starts on its director alone, as she did, and her log says so (openDirector). TO GO when every
 	// image installs the plugin's domains whole.
 	composed := rules.Image != "" && shipsUnits(rules.Root)
+	var table *readings.Table                      // what her world reads of the car (nil: nothing)
+	var cabinDom atomic.Pointer[cabinworld.Domain] // her world's domain, once made
 	if composed {
 		mapPath, err := cabinCatalog(conf.Root, rules.Root)
 		if err != nil {
@@ -340,7 +344,24 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		conf.NoHome, conf.Composed, conf.Map, conf.WorldBeat = false, true, mapPath, worldBeat
 		// of her ontology the plugin ships the one file her director's host reads (port/her.rows): named, not looked for
 		conf.Ontology = filepath.Join(rules.Root, "domains", "ontology")
-		conf.Domain = func(string) (nworld.Domain, error) { return cabinworld.New(fold.Look), nil }
+		// what her world reads of the car: the table her rules' package installs beside port/her.rows (carreadings.go)
+		if t, err := readings.Read(filepath.Join(conf.Ontology, readings.File)); err != nil {
+			L.Append(now(), "sys", "readings_none", "", "", map[string]any{"name": rules.Name, "err": err.Error()}, 1)
+		} else {
+			table = t
+			conf.Carriers = t.Carriers() // a car has no provides.yaml: these are her only levels
+			conf.HostReadings = func() []string {
+				if d := cabinDom.Load(); d != nil {
+					return d.Readings()
+				}
+				return nil
+			}
+		}
+		conf.Domain = func(string) (nworld.Domain, error) {
+			d := cabinworld.NewWith(fold.Look, table)
+			cabinDom.Store(d)
+			return d, nil
+		}
 	}
 	if told != nil {
 		conf.Unsaid, conf.UnsaidGone = told.Told, told.Gone
@@ -621,6 +642,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	look.told()
 	if to, ok := vss.FromEnv(); ok {
 		go hearDayNight(ctx, to, look, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
+	// what her world reads of the car, from the same Databroker (carreadings.go)
+	if to, ok := vss.FromEnv(); ok && table != nil && k.World != nil {
+		go hearReadings(ctx, to, table, func(ev sw.Event) {
+			if _, err := k.World.Apply(ev); err != nil {
+				L.Append(now(), "sys", "reading_refused", "", "", map[string]any{"of": ev.ID, "err": err.Error()}, 1)
+			}
+		}, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
 	if serves || settingsDoor != nil {

@@ -1,0 +1,60 @@
+# What her world reads of the car, and what each reading is to her rules. Beside car.yaml (the things and what may be
+# done to them); this file sets nothing. ontology/test_car_readings.py holds every path to vss.tsv and every word to
+# her classes, qualities and spheres.
+#
+# Her world keeps, for each path, the value with the time it was true, or why there is none (unknown_path, no_value,
+# stale, denied, disconnected), and tells her rules from it:
+#   levels   level_is(quality, sphere, L) with level_by(quality, sphere, sensed); without a value unread(...) with
+#            unsensed (unknown_path), stale (stale, no_value) or silent (denied, disconnected). Never a level guessed.
+#   going    going_on(class, sphere) and at(class, sphere) while it is so, still(class, sphere) while it is not;
+#            neither of them while it is not read.
+#   road     road(busy) while any row of it holds, road(calm) while none does and all could be read, else
+#            road(road_unknown).
+#   surmise  suspected(class, sphere): worked out, told only while nothing sensed or said tells the same.
+# `band`: how far past an edge a value must go before the level changes back; a reading is an event of her world only
+# when its level, its going on or its absence changes. Her world's log keeps levels and never a raw value of `road`.
+# `edges`: at or under the first is low, at or over the second is high. `from: home` are the edges her home's scenes use
+# (sitl/gate.py); `from: first` are a first setting of 2026-12-30, measured on no car.
+field: car
+signals: vss.tsv
+
+levels:
+  - {quality: temperature, sphere: here, path: Vehicle.Cabin.HVAC.AmbientAirTemperature, edges: [18, 26], band: 1, from: home}
+  - {quality: temperature, sphere: outside, path: Vehicle.Exterior.AirTemperature, edges: [18, 26], band: 1, from: home}
+  - {quality: humidity, sphere: outside, path: Vehicle.Exterior.Humidity, edges: [40, 65], band: 5, from: home}
+
+# no signal of the catalogue (VSS 6.0) reads these: always unread(..., unsensed), and a person's word is all there is
+unsensed:
+  - {quality: view, sphere: here, why: "whether the glass is clear is no signal"}
+  - {quality: airflow, sphere: here, why: "the fan's speed is what drives a draught, not how it feels"}
+  - {quality: humidity, sphere: here, why: "VSS 6.0 has no humidity inside; 6.1 adds the cabin's air quality"}
+  - {quality: freshness, sphere: here, why: "as above"}
+  - {quality: noise, sphere: here, why: "no signal"}
+
+going:
+  - {class: blowing, path: "Vehicle.Cabin.HVAC.Station.{row}.{side}.FanSpeed", at: {row: [Row1, Row2], side: [Driver, Passenger]}, when: {over: 0}}
+  - {class: cooling, path: Vehicle.Cabin.HVAC.IsAirConditioningActive, when: {is: true}}
+  - {class: recirculating, path: Vehicle.Cabin.HVAC.IsRecirculationActive, when: {is: true}}
+  - {class: demisting, path: Vehicle.Cabin.HVAC.IsFrontDefrosterActive, when: {is: true}}
+  - {class: airing, path: "Vehicle.Cabin.Door.{row}.{side}.Window.IsOpen", at: {row: [Row1, Row2], side: [DriverSide, PassengerSide]}, when: {is: true}}
+  - {class: wiping, path: Vehicle.Body.Windshield.Front.Wiping.System.IsWiping, when: {is: true}}
+  - {class: rain, sphere: outside, path: Vehicle.Body.Raindetection.Intensity, when: {over: 0}}
+
+road:
+  - {path: "Vehicle.Body.Lights.DirectionIndicator.{side}.IsSignaling", at: {side: [Left, Right]}, when: {is: true}, why: a turn or a change of lane}
+  - {path: Vehicle.Body.Windshield.Front.Wiping.Mode, when: {is: FAST}, why: hard to see}
+  - {path: Vehicle.ADAS.ABS.IsEngaged, when: {is: true}, why: braking hard}
+  - {path: Vehicle.ADAS.EBA.IsEngaged, when: {is: true}, why: braking hard}
+  - {path: Vehicle.ADAS.ESC.IsEngaged, when: {is: true}, why: the car is held on the road}
+
+surmise:
+  # fast wipers while the car moves: water thrown on the glass (V03-C02-S04). Mist inside is not worked out: with no
+  # humidity inside there is nothing to work it out from, and it is asked or said.
+  - {class: spray, sphere: outside, all: [{path: Vehicle.Body.Windshield.Front.Wiping.Mode, when: {is: FAST}}, {path: Vehicle.IsMoving, when: {is: true}}]}
+
+# read by a port in memory, as today (nina-car cabin, core/carcore/cabinworld), never an event and never logged
+never_an_event:
+  - {path: "Vehicle.Cabin.Seat.{row}.{side}.IsOccupied", why: who sits where is for no log}
+# left out on purpose: the driver's own signals (fatigue, distraction, heart rate, eyes, hands) are about a person's
+# body. They are not asked for until the owner says so.
+left_out: [Vehicle.Driver]

@@ -26,6 +26,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
+	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 )
 
 // MapFile is the name of the cabin's map under her catalog's world/. Her world's beginning names a file and keeps
@@ -37,13 +38,17 @@ const Map = "{\"place\": \"cabin\"}\n"
 
 // Domain is the cabin as her world's domain.
 type Domain struct {
-	W    *sw.World
-	B    *sw.Board
-	look func() cabin.Look
+	W     *sw.World
+	B     *sw.Board
+	look  func() cabin.Look
+	table *readings.Table // what her world reads of the car (readings.go); nil: nothing
 }
 
 // New is a cabin whose place is read from LOOK (the cabin's fold; nil: never known).
-func New(look func() cabin.Look) *Domain {
+func New(look func() cabin.Look) *Domain { return NewWith(look, nil) }
+
+// NewWith is New with what her world reads of the car: TABLE's levels on the board, and its readings (readings.go).
+func NewWith(look func() cabin.Look, table *readings.Table) *Domain {
 	w := sw.New()
 	d := &Domain{W: w, B: sw.NewBoard(w), look: look}
 	modes := []string{"present", "absent", "quiet"}
@@ -88,6 +93,9 @@ func New(look func() cabin.Look) *Domain {
 			return sw.Source{}
 		},
 		P: func([]string) (float64, bool) { return d.quiet() }})
+	if table != nil {
+		d.offerReadings(table)
+	}
 	return d
 }
 
@@ -172,6 +180,11 @@ func (d *Domain) Take(ev sw.Event) (sw.Out, error) {
 		defer d.W.Unlock()
 		d.setDND(ev.Value == "on", ev.Ref, ev.At)
 		return sw.Out{}, nil
+	}
+	if ev.Kind == readings.Kind {
+		d.W.Lock()
+		defer d.W.Unlock()
+		return sw.Out{}, d.read(ev)
 	}
 	if ev.Kind != "settle" {
 		return sw.Out{}, fmt.Errorf("cabin: unknown event kind %q", ev.Kind)
