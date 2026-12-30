@@ -457,11 +457,11 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 		case x.Overtaken != nil && x.Overtaken.of(part):
 			// somebody's own act came after hers (a hand on the dial, a stop on the screen): a newer deed, a person's.
 			// Hers ends as not known and nothing is said, as when her own newer deed takes its place
-			l.settle(d, &core.Carried{Status: "unknown", Text: saysOvertaken + " " + l.pack.Words(part)})
+			l.settle(d, &core.Carried{Status: "unknown", Verdict: core.VerdictOvertaken, Text: saysOvertaken + " " + l.pack.Words(part)})
 		case x.Unknown != nil && x.Unknown.of(part):
 			// the plugin itself says that it cannot be seen (the car did not report it in time; a hand took the dial):
 			// not known, never failed, and she says once what is true
-			l.settle(d, &core.Carried{Status: "unknown", Text: saysUnseen + " " + l.pack.Words(part)})
+			l.settle(d, &core.Carried{Status: "unknown", Verdict: core.VerdictNotSeen, Text: saysUnseen + " " + l.pack.Words(part)})
 			said = append(said, func() { l.sayOver(d.tool, false, l.pack.Words(part)) })
 		case !x.While.of(part):
 			// what the person is owed for it is her core's to call (Late): with her wait (core.Config.SentWait) a

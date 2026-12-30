@@ -121,6 +121,18 @@ func (h *herSide) laters() (out []string) {
 	return out
 }
 
+// verdicts: what the port named of each later end, in order ("": nothing it can name).
+func (h *herSide) verdicts() (out []string) {
+	h.log.Read(context.Background(), 0, func(e nlog.Event) error {
+		var d struct{ Verdict string }
+		if e.Kind == "package-carry-later" && json.Unmarshal(e.Data, &d) == nil {
+			out = append(out, d.Verdict)
+		}
+		return nil
+	}, "ontology")
+	return out
+}
+
 func (h *herSide) ended(t *testing.T, n int, within time.Duration) []string {
 	t.Helper()
 	var got []string
@@ -447,8 +459,9 @@ func TestItsThingsAreDeclaredToHerLink(t *testing.T) {
 }
 
 // The fourth list: somebody's own act came after her deed (a hand on the dial). It is a newer deed, a person's: hers
-// ends as not known at once and NOTHING is said, as when her own newer deed takes its place. CONTROL: not seen by the
-// car is not known too, and that she says.
+// ends as not known at once and NOTHING is said, as when her own newer deed takes its place; its verdict, overtaken, is
+// her rules' edge (nina-core verdict.go). CONTROL: not seen by the car is not known too, and that she says; its
+// verdict is not_seen.
 func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
 	n := newAir()
 	l, h := airLife(t, n)
@@ -474,6 +487,9 @@ func TestADeedOvertakenBySomebodysOwnActEndsWithNothingSaid(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if a := h.aloud(); !strings.Contains(a, "whether it happened is not known") {
 		t.Errorf("CONTROL, not seen by the car: %q", a)
+	}
+	if v := h.verdicts(); len(v) != 2 || v[0] != core.VerdictOvertaken || v[1] != core.VerdictNotSeen {
+		t.Errorf("the port's verdicts: %q, want overtaken then not_seen", v)
 	}
 }
 

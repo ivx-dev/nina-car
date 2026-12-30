@@ -125,7 +125,7 @@ func hold(v any, name string, plain set) any {
 // Names of what her own rows say in words of her own, not a plugin's and not a person's.
 var (
 	// her core's rows of a package (nina-core core/carry.go, judge.go, packages.go, pkgoing.go)
-	packageRow = names(`plugin verb status reason because deed class judge from role judge_role cause asked answer sha256 why
+	packageRow = names(`plugin verb status verdict reason because deed class judge from role judge_role cause asked answer sha256 why
 		told concluded atoms reports refused done advanced cmd for wait timer still thing deed_on_it class_on_it`)
 	// a question before a deed (core/confirm.go), and what her core tells her voice (core/core.go, unsaid.go)
 	askedRow = names(`id plugin tool deed class demander told concluded choice who as car source car_source why domain kind key level voice tasks`)
