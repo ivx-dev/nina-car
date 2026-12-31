@@ -577,3 +577,34 @@ func (l *life) read(ctx context.Context, _ string, args map[string]any) (string,
 func nothingToActOn(title string) string {
 	return fmt.Sprintf("Not done: %s lists nothing to act on just now, so nothing was asked of it. Say so; do not ask which is meant.", title)
 }
+
+// DeedOf: what a call of a plugin's tool is to her rules, its deed and its class (false: no tool of a plugin that runs, one that
+// only reads, or none of her rules' deeds). Nothing is done, and nobody is asked.
+func (a *Agent) DeedOf(tool string, args map[string]any) (deed, class string, ok bool) {
+	a.mu.Lock()
+	p := a.byTool[tool]
+	var l *life
+	if p != nil && !slices.Contains(a.off, p.inst.Name) {
+		l = p.live
+	}
+	a.mu.Unlock()
+	if l == nil {
+		return "", "", false
+	}
+	t := l.pack.byName[tool]
+	if t == nil || t.Read || a.cfg.Core == nil {
+		return "", "", false
+	}
+	return a.cfg.Core.PackageDeed(l.inst.Rules(), verbOf(l.pack, t), args)
+}
+
+// Plain: a call's arguments without the words her core and her dialogue put beside the plugin's own.
+func Plain(args map[string]any) map[string]any {
+	out := make(map[string]any, len(args))
+	for k, v := range args {
+		if !slices.Contains(hers, k) {
+			out[k] = v
+		}
+	}
+	return out
+}

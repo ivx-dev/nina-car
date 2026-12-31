@@ -56,7 +56,9 @@ type Config struct {
 	Switched func()
 	// Meant: what "it" is for a deed (intents.go fillIt): what is before them, or what she is to say instead
 	Meant func(deed string) (core.Entry, string)
-	Log   func(kind string, data map[string]any)
+	// Done: a call of her voice's went through (its tool, its arguments)
+	Done func(tool string, args map[string]any)
+	Log  func(kind string, data map[string]any)
 }
 
 // VoiceTool is a plugin's tool as her voice has it.
@@ -649,6 +651,24 @@ func (a *Agent) Call(ctx context.Context, tool string, args map[string]any) (sta
 	id, began, plugin := a.callN.Add(1), time.Now(), ""
 	defer func() { a.logCall(id, plugin, tool, args, status, time.Since(began)) }()
 	status, text, plugin = a.call(ctx, tool, args)
+	if a.cfg.Done != nil && (status == "ok" || status == "sent" || status == "done") {
+		a.cfg.Done(tool, args)
+	}
+	return status, text
+}
+
+// Look reads a plugin's tool for her host, which looks again and again: no line in a log for it. Only a tool that reads.
+func (a *Agent) Look(ctx context.Context, tool string, args map[string]any) (status, text string) {
+	a.mu.Lock()
+	var t *Tool
+	if p := a.byTool[tool]; p != nil && p.live != nil {
+		t = p.live.pack.byName[tool]
+	}
+	a.mu.Unlock()
+	if t == nil || !t.Read {
+		return "refused", ""
+	}
+	status, text, _ = a.call(ctx, tool, args)
 	return status, text
 }
 

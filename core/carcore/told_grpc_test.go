@@ -84,11 +84,11 @@ func TestInACarHerModelIsToldOfHerTimersAndOfNoHome(t *testing.T) {
 	var names []string
 	for _, x := range req.Tools {
 		names = append(names, x.Function.Name)
-		if !strings.Contains(x.Function.Description, "Ask the car's rule engine") {
+		if x.Function.Name != peaceTool && !strings.Contains(x.Function.Description, "Ask the car's rule engine") { // hers, of this process
 			t.Errorf("%s does not name the car's rule engine: %q", x.Function.Name, x.Function.Description)
 		}
 	}
-	if got := strings.Join(names, " "); got != "home_timers" {
+	if got := strings.Join(names, " "); got != "home_timers "+peaceTool {
 		t.Errorf("the tools her model is sent: %s", got)
 	}
 	// What her core knows by itself is her silent context since she has her voice in a car (the timers set, what is

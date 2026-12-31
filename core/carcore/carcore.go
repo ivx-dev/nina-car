@@ -170,12 +170,14 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	D    *dialogue.Dialogue
-	K    *core.Core
-	Log  *nlog.Log
-	opts Options
-	who  *personaHost
-	port *port.Agent // nil: no plugins given
+	quiet *peace  // nil: no rules
+	later *laters // nil: no rules, or no plugins
+	D     *dialogue.Dialogue
+	K     *core.Core
+	Log   *nlog.Log
+	opts  Options
+	who   *personaHost
+	port  *port.Agent // nil: no plugins given
 	// switched: a plugin was switched off or on, and her prompt is to be given anew
 	switched chan struct{}
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
@@ -373,6 +375,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 		return core.Entry{}, errors.New("nothing here reads what was touched")
 	}
+	// what they wished for later on this trip (later.go), made with her port below
+	var later atomic.Pointer[laters]
+	conf.Late = func(atom string) {
+		if l := later.Load(); l != nil {
+			l.concluded(atom)
+		}
+	}
 	if told != nil {
 		conf.Unsaid, conf.UnsaidGone = told.Told, told.Gone
 	}
@@ -468,6 +477,11 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 				}
 			},
 			Meant: k.ItFor,
+			Done: func(tool string, args map[string]any) {
+				if l := later.Load(); l != nil {
+					l.done(tool, args)
+				}
+			},
 			Switched: func() {
 				select {
 				case switched <- struct{}{}:
@@ -518,6 +532,20 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		intents.Store(door)
 		own = append(own, door.tool())
 		serveIntents(agent, door, func() (<-chan map[string]any, func()) { return d.Subscribe() })
+	}
+	// quiet for this trip, asked in words (peace.go), and a wish for later on it (later.go): both need her rules
+	sysRow := func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }
+	var quiet *peace
+	if composed {
+		quiet = &peace{core: k.DNDAsked, car: watch.State, know: func(line string) { d.Context("peace", line) }, log: sysRow, now: time.Now}
+		own = append(own, quiet.tool())
+		if agent != nil {
+			l := &laters{tell: k.Tell, deedOf: agent.DeedOf, car: watch.State, arrived: arrivedBy(agent.Look), near: nearBy(agent.Look),
+				ask:  func(text string) error { return d.NoteKey(laterNote, "important", text) },
+				know: func(line string) { d.Context(laterNote, line) }, log: sysRow, now: time.Now}
+			later.Store(l)
+			own = append(own, l.tools()...)
+		}
 	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
 	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
@@ -733,7 +761,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -890,6 +918,12 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	start("the car's state", func() { c.car.Run(ctx) }) // asked at her start and from then on
 	start("the seats", func() { c.seats.Run(ctx) })
+	if c.quiet != nil {
+		start("quiet, asked for", func() { c.quiet.run(ctx, time.Second) })
+	}
+	if c.later != nil {
+		start("what waits for later", func() { c.later.run(ctx, 2*time.Second) })
+	}
 	if c.voice != nil {
 		start("her voice's turn", func() { c.voice.Run(ctx) })
 		start("her voice's turn, wanted", func() {
