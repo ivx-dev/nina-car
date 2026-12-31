@@ -48,12 +48,12 @@ func newLaterRig() *laterRig {
 		arrived: func(context.Context) (bool, bool) { return r.there, r.there || r.guided },
 		near: func(_ context.Context, p map[string]any) (bool, string, string) {
 			switch {
-			case p["place"] == "Poiana" && p["choice"] == nil:
-				return false, "", "There are two Poiana. Which one?"
+			case p["place"] == "Steinbach" && p["choice"] == nil:
+				return false, "", "There are two Steinbach. Which one?"
 			case p["place"] == "Nowhere":
 				return false, "", "Nowhere was not found."
 			}
-			return r.there, "Turda, Cluj", ""
+			return r.there, "Lindenau, Seeland", ""
 		},
 		ask:  func(text string) error { r.asked = append(r.asked, text); return nil },
 		know: func(line string) { r.context = line },
@@ -216,10 +216,10 @@ func TestAWishForAPlace(t *testing.T) {
 	if st, _ := keep("Nowhere", nil); st != "refused" {
 		t.Error("kept for a place that is not found")
 	}
-	if st, text := keep("Poiana", nil); st != "refused" || !strings.Contains(text, "Which one?") {
+	if st, text := keep("Steinbach", nil); st != "refused" || !strings.Contains(text, "Which one?") {
 		t.Errorf("%s: %s", st, text)
 	}
-	if st, text := keep("Poiana", map[string]any{"choice": float64(1)}); st != "ok" || !strings.Contains(text, "you are at Turda, Cluj") {
+	if st, text := keep("Steinbach", map[string]any{"choice": float64(1)}); st != "ok" || !strings.Contains(text, "you are at Lindenau, Seeland") {
 		t.Fatalf("%s: %s", st, text)
 	}
 	r.step(time.Minute)
@@ -229,12 +229,12 @@ func TestAWishForAPlace(t *testing.T) {
 	r.there = true
 	r.step(time.Second)
 	r.step(time.Minute)
-	if len(r.asked) != 1 || !strings.HasPrefix(r.asked[0], "You are at Turda, Cluj now.") {
+	if len(r.asked) != 1 || !strings.HasPrefix(r.asked[0], "You are at Lindenau, Seeland now.") {
 		t.Fatalf("asked %v", r.asked)
 	}
 	for _, row := range r.rows {
 		for _, v := range row {
-			if s, ok := v.(string); ok && (strings.Contains(s, "Turda") || strings.Contains(s, "Poiana")) {
+			if s, ok := v.(string); ok && (strings.Contains(s, "Lindenau") || strings.Contains(s, "Steinbach")) {
 				t.Errorf("a log has a place: %v", row)
 			}
 		}
@@ -248,9 +248,9 @@ func TestHowNavigationSaysThatAPlaceIsReached(t *testing.T) {
 		there        bool
 		name, ask    string
 	}{
-		{"ok", `{"reason":"PLUGIN_OK","able":"NAV_READY","name":"Turda","where":"Cluj","away":"650 metres","there":true}`, true, "Turda, Cluj", ""},
-		{"ok", `{"reason":"PLUGIN_OK","able":"NAV_READY","name":"Turda","where":"Turda","away":"12 kilometres"}`, false, "Turda", ""},
-		{"ok", `{"reason":"PLUGIN_REFUSED","go":"NAV_GO_WHICH","say":"Which one?","choices":[{"choice":1,"name":"Poiana"}]}`, false, "", "Which one? The choices"},
+		{"ok", `{"reason":"PLUGIN_OK","able":"NAV_READY","name":"Lindenau","where":"Seeland","away":"650 metres","there":true}`, true, "Lindenau, Seeland", ""},
+		{"ok", `{"reason":"PLUGIN_OK","able":"NAV_READY","name":"Lindenau","where":"Lindenau","away":"12 kilometres"}`, false, "Lindenau", ""},
+		{"ok", `{"reason":"PLUGIN_REFUSED","go":"NAV_GO_WHICH","say":"Which one?","choices":[{"choice":1,"name":"Steinbach"}]}`, false, "", "Which one? The choices"},
 		{"ok", `{"reason":"PLUGIN_REFUSED"}`, false, "", "not found"},
 		{"refused", "", false, "", "can't tell"},
 	} {
