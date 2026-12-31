@@ -37,6 +37,7 @@ var talkKinds = map[string]string{
 	"echo":              "her own voice heard back",
 	"stop_word_echo":    "a stop word in her own voice",
 	"stop_word_idle":    "a stop word with nothing to stop",
+	"stop_word_weak":    "a stop word no louder than her own echo: the words decide",
 	"stop_done":         "a bare stop that cut her: done, no turn",
 	"floor_refused":     "the floor was not hers",
 	"voice_leftover":    "words of a closed turn",
