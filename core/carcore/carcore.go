@@ -615,11 +615,22 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// with no key and asked what was broken, 24 December 2026). A car's words: nobody types a key into a car's page;
 	// it is placed when the car is provisioned. With a key there, her own sentence (the network's).
 	keyFile := cfg.Expand(cfg.Key)
-	d.Unreachable = func(error) string {
-		if hasKey(keyFile) {
-			return ""
+	d.Unreachable = func(err error) string {
+		if !hasKey(keyFile) {
+			return noKeyWords
 		}
-		return noKeyWords
+		if dialogue.ReachWhy(err) == "network" { // the car's own words for no internet (its bar: "no internet")
+			return noNetworkWords
+		}
+		return "" // her own sentence
+	}
+	// why, for her screens (status unreachable_why; revisor, 31 December 2026): "key" while none is placed; else the
+	// dialogue's reading ("network" or "")
+	d.UnreachableWhy = func(error) string {
+		if !hasKey(keyFile) {
+			return "key"
+		}
+		return ""
 	}
 	// Her core's voice is her dialogue, as in Nina Live (its app: k.SetVoice(d)): what her core has to say by itself
 	// reaches her (a timer's ring is an urgent note: said at the next free floor whether she is talking or asleep),
@@ -752,6 +763,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 // moodActions).
 // noKeyWords: her words while the car has no key of hers (her status's unreachable; said to who writes to her)
 const noKeyWords = "I have no key yet, so I can't hear or answer you. It is placed when the car is set up."
+
+// noNetworkWords: with a key placed, the network gave no answer before a connection stood (revisor, 31 December 2026)
+const noNetworkWords = "I can't reach the internet right now, so I can't answer you."
 
 // hasKey: the file is there and holds something. Its content goes nowhere.
 func hasKey(path string) bool {

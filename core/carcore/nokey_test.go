@@ -3,11 +3,14 @@ package carcore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 )
 
 // The owner met "Say Nina" in a guest whose image had no key, with her microphone and voice shown on, and asked what
@@ -26,6 +29,10 @@ func TestACarWithNoKeySaysSoInHerStatus(t *testing.T) {
 		}
 		if st.Status["unreachable"] != noKeyWords || st.Status["mind"] == true {
 			t.Errorf("her panel's state says of her status: %v", st.Status)
+		}
+		// why, as a word her bar acts on ("can't answer yet", not "no internet"; revisor, 31 December 2026)
+		if c.D.Status().UnreachableWhy != "key" || st.Status["unreachable_why"] != "key" {
+			t.Errorf("with no key, why: %q, her panel's state %v", c.D.Status().UnreachableWhy, st.Status["unreachable_why"])
 		}
 	})
 	runningCar(t, startHome(t), nil, func(c *Car) { // CONTROL
@@ -100,4 +107,41 @@ func TestWhatSheCannotSayInACarWithNoKeyIsKeptInWordsForThePerson(t *testing.T) 
 	if r := rows(t, home, "view", "unsaid"); len(r) != 0 {
 		t.Errorf("CONTROL: her log's rows: %v", r)
 	}
+}
+
+// A CAR WITH A KEY AND NO INTERNET says so in its own words, and why is the network's (revisor, 31 December 2026: the
+// Pi with no internet said "can't answer yet", as a car with no key): its bar says "no internet". A failure that is
+// not the network's (a certificate not valid yet on a wrong clock, a key refused) gets her own sentence and no
+// "network". CONTROL: with no key, the key's words whatever failed.
+func TestACarWithAKeyAndNoInternetSaysSo(t *testing.T) {
+	home := homeWithNoKey(t)
+	key := filepath.Join(home, "absent", "her.key")
+	if err := os.MkdirAll(filepath.Dir(key), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(key, []byte("not-a-real-key\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runningCar(t, home, nil, func(c *Car) {
+		dial := errors.New("failed to WebSocket dial: dial tcp: lookup voice.example: no such host")
+		if got := c.D.Unreachable(dial); got != noNetworkWords {
+			t.Errorf("no internet: %q", got)
+		}
+		if got := c.D.UnreachableWhy(dial); got != "" {
+			t.Errorf("with a key the car leaves why to her dialogue's reading: %q", got)
+		}
+		clock := errors.New("x509: certificate has expired or is not yet valid")
+		if got := c.D.Unreachable(clock); got != "" {
+			t.Errorf("a wrong clock is not the network's: %q", got)
+		}
+		if got := dialogue.ReachWhy(dial); got != "network" {
+			t.Errorf("her dialogue's reading of no internet: %q", got)
+		}
+		if err := os.Remove(key); err != nil { // CONTROL: the key gone
+			t.Fatal(err)
+		}
+		if got, why := c.D.Unreachable(dial), c.D.UnreachableWhy(dial); got != noKeyWords || why != "key" {
+			t.Errorf("CONTROL: with no key: %q, %q", got, why)
+		}
+	})
 }
