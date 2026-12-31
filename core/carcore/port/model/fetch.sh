@@ -5,10 +5,11 @@
 # s-c79583d8); and system.vehicle_observer, what the Vehicle Observer answers (she asks it who sits where:
 # carcore/cabin); and system.nina_page, the two messages of a card that she serves as a page of Nina Live's (her
 # settings: carcore/settingspage.go); and system.nina_agenda, what is coming (carcore/agendacard.go); and
+# system.nina_intents, what a plugin asks of her for the person (carcore/intents.go); and
 # system.ivi_core, what IVI Core answers (she asks it which plugins are switched off: carcore/port/switched.go). They are not kept in this repository. A change of them is made in ivx; CI then finds that msgs/ is not
 # what they generate, and gen.sh is run.
 set -eu
-for p in ivx_plugin nina_port nina_timers nina_narration vehicle_observer nina_page nina_agenda ivi_core; do
+for p in ivx_plugin nina_port nina_timers nina_narration vehicle_observer nina_page nina_agenda nina_intents ivi_core; do
     mkdir -p "$1/system/$p"
     curl -fsSL --retry 3 -o "$1/system/$p/package.art" "https://raw.githubusercontent.com/ivx-dev/ivx/main/manifests/$p.art"
 done

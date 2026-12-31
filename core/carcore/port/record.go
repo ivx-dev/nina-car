@@ -12,6 +12,7 @@
 package port
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -28,6 +29,8 @@ type Installed struct {
 	Title         string
 	Dir           string
 	Attention     Attention // what the screen shows of it after a deed of hers
+	Intents       *Intents  // what a person can ask of what it shows (intents.go); nil: nothing, or not as it should be
+	IntentsFault  string    // then why: a fault of these leaves the plugin hers all the same
 }
 
 // Rules is the name of its Metis domain: its own name, as an identifier.
@@ -150,6 +153,7 @@ func readInstalled(file string) (Installed, error) {
 			Title string `yaml:"title"`
 		} `yaml:"view"`
 		Attention Attention `yaml:"attention"`
+		Intents   yaml.Node `yaml:"intents"`
 	}
 	if err := yaml.Unmarshal(b, &y); err != nil {
 		return Installed{}, err
@@ -160,5 +164,20 @@ func readInstalled(file string) (Installed, error) {
 	if y.View.Title == "" {
 		y.View.Title = y.Name
 	}
-	return Installed{ID: y.ID, Name: y.Name, Version: y.Version, Title: y.View.Title, Dir: filepath.Dir(file), Attention: y.Attention}, nil
+	i := Installed{ID: y.ID, Name: y.Name, Version: y.Version, Title: y.View.Title, Dir: filepath.Dir(file), Attention: y.Attention}
+	if !y.Intents.IsZero() {
+		n := &Intents{}
+		if raw, err := yaml.Marshal(&y.Intents); err != nil {
+			i.IntentsFault = err.Error()
+		} else {
+			d := yaml.NewDecoder(bytes.NewReader(raw))
+			d.KnownFields(true)
+			if err := d.Decode(n); err != nil {
+				i.IntentsFault = err.Error()
+			} else if i.IntentsFault = n.fault(); i.IntentsFault == "" {
+				i.Intents = n
+			}
+		}
+	}
+	return i, nil
 }

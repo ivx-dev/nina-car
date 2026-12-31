@@ -54,7 +54,9 @@ type Config struct {
 	Sounds func(on bool)
 	// Switched: another set of plugins is switched off now (Off): Prompt and Offers say another thing than before
 	Switched func()
-	Log      func(kind string, data map[string]any)
+	// Meant: what "it" is for a deed (intents.go fillIt): what is before them, or what she is to say instead
+	Meant func(deed string) (core.Entry, string)
+	Log   func(kind string, data map[string]any)
 }
 
 // VoiceTool is a plugin's tool as her voice has it.
@@ -189,6 +191,9 @@ func (a *Agent) know(i Installed) (*plugin, error) {
 	a.known(i, pack)
 	for _, w := range i.Attention.faults(pack) { // no reason to refuse it: that deed brings its page
 		a.log("attention", map[string]any{"plugin": i.Name, "why": w})
+	}
+	if i.IntentsFault != "" { // nor this: it has no buttons of hers
+		a.log("intents", map[string]any{"plugin": i.Name, "why": i.IntentsFault})
 	}
 	for _, t := range pack.Tools {
 		a.byTool[t.Name] = p
@@ -691,6 +696,13 @@ func (a *Agent) call(ctx context.Context, tool string, args map[string]any) (sta
 			"It will not come right by itself: it has to be installed again. Say so; do not try another way.", p.inst.Title, refused), p.inst.Name
 	case l == nil:
 		return "refused", fmt.Sprintf("Not done: %s is not running at the moment; it may come back by itself, but do not promise it. Say so; do not try another way.", p.inst.Title), p.inst.Name
+	}
+	if t := l.pack.byName[tool]; t != nil {
+		filled, ask := a.fillIt(l, t, args)
+		if ask != "" {
+			return "refused", ask, p.inst.Name
+		}
+		args = filled
 	}
 	status, text = l.call(ctx, l.pack.byName[tool], args)
 	return status, text, p.inst.Name

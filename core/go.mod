@@ -7,8 +7,9 @@ require (
 	github.com/metis-lang-dev/metis-runtime v0.1.1-0.20261224081731-8179fbd097b8
 	github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go v0.0.0-20261222125000-42df96947e29
 	github.com/nina-ai-dev/fsttm-live v0.0.0-20261231140902-12a2f4ca8297
-	github.com/nina-ai-dev/nina-core v0.0.0-20261230201442-9fc792026986
+	github.com/nina-ai-dev/nina-core v0.0.0-20261231154102-34d174c14fbd
 	github.com/perotheia/theia/go v0.0.0-20261228062857-b0f37adb34b5
+	github.com/sky-valley/pi v1.6.32
 	golang.org/x/sys v0.50.0
 	google.golang.org/genai v1.79.1
 	google.golang.org/grpc v1.82.1
@@ -37,7 +38,6 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
-	github.com/sky-valley/pi v1.6.32 // indirect
 	github.com/yalue/onnxruntime_go v1.31.0 // indirect
 	go.opencensus.io v0.24.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect

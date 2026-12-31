@@ -13,6 +13,7 @@ package carcore
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -363,6 +364,15 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return d, nil
 		}
 	}
+	// What is before the person and her (intents.go): a thing a plugin shows, read again from the plugin by its id.
+	// Its readers are made with her port, below; asked before that, it cannot tell.
+	var intents atomic.Pointer[intentDoor]
+	conf.ReadItem = func(ctx context.Context, it core.Item) (core.Entry, error) {
+		if d := intents.Load(); d != nil {
+			return d.readItem(ctx, it)
+		}
+		return core.Entry{}, errors.New("nothing here reads what was touched")
+	}
 	if told != nil {
 		conf.Unsaid, conf.UnsaidGone = told.Told, told.Gone
 	}
@@ -457,6 +467,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 					L.Append(now(), "sys", "plugin_sounds", "", "", map[string]any{"error": err.Error()}, 1)
 				}
 			},
+			Meant: k.ItFor,
 			Switched: func() {
 				select {
 				case switched <- struct{}{}:
@@ -495,6 +506,19 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 	}
 	var own []port.VoiceTool // her tools that are her process's own: of a card served here
+	if agent != nil {        // what the plugins' cards and pages offer to be asked of what they show (intents.go)
+		door := &intentDoor{att: k, plugins: agent, gate: gate.Intent, now: time.Now,
+			do: func(action, arg string) error { return d.Do(action, arg) },
+			status: func() (bool, string) {
+				st := d.Status()
+				return st.Awake, st.Unreachable
+			},
+			after: func(t time.Duration, f func()) { time.AfterFunc(t, f) },
+			log:   func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }}
+		intents.Store(door)
+		own = append(own, door.tool())
+		serveIntents(agent, door, func() (<-chan map[string]any, func()) { return d.Subscribe() })
+	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
 	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
 	var mediaEnd atomic.Pointer[func(context.Context) (int, error)]
@@ -803,7 +827,7 @@ func (c *Car) Run(ctx context.Context) error {
 	start("her turns", func() {
 		defer unheard()
 		followTurns(ctx, turns, func(e map[string]any) {
-			c.gate.G.Observe(e)
+			c.gate.Observe(e)
 			if c.port != nil {
 				c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
 			}

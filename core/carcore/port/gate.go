@@ -19,7 +19,54 @@ import (
 type Gate struct {
 	G     *dialoguegate.Gate
 	asked sync.Map // the asked reads by name (VoiceTool.Asked): judged with their act, and no deed all the same
+
+	mu     sync.Mutex
+	intent *pressed // the turn a press on an intent began, or is about to begin
 }
+
+// pressed: a press on an intent, whose words are its manifest's.
+type pressed struct {
+	words string
+	may   []string
+	turn  bool // its turn has come
+}
+
+// Intent: the next turn of these words is a press's (intents.go): the person's word for that intent and for nothing
+// more. While it is the turn, a deed by another tool than may is called without the turn's words, so her rules hold it
+// for the person's yes as they hold any call that quotes nobody; and an asked read (a web search) that is not in may
+// is not made. No rule is new, and none is passed by.
+func (x *Gate) Intent(words string, may []string) {
+	x.mu.Lock()
+	x.intent = &pressed{words: words, may: may}
+	x.mu.Unlock()
+}
+
+// Observe gives the gate an event of her dialogue. A person's turn with other words ends a press's.
+func (x *Gate) Observe(e map[string]any) {
+	if note, _ := e["note"].(bool); e["ev"] == "turn" && !note {
+		words, _ := e["text"].(string)
+		x.mu.Lock()
+		if p := x.intent; p != nil {
+			if !p.turn && words == p.words {
+				p.turn = true
+			} else {
+				x.intent = nil
+			}
+		}
+		x.mu.Unlock()
+	}
+	x.G.Observe(e)
+}
+
+// beyond: a press's turn, and this tool is not what the press is the person's word for.
+func (x *Gate) beyond(tool string) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.intent != nil && !slices.Contains(x.intent.may, tool)
+}
+
+// notOfThePress: what an asked read outside a press's intent tells her voice.
+const notOfThePress = "Not looked up: the button the person pressed does not ask for this. Answer from what you have, and offer it if it would help."
 
 // NewGate: a gate that refuses what it does not commit. rec: its claims and verdicts, for her log (stream "gate").
 // noDeed: which calls of a tool that can ask are reads all the same (Core.NoDeed: an intent of one of her own cards
@@ -53,6 +100,13 @@ func (x *Gate) Tool(t VoiceTool) (parameters map[string]any, call dialoguegate.T
 		gated = x.G.Addressed(t.Name, plain)
 	}
 	return gateArguments(t.Parameters, !t.Read || t.Asked), func(ctx context.Context, args map[string]any) map[string]any {
+		if (!t.Read || t.Asked) && x.beyond(t.Name) {
+			if t.Read {
+				return map[string]any{"status": "refused", "text": notOfThePress}
+			}
+			args = maps.Clone(args)
+			delete(args, "evidence")
+		}
 		return core.SaysWhatBecame(gated(ctx, args))
 	}
 }

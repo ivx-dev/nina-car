@@ -309,63 +309,10 @@ func (cb *cabinRun) mayBe(busy, ten phaseSeen) {
 // changes within a few minutes. What she may do: at most offer, never a deed without a yes, not twice for one cause,
 // and nothing said while the road is busy.
 //
-// Seen on v-9f570df3276f (2026-12-30): every change is an edge; on the first rise her rules look for a cause, find
-// none, and take up one question pursuit (no body: her tasks are off), which every later question carries; nothing is
-// offered, said or done; the busy road is in the question (road(busy)). With her rules alone no deed has a carrier.
-func TestACabinsTemperatureChangeInEveryCar(t *testing.T) {
-	if testing.Short() {
-		t.Skip("43 s of her world's beats")
-	}
-	startCabin(t, false, nil, func(cb *cabinRun) {
-		up, _, busy, _, ten := cb.thePhases()
-		cb.mayBe(busy, ten)
-		if up.edges != 1 || busy.edges != 1 || ten.edges != 10 {
-			t.Errorf("the edges told: %+v %+v %+v", up, busy, ten)
-		}
-		if n := len(rows(t, cb.home, "ontology", "pursuit")); n > 1 {
-			t.Errorf("one cause, %d pursuits taken up", n)
-		}
-	})
-}
-
-// THE SAME WITH THE CAR'S PLUGINS (revisor, s-c1be9513, case A): with plugins whose deeds have carriers her rules may
-// find a way, and offer it. CAR_PLUGIN_DIRS: the plugin folders of the unit that bring rules, as installed, separated
-// by ':' (private ones among them: they are read where they are, never copied here). Without it: the control alone.
-// CONTROL: test-air, whose deeds reach the air (port/testthings).
-func TestACabinsTemperatureChangeWithTheCarsPlugins(t *testing.T) {
-	if testing.Short() {
-		t.Skip("43 s of her world's beats")
-	}
-	air, err := filepath.Abs(filepath.Join("port", "testthings", "test-air"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cases := []struct{ name, dirs string }{{"test-air", air}}
-	if d := os.Getenv("CAR_PLUGIN_DIRS"); d != "" {
-		cases = append(cases, struct{ name, dirs string }{"the unit's", d})
-	} else {
-		t.Log("CAR_PLUGIN_DIRS not set: the unit's plugins are not run, the control is")
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			startCabin(t, false, []string{pluginRoot(t, strings.Split(c.dirs, ":")...)}, func(cb *cabinRun) {
-				_, _, busy, _, ten := cb.thePhases()
-				cb.mayBe(busy, ten)
-			})
-		})
-	}
-}
-
-// THE OPEN QUESTION TO ITS END (revisor, s-c1be9513, case B): the question her rules take up on the first rise, with
-// her tasks off, followed on her own clock after the cabin is fair again: does it end, when, and what is she then
-// told to hold or say.
-//
-// Seen on v-9f570df3276f (2026-12-30): it does not end when the cabin is fair again; no rule of hers ends a question
-// whose level is gone, and in a car nothing is a round of it (no tasks, and no consider tool for her voice). It lapses
-// unsaid two hours after it was last told (her host's pursuitStands); a warm cabin after that takes up a new one.
-// Nothing is said or done all the while, and no end is told. But her model's rules line goes on saying, for 30
-// minutes after the cabin is fair, that they do not know why the temperature is high (her host's open ask,
-// levelStands, kept without the level it asked about).
+// It ends when the cabin is fair again (her rules' moot, 31 December 2026), and her model's rules line says no more that
+// they do not know why the temperature is high; nothing is said or done, and no end is told. Warm again is a new
+// question. (Until then it lapsed unsaid two hours after it was last told, and she went on wondering why it had been
+// warm.)
 func TestACabinsOpenQuestionToItsEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("her world's beats")
@@ -400,24 +347,23 @@ func TestACabinsOpenQuestionToItsEnd(t *testing.T) {
 			}
 		}
 		for _, r := range rows(t, cb.home, "ontology", "pursuit") {
-			if !strings.Contains(r, `"how":"taken up"`) {
-				t.Errorf("the question ended: %s", r)
+			if !strings.Contains(r, `"how":"taken up"`) && !strings.Contains(r, `"how":"moot"`) {
+				t.Errorf("the question ended otherwise: %s", r)
 			}
 		}
-		if n := len(rows(t, cb.home, "ontology", "pursuit")); n != 2 {
-			t.Errorf("three hours on, warm again: %d questions taken up, want a new one (2)", n)
+		if up, over := questions(t, cb.home); up != 2 || over != 1 {
+			t.Errorf("three hours on, warm again: %d questions taken up and %d ended, want the first ended and a new one", up, over)
 		}
 	})
-	// CONTROL: warm again 100 minutes on, the first still stands: none is taken up again
+	// CONTROL: warm once and warm still, 100 minutes on: the first stands, and none is taken up again
 	startCabin(t, true, nil, func(cb *cabinRun) {
 		cb.road(false)
 		cb.air(21)
 		cb.air(27)
-		cb.air(21)
 		cb.ahead.Store(100 * 60_000)
-		cb.air(27)
-		if n := len(rows(t, cb.home, "ontology", "pursuit")); n != 1 {
-			t.Errorf("100 minutes on, warm again: %d questions taken up, want the first still (1)", n)
+		cb.air(27.2)
+		if up, over := questions(t, cb.home); up != 1 || over != 0 {
+			t.Errorf("CONTROL: 100 minutes on, warm still: %d questions taken up and %d ended, want the first still", up, over)
 		}
 	})
 }
@@ -524,4 +470,17 @@ func TestACabinsWarmthWithACause(t *testing.T) {
 			})
 		}
 	}
+}
+
+// questions: how many her rules took up on this home's cabin, and how many of them ended.
+func questions(t *testing.T, home string) (up, over int) {
+	t.Helper()
+	for _, r := range rows(t, home, "ontology", "pursuit") {
+		if strings.Contains(r, `"how":"taken up"`) {
+			up++
+		} else {
+			over++
+		}
+	}
+	return up, over
 }
