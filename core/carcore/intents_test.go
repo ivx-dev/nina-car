@@ -471,7 +471,7 @@ func TestAPressIsNeverLostToWhatWasBeforeThem(t *testing.T) {
 			r.ask("show", page("feeds", "0.3.0", "", "")) // the list: another class than the fault's
 		} else {
 			r.ask("show", page("feeds", "0.3.0", "story", "a1")) // a story: the same class
-			r.ask("do", story("read_story", "a1"))             // and pressed itself
+			r.ask("do", story("read_story", "a1"))               // and pressed itself
 			back = "feeds/a1"
 		}
 		if s, _ := r.ask("do", fault); s != 200 || r.beforeThem() != "diagnostics/P0420" {
