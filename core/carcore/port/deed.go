@@ -25,6 +25,7 @@ import (
 	"github.com/perotheia/theia/go/limits"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // stateWait bounds a look at a plugin's state: its handler only reads.
@@ -598,11 +599,11 @@ func (a *Agent) DeedOf(tool string, args map[string]any) (deed, class string, ok
 	return a.cfg.Core.PackageDeed(l.inst.Rules(), verbOf(l.pack, t), args)
 }
 
-// Plain: a call's arguments without the words her core and her dialogue put beside the plugin's own.
+// Plain: a call's arguments without the words her core, her dialogue and its gate (gateArguments) put beside the plugin's own.
 func Plain(args map[string]any) map[string]any {
 	out := make(map[string]any, len(args))
 	for k, v := range args {
-		if !slices.Contains(hers, k) {
+		if !slices.Contains(hers, k) && k != dialoguegate.SaidTo && k != "also" {
 			out[k] = v
 		}
 	}

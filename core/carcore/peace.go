@@ -29,6 +29,7 @@ type peace struct {
 
 	mu     sync.Mutex
 	on     bool
+	from   time.Time
 	until  time.Time // zero: the trip
 	parked time.Time
 }
@@ -41,6 +42,9 @@ func (p *peace) set(on bool, d time.Duration, why string) error {
 		return err
 	}
 	p.mu.Lock()
+	if on && !p.on {
+		p.from = p.now()
+	}
 	p.on, p.until, p.parked = on, time.Time{}, time.Time{}
 	if on && d > 0 {
 		p.until = p.now().Add(d)
@@ -83,6 +87,16 @@ func (p *peace) call(_ context.Context, args map[string]any) (string, string) {
 		return "ok", "Done. Say one short word, no more (\"All right.\"), and then nothing until they talk to you."
 	}
 	return "ok", "Done: you may talk again. Say so in a few words."
+}
+
+// since: when they asked for it; zero: she may talk.
+func (p *peace) since() time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.on {
+		return time.Time{}
+	}
+	return p.from
 }
 
 // beat: the minutes are over, or the trip is.

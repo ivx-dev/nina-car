@@ -26,6 +26,7 @@ type laterRig struct {
 	refuse  bool
 	at      time.Time
 	rows    []map[string]any
+	quiet   time.Time // since when they want to be left in peace
 }
 
 func newLaterRig() *laterRig {
@@ -55,10 +56,11 @@ func newLaterRig() *laterRig {
 			}
 			return r.there, "Lindenau, Seeland", ""
 		},
-		ask:  func(text string) error { r.asked = append(r.asked, text); return nil },
-		know: func(line string) { r.context = line },
-		log:  func(_ string, d map[string]any) { r.rows = append(r.rows, d) },
-		now:  func() time.Time { return r.at }}
+		ask:   func(text string) error { r.asked = append(r.asked, text); return nil },
+		peace: func() time.Time { return r.quiet },
+		know:  func(line string) { r.context = line },
+		log:   func(_ string, d map[string]any) { r.rows = append(r.rows, d) },
+		now:   func() time.Time { return r.at }}
 	return r
 }
 
@@ -261,6 +263,59 @@ func TestHowNavigationSaysThatAPlaceIsReached(t *testing.T) {
 	}
 }
 
+// Said once, kept twice by her model, each time with other words of the gate's beside the plugin's own: one wish, one question
+// (the stand of 1 January, round 1). Another window is another wish.
+func TestOneWishKeptTwiceIsAskedOnce(t *testing.T) {
+	r := newLaterRig()
+	r.state = carstate.Parked
+	for _, with := range []string{`{"intent":"CABIN_OPEN","opening":"driver's window","act":"open my window"}`,
+		`{"intent":"CABIN_OPEN","opening":"driver's window","act":"open my window","evidence":"open my window","said_to":"you","also":[]}`} {
+		if st, text := r.keep(context.Background(), map[string]any{"wish": "open my window", "when": whenMoving, "tool": "cabin_management", "arguments": with}); st != "ok" {
+			t.Fatalf("%s: %s", st, text)
+		}
+	}
+	r.state = carstate.Driving
+	r.step(laterAgain)
+	if r.step(laterAgain); len(r.asked) != 1 {
+		t.Fatalf("asked %d times: %q", len(r.asked), r.asked)
+	}
+	if strings.Contains(r.asked[0], "said_to") || strings.Contains(r.asked[0], "evidence") {
+		t.Errorf("the gate's words of then are in the call of now: %s", r.asked[0])
+	}
+	r.state = carstate.Parked
+	r.wish(t, whenMoving, "driver's window")
+	r.wish(t, whenMoving, "passenger's window")
+	r.state = carstate.Driving
+	r.step(laterAgain)
+	r.step(laterAgain)
+	if r.step(laterAgain); len(r.asked) != 3 {
+		t.Errorf("two windows, asked %d", len(r.asked)-1)
+	}
+}
+
+// Left in peace, she asks about no wish from before; after it, if it still is so, she does. One made since is theirs, and is asked.
+func TestLeftInPeaceAWishFromBeforeWaits(t *testing.T) {
+	r := newLaterRig()
+	r.state = carstate.Parked
+	r.wish(t, whenMoving, "driver's window")
+	r.at = r.at.Add(time.Minute)
+	r.quiet = r.at
+	r.state = carstate.Driving
+	if r.step(laterAgain); len(r.asked) != 0 {
+		t.Fatalf("asked, left in peace: %q", r.asked)
+	}
+	r.state = carstate.Parked
+	r.wish(t, whenMoving, "roof")
+	r.state = carstate.Driving
+	if r.step(laterAgain); len(r.asked) != 1 || !strings.Contains(r.asked[0], "roof") {
+		t.Fatalf("one made since: %q", r.asked)
+	}
+	r.quiet = time.Time{}
+	if r.step(laterAgain); len(r.asked) != 2 || !strings.Contains(r.asked[1], "driver's window") {
+		t.Errorf("after it: %q", r.asked)
+	}
+}
+
 func TestLeftInPeace(t *testing.T) {
 	var on bool
 	state, at, line := carstate.Driving, time.Unix(1_000_000, 0), ""
@@ -274,6 +329,11 @@ func TestLeftInPeace(t *testing.T) {
 	}
 	after := func(d time.Duration) { at = at.Add(d); p.beat() }
 	call(map[string]any{"on": true})
+	began := at
+	at = at.Add(time.Minute)
+	if call(map[string]any{"on": true}); !p.since().Equal(began) {
+		t.Error("asked for again, and it began anew")
+	}
 	if after(5 * time.Hour); !on || line == "" {
 		t.Error("it ended on the road")
 	}
@@ -295,7 +355,7 @@ func TestLeftInPeace(t *testing.T) {
 	}
 	call(map[string]any{"on": true})
 	call(map[string]any{"on": false})
-	if on {
+	if on || !p.since().IsZero() {
 		t.Error("taken back, and still on")
 	}
 }
@@ -322,7 +382,7 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 			d, c, ok := k.PackageDeed("cabin_management", "CABIN_OPEN", args)
 			t.Logf("deed %s %s %v", d, c, ok)
 			return d, c, ok
-		}, car: func() string { return state }, arrived: func(context.Context) (bool, bool) { return false, false },
+		}, car: func() string { return state }, arrived: func(context.Context) (bool, bool) { return false, false }, peace: func() time.Time { return time.Time{} },
 			ask: func(s string) error { asked = append(asked, s); return nil }, know: func(string) {},
 			log: func(_ string, d map[string]any) { t.Log(d) }, now: func() time.Time { return at }}
 		keep := func() {

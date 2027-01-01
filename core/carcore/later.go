@@ -61,7 +61,8 @@ type laterWish struct {
 	args        map[string]any
 	place       map[string]any // whenPlace: as Navigation is asked
 	name        string         // and what it is called there
-	told        time.Time      // that its time has come, last
+	kept        time.Time
+	told        time.Time // that its time has come, last
 }
 
 func (w laterWish) atom(pred string) string {
@@ -79,10 +80,13 @@ type laters struct {
 	// near: whether the car is at a place, in the words it was said with, and the place's name. ask: Navigation doesn't know which
 	// place is meant, or cannot say: what she is to tell or ask.
 	near func(ctx context.Context, place map[string]any) (there bool, name, ask string)
-	ask  func(text string) error // her note: said once, when the moment is free
-	know func(line string)
-	log  func(kind string, data map[string]any)
-	now  func() time.Time
+	// peace: since when somebody has asked to be left in peace (zero: nobody has). A wish from before waits until that is over; one
+	// kept since is theirs, and is asked.
+	peace func() time.Time
+	ask   func(text string) error // her note: said once, when the moment is free
+	know  func(line string)
+	log   func(kind string, data map[string]any)
+	now   func() time.Time
 
 	mu     sync.Mutex
 	wishes []*laterWish
@@ -193,7 +197,7 @@ func (l *laters) keep(ctx context.Context, args map[string]any) (string, string)
 	}
 	l.mu.Lock()
 	l.count++
-	w.n = l.count
+	w.n, w.kept = l.count, l.now()
 	l.wishes = append(l.wishes, w)
 	l.mu.Unlock()
 	l.row("kept", w)
@@ -288,6 +292,10 @@ func (l *laters) beat(ctx context.Context) {
 		l.mu.Unlock()
 	}
 	holds := map[string]bool{}
+	peace := l.peace()
+	if !peace.IsZero() {
+		waits = slices.DeleteFunc(slices.Clone(waits), func(w *laterWish) bool { return w.kept.Before(peace) })
+	}
 	for _, w := range waits {
 		if _, asked := holds[w.key()]; !asked {
 			holds[w.key()] = l.is(ctx, w)

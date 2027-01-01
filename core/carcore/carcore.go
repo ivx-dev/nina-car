@@ -541,8 +541,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		own = append(own, quiet.tool())
 		if agent != nil {
 			l := &laters{tell: k.Tell, deedOf: agent.DeedOf, car: watch.State, arrived: arrivedBy(agent.Look), near: nearBy(agent.Look),
-				ask:  func(text string) error { return d.NoteKey(laterNote, "important", text) },
-				know: func(line string) { d.Context(laterNote, line) }, log: sysRow, now: time.Now}
+				peace: quiet.since,
+				ask:   func(text string) error { return d.NoteKey(laterNote, "important", text) },
+				know:  func(line string) { d.Context(laterNote, line) }, log: sysRow, now: time.Now}
 			later.Store(l)
 			own = append(own, l.tools()...)
 		}
