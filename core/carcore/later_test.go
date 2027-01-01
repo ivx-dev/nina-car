@@ -294,7 +294,7 @@ func TestOneWishKeptTwiceIsAskedOnce(t *testing.T) {
 	if r.step(laterAgain); len(r.asked) != 1 {
 		t.Fatalf("asked %d times: %q", len(r.asked), r.asked)
 	}
-	if strings.Contains(r.asked[0], "said_to") || strings.Contains(r.asked[0], "evidence") {
+	if strings.Contains(r.asked[0], "said_to") || strings.Contains(r.asked[0], `"evidence"`) {
 		t.Errorf("the gate's words of then are in the call of now: %s", r.asked[0])
 	}
 	r.state = carstate.Parked

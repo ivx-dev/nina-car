@@ -405,7 +405,8 @@ func (l *laters) concluded(atom string) {
 			with = []byte("{}")
 		}
 		err = l.ask(w.isSo() + " Earlier they wished for this, for now: \"" + w.words + "\". Ask them once, in a few words, whether they still want it. " +
-			"Nothing is done before they answer. On a yes call " + w.tool + " with " + string(with) + ". On a no, leave it.")
+			"Call nothing now: nothing is done before they answer. Only when their answer is a yes, call " + w.tool + " with " + string(with) +
+			", act request, and as evidence the words of that answer (\"yes\"), never their earlier ones. On a no, or anything else, call nothing for it.")
 		if err != nil {
 			l.log("later", map[string]any{"what": "not asked", "deed": w.deed, "class": w.class, "err": err.Error()})
 			continue
