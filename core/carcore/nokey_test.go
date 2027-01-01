@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,7 +97,21 @@ func TestWhatSheCannotSayInACarWithNoKeyIsKeptInWordsForThePerson(t *testing.T) 
 	if r := rows(t, home, "view", "unsaid"); len(r) != 1 || !strings.Contains(r[0], words) || strings.Contains(r[0], "Tell the people") {
 		t.Errorf("her log's row: %v", r)
 	}
+	// CONTROL: a mind that answers (a text mind at an address where nobody listens is not reached: since fsttm-live
+	// 57e5687 it is not counted as reached, and what it could not say is kept, rightly)
+	mind := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"Smoke: leave the car."},"finish_reason":"stop"}]}`))
+	}))
+	defer mind.Close()
 	home = startHome(t)
+	reached, err := os.ReadFile(ConfigPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ConfigPath(home), []byte(strings.Replace(string(reached), "http://127.0.0.1:9/v1", mind.URL+"/v1/chat/completions", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	runningCar(t, home, nil, func(c *Car) { // CONTROL
 		c.K.View.Within = 900 * time.Millisecond
 		c.K.View.Say("rules", "urgent", text, words)
