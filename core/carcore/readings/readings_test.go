@@ -230,3 +230,47 @@ func TestAReadingIsAnEventOnlyWhenWhatItIsChanges(t *testing.T) {
 		}
 	}
 }
+
+// Heard: only what came in on the link that is up now, in this run. A heard 0 is "not raining"; the link lost after it
+// is nothing again; a fold at a start with no link has nothing (what her world brought back does not count: the still
+// seen on a guest without the car's address, 1 Jan 2027). The windows: one heard open is so; "none open" only when all
+// four are heard shut. A level only while its path has a value.
+func TestWhatIsHeardInThisRunAlone(t *testing.T) {
+	f := NewFold(table(t))
+	if g, l := f.Heard(); len(g) != 0 || len(l) != 0 {
+		t.Fatalf("nothing heard, and %v %v", g, l)
+	}
+	rain, air := "Vehicle.Body.Raindetection.Intensity", "Vehicle.Exterior.AirTemperature"
+	f.Take(rain, num(0))
+	f.Take(air, num(2))
+	g, l := f.Heard()
+	if on, heard := g["rain,outside"]; !heard || on || l["temperature,outside"] != Low {
+		t.Fatalf("0 rain and 2 degrees heard: %v %v", g, l)
+	}
+	f.Take(rain, num(60))
+	if g, _ := f.Heard(); !g["rain,outside"] {
+		t.Errorf("rain 60 heard: %v", g)
+	}
+	f.Take(rain, none(vss.Disconnected))
+	f.Take(air, none(vss.Stale))
+	if g, l := f.Heard(); len(l) != 0 {
+		t.Errorf("the link lost: levels %v", l)
+	} else if _, heard := g["rain,outside"]; heard {
+		t.Errorf("the link lost, and rain is %v", g)
+	}
+	win := func(row, side string) string { return "Vehicle.Cabin.Door." + row + "." + side + ".Window.IsOpen" }
+	f.Take(win("Row1", "DriverSide"), yes(false))
+	if g, _ := f.Heard(); func() bool { _, h := g["airing,here"]; return h }() {
+		t.Errorf("one window of four heard shut, and the windows are told: %v", g)
+	}
+	f.Take(win("Row2", "PassengerSide"), yes(true))
+	if g, _ := f.Heard(); !g["airing,here"] {
+		t.Errorf("a window heard open: %v", g)
+	}
+	for _, w := range [][2]string{{"Row1", "PassengerSide"}, {"Row2", "DriverSide"}, {"Row2", "PassengerSide"}} {
+		f.Take(win(w[0], w[1]), yes(false))
+	}
+	if g, _ := f.Heard(); func() bool { on, h := g["airing,here"]; return !h || on }() {
+		t.Errorf("all four heard shut: %v", g)
+	}
+}

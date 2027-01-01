@@ -554,14 +554,10 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// what the car's own sensors say of here and now, a line of her context (carsays.go)
 	var says *carSays
+	var heard *readings.Fold // what is heard of the car in this run, on the link up now (carreadings.go)
 	if table != nil {
-		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) },
-			sensed: func() ([]string, map[string]string) {
-				if w := cabinDom.Load(); w != nil {
-					return w.Sensed()
-				}
-				return nil, nil
-			}}
+		heard = readings.NewFold(table)
+		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) }, heard: heard.Heard}
 	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
 	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
@@ -727,7 +723,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// what her world reads of the car, from the same Databroker (carreadings.go)
 	if to, ok := vss.FromEnv(); ok && table != nil && k.World != nil {
-		go hearReadings(ctx, to, table, func(ev sw.Event) {
+		go hearReadings(ctx, to, table, heard, func(ev sw.Event) {
 			if _, err := k.World.Apply(ev); err != nil {
 				L.Append(now(), "sys", "reading_refused", "", "", map[string]any{"of": ev.ID, "err": err.Error()}, 1)
 			}

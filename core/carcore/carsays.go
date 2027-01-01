@@ -14,66 +14,70 @@ import (
 // local one of typed turns and her voice's). Her world read the rain and her rules had it, and her answer was still
 // "it isn't raining", from the weather's forecast (revisor, 1 Jan 2027): nothing of the car's readings was in what her
 // model was given, and no tool of hers asks the car for them. The rule (revisor): the car's own sensor goes before any
-// forecast, a forecast is for later or elsewhere; only what is read stands in the line, with no value, no place and
-// nobody's seat; of what is not read she says she does not know, never "no".
+// forecast, a forecast is for later or elsewhere; only what is heard in this run stands in the line (readings.Fold.Heard:
+// what her world brought back from before does not count), so, or not so, with no value, no place and nobody's seat;
+// of rain and the cold outside, what is neither she does not know. The windows are Cabin's word (its own line): only
+// an open one is said here, or none open when all of them are heard shut. The car's state is the car's own, always
+// known but at its start: moving or standing.
 
 const carNote = "car" // her context's key for the line
 
-// the occurrences, in the line's order, by her world's class,sphere
-var carReadGoing = []struct{ key, words string }{
-	{"rain,outside", "It is raining outside."},
-	{"airing,here", "A window is open."},
-}
-
-// the levels read, by quality,sphere and level (fair says nothing)
-var carReadLevels = []struct{ key, level, words string }{
-	{"temperature,outside", readings.Low, "It is cold outside."},
-	{"temperature,outside", readings.High, "It is hot outside."},
+// what is said of an occurrence heard so, and heard not so ("": nothing), in the line's order
+var carReadGoing = []struct{ key, so, not string }{
+	{"rain,outside", "It is raining outside.", "It is not raining outside."},
+	{"airing,here", "A window is open.", "No window is open."},
 }
 
 const carRule = "A reading of the car's own sensors is of here and now and goes before any forecast; a forecast is " +
-	"for later or elsewhere. Of rain, the windows, the cold outside and whether the car moves, what is not read here " +
-	"you do not know: say so, never no."
+	"for later or elsewhere. Of rain and the cold outside, what is said here neither as so nor as not so you do not " +
+	"know: say so."
 
-// carLine: the line for what is read; the rule alone when nothing is.
-func carLine(going []string, levels map[string]string, car string) string {
+// carLine: the line for what is heard (GOING: so or not so; LEVELS: quality,sphere → low, fair or high) and the car's
+// state.
+func carLine(going map[string]bool, levels map[string]string, car string) string {
 	var said []string
 	for _, g := range carReadGoing {
-		for _, k := range going {
-			if k == g.key {
-				said = append(said, g.words)
-			}
+		if on, heard := going[g.key]; heard && on {
+			said = append(said, g.so)
+		} else if heard {
+			said = append(said, g.not)
 		}
 	}
-	for _, l := range carReadLevels {
-		if levels[l.key] == l.level {
-			said = append(said, l.words)
-		}
+	switch levels["temperature,outside"] {
+	case readings.Low:
+		said = append(said, "It is cold outside.")
+	case readings.Fair:
+		said = append(said, "It is not cold outside.")
+	case readings.High:
+		said = append(said, "It is hot outside.")
 	}
-	if car == carstate.Driving {
+	switch car {
+	case carstate.Driving:
 		said = append(said, "The car is moving.")
+	case carstate.Parked, carstate.Started:
+		said = append(said, "The car is standing.")
 	}
 	if len(said) == 0 {
-		return "The car's own sensors read nothing of this now. " + carRule
+		return "The car's own sensors have said nothing of this yet. " + carRule
 	}
 	return "The car's own sensors say, now: " + strings.Join(said, " ") + " " + carRule
 }
 
 // carSays: the line kept in her context, told again only when it changes.
 type carSays struct {
-	sensed func() ([]string, map[string]string) // her world's (cabinworld.Domain.Sensed); nil returns: nothing read
-	car    func() string                        // the car's state (carstate)
-	know   func(line string)
+	heard func() (map[string]bool, map[string]string) // readings.Fold.Heard; nil: nothing heard
+	car   func() string                               // the car's state (carstate)
+	know  func(line string)
 
 	mu   sync.Mutex
 	last string
 }
 
 func (c *carSays) beat() {
-	var going []string
+	var going map[string]bool
 	var levels map[string]string
-	if c.sensed != nil {
-		going, levels = c.sensed()
+	if c.heard != nil {
+		going, levels = c.heard()
 	}
 	line := carLine(going, levels, c.car())
 	c.mu.Lock()

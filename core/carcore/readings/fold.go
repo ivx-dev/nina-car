@@ -237,3 +237,41 @@ func seconds(t time.Time) float64 {
 	}
 	return float64(t.UnixNano()) / 1e9
 }
+
+// Heard: what was heard on the connection that is up now, in this run. A fold is made at her start and a value leaves
+// it at any absence (the link lost, stale, null), so what her world brought back from before is not in it. Per
+// occurrence (class,sphere): true while a heard value of any of its paths holds; false when every one of its paths was
+// heard and none holds; not there otherwise. Per level (quality,sphere): its level while its path has a value.
+func (f *Fold) Heard() (going map[string]bool, levels map[string]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	going, levels = map[string]bool{}, map[string]string{}
+	all := map[string]bool{} // class,sphere → every path of it heard so far
+	for _, g := range f.t.Going {
+		key := g.Class + "," + g.Sphere
+		if _, seen := all[key]; !seen {
+			all[key] = true
+		}
+		for _, p := range expand(g.Path, g.At) {
+			v, ok := f.vals[p]
+			switch {
+			case !ok:
+				all[key] = false
+			case g.When.holds(v):
+				going[key] = true
+			}
+		}
+	}
+	for key, every := range all {
+		if !going[key] && every {
+			going[key] = false
+		}
+	}
+	for _, l := range f.t.Levels {
+		key := l.Quality + "," + l.Sphere
+		if _, ok := f.vals[l.Path].(float64); ok && f.level[key] != "" {
+			levels[key] = f.level[key]
+		}
+	}
+	return going, levels
+}

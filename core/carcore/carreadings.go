@@ -21,8 +21,8 @@ import (
 // changed into her world (APPLY). A broker that cannot be reached is every path disconnected: her world says the
 // qualities are silent, never what they were. Her log has whether she hears, how many paths, and why not: never a
 // value, and never the broker's words (they may name where it is).
-func hearReadings(ctx context.Context, to vss.To, t *readings.Table, apply func(sw.Event), log func(kind string, data map[string]any)) {
-	fold := readings.NewFold(t)
+// FOLD is made by the caller at her start (its Heard is what her context is told of the car: carsays.go).
+func hearReadings(ctx context.Context, to vss.To, t *readings.Table, fold *readings.Fold, apply func(sw.Event), log func(kind string, data map[string]any)) {
 	paths := t.Paths()
 	each := func(path string, r vss.Reading) {
 		for _, ev := range fold.Take(path, r) {
