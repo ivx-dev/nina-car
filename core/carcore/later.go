@@ -211,7 +211,8 @@ func (l *laters) keep(ctx context.Context, args map[string]any) (string, string)
 		}
 	}
 	if l.is(ctx, w) {
-		return "refused", "That is now: " + w.waitsFor() + ". Nothing is kept. Do it at once with " + w.tool + ", as they asked."
+		return "refused", "That is now: " + w.waitsFor() + ". Nothing is kept. If they asked for it in what they said just now, do it with " + w.tool +
+			". If you are asking them about an earlier wish, call nothing: ask, and wait for their answer."
 	}
 	l.mu.Lock()
 	for _, x := range l.wishes {
