@@ -148,6 +148,26 @@ func (k *Keeper) row(stream, kind, data string) string {
 	of, _ := d["plugin"].(string)
 	var out map[string]any
 	switch stream {
+	case "task", "call":
+		// A task can repeat anything a plugin returned. Keep the tool
+		// and its status for audit, never the transcript or its arguments.
+		out = hold(d, "", nil).(map[string]any)
+		for _, field := range []string{"name", "role", "by", "level", "tool"} {
+			if v, ok := d[field].(string); ok {
+				out[field] = v
+			}
+		}
+		if _, ok := d["args"]; ok {
+			out["args"] = Held
+		}
+		if kind == "tool" {
+			result, _ := d["result"].(string)
+			status, text, _ := strings.Cut(result, ":")
+			switch status {
+			case "done", "ok", "pending", "refused", "failed", "unknown", "sent", "error":
+				out["result"] = status + ":" + Words(text)
+			}
+		}
 	case "ontology", "packages":
 		out = hold(d, "", packageRow).(map[string]any)
 		if f, is := d["frame"].(map[string]any); is {

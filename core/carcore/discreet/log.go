@@ -39,7 +39,7 @@ var keepers = struct {
 
 // heldRows: which rows go through Keeper.row: her core's of a package's call, of a question before a deed, of what it
 // tells her voice, and her dialogue gate's. The rows of port are held where they are made; every other row is as it was.
-const heldRows = `NEW.stream = 'ontology' AND NEW.kind LIKE 'package-%' OR NEW.stream IN ('packages', 'confirm', 'view', 'gate')`
+const heldRows = `NEW.stream = 'ontology' AND NEW.kind LIKE 'package-%' OR NEW.stream IN ('packages', 'confirm', 'view', 'gate', 'task') OR NEW.stream = 'call' AND NEW.kind = 'escalate'`
 
 func init() {
 	sqlite.MustRegisterScalarFunction("nina_held", 4, func(_ *sqlite.FunctionContext, a []driver.Value) (driver.Value, error) {
