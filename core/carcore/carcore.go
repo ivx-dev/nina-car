@@ -170,8 +170,9 @@ type Options struct {
 
 // Car is her composed core.
 type Car struct {
-	quiet *peace  // nil: no rules
-	later *laters // nil: no rules, or no plugins
+	quiet *peace   // nil: no rules
+	later *laters  // nil: no rules, or no plugins
+	says  *carSays // nil: her world reads nothing of the car
 	D     *dialogue.Dialogue
 	K     *core.Core
 	Log   *nlog.Log
@@ -551,6 +552,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			own = append(own, l.tools()...)
 		}
 	}
+	// what the car's own sensors say of here and now, a line of her context (carsays.go)
+	var says *carSays
+	if table != nil {
+		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) },
+			sensed: func() ([]string, map[string]string) {
+				if w := cabinDom.Load(); w != nil {
+					return w.Sensed()
+				}
+				return nil, nil
+			}}
+	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
 	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
 	var mediaEnd atomic.Pointer[func(context.Context) (int, error)]
@@ -765,7 +777,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -927,6 +939,9 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	if c.later != nil {
 		start("what waits for later", func() { c.later.run(ctx, 2*time.Second) })
+	}
+	if c.says != nil {
+		start("what the car reads", func() { c.says.run(ctx, 2*time.Second) })
 	}
 	if c.voice != nil {
 		start("her voice's turn", func() { c.voice.Run(ctx) })

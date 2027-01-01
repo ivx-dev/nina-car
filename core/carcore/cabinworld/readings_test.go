@@ -191,3 +191,26 @@ func TestAReplayOfTheReadingsMakesTheSameWorld(t *testing.T) {
 		t.Error("CONTROL: a raw value as a level was taken")
 	}
 }
+
+// Sensed: what her model is told of the car is what its sensors read as going on and the levels read; a still and a
+// level gone stale are not in it. CONTROL: before any reading, nothing.
+func TestSensedIsWhatIsReadNow(t *testing.T) {
+	tb := carTable(t)
+	d, f := NewWith(nil, tb), readings.NewFold(tb)
+	if g, l := d.Sensed(); len(g) != 0 || len(l) != 0 {
+		t.Fatalf("nothing read, and sensed %v %v", g, l)
+	}
+	at := 1767100000.0
+	heard(t, d, f, at, "Vehicle.Body.Raindetection.Intensity", 60.0)
+	heard(t, d, f, at+1, "Vehicle.Exterior.AirTemperature", 2.0)
+	heard(t, d, f, at+2, "Vehicle.Cabin.HVAC.IsFrontDefrosterActive", false)
+	g, l := d.Sensed()
+	if !slices.Equal(g, []string{"rain,outside"}) || l["temperature,outside"] != readings.Low {
+		t.Fatalf("rain 60 and 2 degrees outside: %v %v", g, l)
+	}
+	heard(t, d, f, at+3, "Vehicle.Body.Raindetection.Intensity", 0.0)
+	heard(t, d, f, at+4, "Vehicle.Exterior.AirTemperature", "stale")
+	if g, l := d.Sensed(); len(g) != 0 || len(l) != 0 {
+		t.Errorf("no rain and a stale temperature, and sensed %v %v", g, l)
+	}
+}

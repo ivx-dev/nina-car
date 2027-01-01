@@ -12,6 +12,7 @@ package cabinworld
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -129,6 +130,40 @@ func contains(values []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// Sensed: what the car's own sensors read now, for the sentence her model is given (nina-car carsays.go): the
+// occurrences read as going on (class,sphere) and the levels read (quality,sphere → low, fair or high). Nothing for what
+// is not read, nor for what is read as not going on: a still may be her world's last value brought back after its
+// source went (seen on a guest without the car's address, 1 Jan 2027), and "no" is not said from it.
+func (d *Domain) Sensed() (going []string, levels map[string]string) {
+	levels = map[string]string{}
+	if d.table == nil {
+		return nil, levels
+	}
+	d.W.Lock()
+	defer d.W.Unlock()
+	top := func(name string) string {
+		if v := d.W.Var(Car, name); v != nil {
+			t, _ := v.Top()
+			return t
+		}
+		return ""
+	}
+	for _, l := range d.table.Levels {
+		key := l.Quality + "," + l.Sphere
+		if lv := top(levelVar(key)); lv != "" && top(absentVar(key)) == "read" {
+			levels[key] = lv
+		}
+	}
+	for _, g := range d.table.Going {
+		key := g.Class + "," + g.Sphere
+		if top(goingVar(key)) == readings.GoingOn && !slices.Contains(going, key) {
+			going = append(going, key)
+		}
+	}
+	sort.Strings(going)
+	return going, levels
 }
 
 // Readings: what her world reads of the car now, beside the levels, as her rules name it (nina-core
