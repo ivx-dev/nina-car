@@ -1,6 +1,7 @@
 package carcore
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -63,5 +64,34 @@ func TestHerContextHasWhatIsHeardOfTheCar(t *testing.T) {
 	hasNot(l, "window is not known", "windows is not known")
 	if strings.Contains(carRule, "window") || strings.Contains(carRule, "not known") {
 		t.Errorf("the rule names the windows, or what is not known: %q", carRule)
+	}
+}
+
+// A car that is not a real one says so at the end of the line, in every turn, with no tool called (revisor, 1 Jan 2027:
+// asked "is this a real car?" she said yes). By the image's word, as the plugins: IVX_VEHICLE_KIND "vehicle" alone is a
+// real car; missing, empty or any other word is a made-up one. CONTROL: with "vehicle", nothing of it.
+func TestAMadeUpCarIsSaidAfterTheReadings(t *testing.T) {
+	for _, kind := range []string{"", "simulated", "Vehicle", "vehicles", "stand-in"} {
+		t.Setenv("IVX_VEHICLE_KIND", kind)
+		if !madeUpCar() {
+			t.Errorf("IVX_VEHICLE_KIND %q: taken for a real car", kind)
+		}
+	}
+	os.Unsetenv("IVX_VEHICLE_KIND")
+	if !madeUpCar() {
+		t.Error("IVX_VEHICLE_KIND missing: taken for a real car")
+	}
+	t.Setenv("IVX_VEHICLE_KIND", "vehicle")
+	if madeUpCar() {
+		t.Error(`IVX_VEHICLE_KIND "vehicle": taken for a made-up car`)
+	}
+
+	going := map[string]bool{"rain,outside": true}
+	made := carLine(going, nil, carstate.Driving, true)
+	if !strings.HasSuffix(made, madeUpWords) || strings.Index(made, "It is raining outside.") > strings.Index(made, madeUpWords) {
+		t.Errorf("a made-up car: the readings not before the sentence, or no sentence: %q", made)
+	}
+	if real := carLine(going, nil, carstate.Driving, false); strings.Contains(real, "made-up") || strings.Contains(real, "made up") {
+		t.Errorf("a real car, and the line says made up: %q", real)
 	}
 }

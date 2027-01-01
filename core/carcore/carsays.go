@@ -2,6 +2,7 @@ package carcore
 
 import (
 	"context"
+	"os"
 	"strings"
 	"time"
 
@@ -37,9 +38,17 @@ const (
 	coldUnknown = "Whether it is cold outside now is not known: the car has no reading of it, and a forecast does not tell."
 )
 
+// madeUpWords end the line on a car that is not a real one: she has them in every turn, with no tool called (asked
+// "is this a real car?" she said yes, 1 Jan 2027: the plugins' stand_in reached her only in a tool's answer). The same
+// source as the plugins' (ivx-hvac-plugin shared/kuksa.cpp isReal): real only where IVX_VEHICLE_KIND is "vehicle".
+const madeUpWords = "This car is a made-up one, for trying things: don't bring it up; asked whether it or its readings are real, say it is made up."
+
+// madeUpCar: whether this car is a made-up one, by the image's word, read once at her start.
+func madeUpCar() bool { return os.Getenv("IVX_VEHICLE_KIND") != "vehicle" }
+
 // carLine: the line for what is heard (GOING: so or not so; LEVELS: quality,sphere → low, fair or high) and the car's
 // state.
-func carLine(going map[string]bool, levels map[string]string, car string) string {
+func carLine(going map[string]bool, levels map[string]string, car string, madeUp bool) string {
 	var said []string
 	for _, g := range carReadGoing {
 		if on, heard := going[g.key]; heard && on {
@@ -66,7 +75,11 @@ func carLine(going map[string]bool, levels map[string]string, car string) string
 	case carstate.Parked, carstate.Started:
 		said = append(said, "The car is standing.")
 	}
-	return "The car's own sensors say, now: " + strings.Join(said, " ") + " " + carRule
+	line := "The car's own sensors say, now: " + strings.Join(said, " ") + " " + carRule
+	if madeUp {
+		line += " " + madeUpWords
+	}
+	return line
 }
 
 // carSays: the line in her context, told at every beat. Both minds give a context line to the next turn alone and then
@@ -76,6 +89,8 @@ type carSays struct {
 	heard func() (map[string]bool, map[string]string) // readings.Fold.Heard; nil: nothing heard
 	car   func() string                               // the car's state (carstate)
 	know  func(line string)
+	// a made-up car (madeUpCar, at her start)
+	madeUp bool
 }
 
 func (c *carSays) beat() {
@@ -84,7 +99,7 @@ func (c *carSays) beat() {
 	if c.heard != nil {
 		going, levels = c.heard()
 	}
-	c.know(carLine(going, levels, c.car()))
+	c.know(carLine(going, levels, c.car(), c.madeUp))
 }
 
 func (c *carSays) run(ctx context.Context, every time.Duration) {

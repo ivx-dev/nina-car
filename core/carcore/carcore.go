@@ -557,7 +557,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	var heard *readings.Fold // what is heard of the car in this run, on the link up now (carreadings.go)
 	if table != nil {
 		heard = readings.NewFold(table)
-		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) }, heard: heard.Heard}
+		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) }, heard: heard.Heard, madeUp: madeUpCar()}
 	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
 	// car's sound or of her voice, bound below once it is made (the service keeps one connection of hers)
