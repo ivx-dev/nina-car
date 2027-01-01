@@ -19,9 +19,9 @@ func TestHerContextHasWhatIsHeardOfTheCar(t *testing.T) {
 		c := &carSays{car: func() string { return car }, know: func(l string) { lines = append(lines, l) },
 			heard: func() (map[string]bool, map[string]string) { return going, levels }}
 		c.beat()
-		c.beat() // the same: not told again
-		if len(lines) != 1 {
-			t.Fatalf("told %d times: %q", len(lines), lines)
+		c.beat() // told again: a context line is for the next turn alone, and a new conversation drops it
+		if len(lines) != 2 || lines[0] != lines[1] {
+			t.Fatalf("not told at each beat: %q", lines)
 		}
 		return lines[0]
 	}

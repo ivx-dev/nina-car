@@ -3,7 +3,6 @@ package carcore
 import (
 	"context"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
@@ -63,14 +62,13 @@ func carLine(going map[string]bool, levels map[string]string, car string) string
 	return "The car's own sensors say, now: " + strings.Join(said, " ") + " " + carRule
 }
 
-// carSays: the line kept in her context, told again only when it changes.
+// carSays: the line in her context, told at every beat. Both minds give a context line to the next turn alone and then
+// drop it (fsttm-live TextMind and Voice: ctxq), and a new conversation drops what was said: a line told only on a
+// change would be missing from every conversation begun after it. Its key keeps one of it waiting, the newest.
 type carSays struct {
 	heard func() (map[string]bool, map[string]string) // readings.Fold.Heard; nil: nothing heard
 	car   func() string                               // the car's state (carstate)
 	know  func(line string)
-
-	mu   sync.Mutex
-	last string
 }
 
 func (c *carSays) beat() {
@@ -79,14 +77,7 @@ func (c *carSays) beat() {
 	if c.heard != nil {
 		going, levels = c.heard()
 	}
-	line := carLine(going, levels, c.car())
-	c.mu.Lock()
-	changed := line != c.last
-	c.last = line
-	c.mu.Unlock()
-	if changed {
-		c.know(line)
-	}
+	c.know(carLine(going, levels, c.car()))
 }
 
 func (c *carSays) run(ctx context.Context, every time.Duration) {
