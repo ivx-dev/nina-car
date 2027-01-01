@@ -40,7 +40,7 @@ func bookPack(t *testing.T, d bookDeed) string {
 		}
 	}
 	if os.Getenv("CAR_PLUGINS") == "" || os.Getenv("R") == "" || os.Getenv("METISC") == "" || os.Getenv("CAR_PERSONALITY") == "" {
-		t.Skip("needs CAR_PLUGINS, METISC and CAR_PERSONALITY")
+		t.Skip("needs CAR_PLUGINS, METISC, R (nina-narratives) and CAR_PERSONALITY")
 	}
 	if src == "" {
 		t.Fatal("missing rule package", d.domain)
@@ -231,12 +231,8 @@ func TestBookDeeds(t *testing.T) {
 						h.k.HeardFrom(speaker)
 					}
 					got := wish("1")
-					if speaker == "Felix" {
-						if calls.Load() != 0 || got["status"] == "sent" || got["status"] == "done" {
-							t.Fatal("rider changed guidance", got, calls.Load())
-						}
-						return
-					}
+					// Felix, who rides, starts it as Vera does: the passenger is the co-driver, and the way is their job too
+					// (the owner, 2 January 2027). Pace and lane are the driver's alone: her rules' scenes hold that.
 					if mode == "no reply" {
 						if calls.Load() != 1 || got["status"] != "unknown" || !strings.Contains(fmt.Sprint(got["text"]), "did not say") {
 							t.Fatal(got, calls.Load())

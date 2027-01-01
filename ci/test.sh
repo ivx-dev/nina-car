@@ -9,7 +9,7 @@
 # It refuses to run without them, or with one at another commit than ci.yml pins: a test that needs one skips itself
 # when its variable is empty, and a run that prints only "ok" hides that (the car's tests skipped so on a maintainer's
 # machine, unseen, until 29 Dec 2026). CGO_CFLAGS and CGO_LDFLAGS name metis-lang's runtime, as for any build of
-# her core. Extra arguments after DEPS go to go test (e.g. -p=4). TESTS_JSON names where go test's JSON goes
+# her core. Extra arguments after DEPS go to go test (e.g. -p=4; -run NAME). TESTS_JSON names where go test's JSON goes
 # (default: a new temporary folder). CI runs this same script (ci.yml, job core).
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -32,7 +32,15 @@ export CAR_PERSONALITY="$deps/nina-car-personality-plugin" LIVE_PERSONALITY="$de
 json=${TESTS_JSON:-$(mktemp -d)/tests.json}
 cd "$here/core" || exit 2
 go vet -tags grpc ./... || { echo "FAIL go vet"; exit 1; }
-rc=0; go test -json -count=1 -tags grpc "$@" ./... > "$json" || rc=$?
+rc=0
+case " $*" in
+*" -run"*|*" -test.run"*)   # some tests by name: as go runs them
+  go test -json -count=1 -tags grpc "$@" ./... > "$json" || rc=$? ;;
+*)   # carcore takes longer than the ten minutes of a package: its tests are dealt out to four processes (ci/shards.sh)
+  go test -json -count=1 -tags grpc "$@" $(go list -tags grpc ./... | grep -v '/carcore$') > "$json" || rc=$?
+  ../ci/shards.sh ./carcore "${SHARDS:-4}" "$json.carcore" -tags grpc || rc=$?
+  cat "$json.carcore" >> "$json"; rm -f "$json.carcore" ;;
+esac
 python3 "$here/ci/skips.py" show "$json"
 # outside CI (GitHub sets CI) a test the list skips for the runner's want may run here: said, not failed
 where=; [ -n "${CI:-}" ] || where=--here
