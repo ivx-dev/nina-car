@@ -13,7 +13,7 @@ import (
 // own words for it. startHome's mind is at 127.0.0.1:9, where nobody listens: a dial refused, as with no route.
 // CONTROL: before any question her status says nothing of the kind (she has not tried yet).
 func TestACarWithNoInternetSaysSoAndHerStatusKnowsWhy(t *testing.T) {
-	runningCar(t, startHome(t), nil, func(c *Car) {
+	runningCar(t, keyedHome(t, ""), nil, func(c *Car) { // a key placed (of nothing): what is missing is the internet
 		if s := c.D.Status(); s.Unreachable != "" || s.UnreachableWhy != "" { // CONTROL
 			t.Fatalf("CONTROL: before she tried, unreachable %q why %q", s.Unreachable, s.UnreachableWhy)
 		}
