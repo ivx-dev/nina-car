@@ -51,16 +51,17 @@ func TestHerContextHasWhatIsHeardOfTheCar(t *testing.T) {
 
 	l = say(map[string]bool{"rain,outside": false}, map[string]string{"temperature,outside": readings.Fair}, carstate.Parked) // dry, heard
 	has(l, "It is not raining outside.", "It is not cold outside.", "The car is standing.")
-	hasNot(l, "It is raining", "window")
+	hasNot(l, "It is raining", "window", "not known")
 
 	l = say(nil, nil, carstate.Parked) // nothing heard: the start without the address, or the link lost
-	has(l, "The car is standing.", "you do not know")
-	hasNot(l, "raining outside.", "cold outside.", "window is open")
+	has(l, "The car is standing.", rainUnknown, coldUnknown)
+	hasNot(l, "raining outside.", "It is cold outside.", "window is open")
 
 	l = say(map[string]bool{"airing,here": false}, nil, carstate.StateUnknown) // all four windows heard shut; state unknown
 	has(l, "No window is open.")
 	hasNot(l, "moving", "standing")
-	if strings.Contains(carRule, "window") {
-		t.Errorf("the windows in the do-not-know sentence: %q", carRule)
+	hasNot(l, "window is not known", "windows is not known")
+	if strings.Contains(carRule, "window") || strings.Contains(carRule, "not known") {
+		t.Errorf("the rule names the windows, or what is not known: %q", carRule)
 	}
 }

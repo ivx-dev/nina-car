@@ -28,8 +28,14 @@ var carReadGoing = []struct{ key, so, not string }{
 }
 
 const carRule = "A reading of the car's own sensors is of here and now and goes before any forecast; a forecast is " +
-	"for later or elsewhere. Of rain and the cold outside, what is said here neither as so nor as not so you do not " +
-	"know: say so."
+	"for later or elsewhere."
+
+// what is said of rain and of the cold outside when the car has not heard them: a statement as the others are (the
+// local model took the forecast over a rule about what is not said, revisor's four states, 1 Jan 2027)
+const (
+	rainUnknown = "Whether it rains here now is not known: the car has no reading of it, and a forecast does not tell."
+	coldUnknown = "Whether it is cold outside now is not known: the car has no reading of it, and a forecast does not tell."
+)
 
 // carLine: the line for what is heard (GOING: so or not so; LEVELS: quality,sphere → low, fair or high) and the car's
 // state.
@@ -40,6 +46,8 @@ func carLine(going map[string]bool, levels map[string]string, car string) string
 			said = append(said, g.so)
 		} else if heard {
 			said = append(said, g.not)
+		} else if g.key == "rain,outside" {
+			said = append(said, rainUnknown)
 		}
 	}
 	switch levels["temperature,outside"] {
@@ -49,15 +57,14 @@ func carLine(going map[string]bool, levels map[string]string, car string) string
 		said = append(said, "It is not cold outside.")
 	case readings.High:
 		said = append(said, "It is hot outside.")
+	default:
+		said = append(said, coldUnknown)
 	}
 	switch car {
 	case carstate.Driving:
 		said = append(said, "The car is moving.")
 	case carstate.Parked, carstate.Started:
 		said = append(said, "The car is standing.")
-	}
-	if len(said) == 0 {
-		return "The car's own sensors have said nothing of this yet. " + carRule
 	}
 	return "The car's own sensors say, now: " + strings.Join(said, " ") + " " + carRule
 }
