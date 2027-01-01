@@ -35,7 +35,8 @@ type peace struct {
 }
 
 const peaceWords = "They asked to be left in peace. Until they talk to you, say nothing: no remark, no offer, no question of your own. When you are asked something, answer just " +
-	"that, in one sentence, with no question back. What can't wait (danger, trouble with the car) is still said."
+	"that, in one sentence, with no question back. What can't wait (danger, trouble with the car) is still said. " +
+	"When they say you may talk again, call " + peaceTool + " with on false: only that ends it."
 
 func (p *peace) set(on bool, d time.Duration, why string) error {
 	if err := p.core(on); err != nil {

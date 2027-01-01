@@ -263,6 +263,21 @@ func TestHowNavigationSaysThatAPlaceIsReached(t *testing.T) {
 	}
 }
 
+// "When we reach Lindenau", kept as an arrival with nothing guiding: the place they named is waited for.
+func TestAPlaceNamedForTheArrivalIsThatPlace(t *testing.T) {
+	r := newLaterRig() // nothing guides
+	r.near = func(_ context.Context, p map[string]any) (bool, string, string) { return r.there, "Lindenau", "" }
+	st, text := r.keep(context.Background(), map[string]any{"wish": "open my roof", "when": whenArrived, "tool": "cabin_management", "place": "Lindenau",
+		"street": "", "arguments": `{"intent":"CABIN_OPEN","opening":"roof"}`})
+	if st != "ok" || len(r.wishes) != 1 || r.wishes[0].when != whenPlace {
+		t.Fatalf("%s: %s", st, text)
+	}
+	r.there = true
+	if r.step(laterAgain); len(r.asked) != 1 {
+		t.Errorf("asked %d", len(r.asked))
+	}
+}
+
 // Said once, kept twice by her model, each time with other words of the gate's beside the plugin's own: one wish, one question
 // (the stand of 1 January, round 1). Another window is another wish.
 func TestOneWishKeptTwiceIsAskedOnce(t *testing.T) {

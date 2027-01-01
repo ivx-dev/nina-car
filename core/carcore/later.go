@@ -133,6 +133,42 @@ func (l *laters) is(ctx context.Context, w *laterWish) bool {
 	return false
 }
 
+// placeOf: the place a call names, as Navigation is asked; nil: none. What her model fills in empty names nothing.
+func placeOf(args map[string]any) map[string]any {
+	p := map[string]any{}
+	for _, k := range []string{"place", "street", "number", "town", "choice"} {
+		if v, ok := args[k]; ok && v != nil && v != "" && v != float64(0) {
+			p[k] = v
+		}
+	}
+	if p["place"] == nil && p["street"] == nil && p["town"] == nil {
+		return nil
+	}
+	return p
+}
+
+// asks is what of her dialogue asking needs.
+type asks interface {
+	Do(action, arg string) error
+	NoteKey(key, level, text string) error
+}
+
+// askAwake: her question about a wish whose time has come. That is long after the last word, and she sleeps by then: a note
+// below urgent is dropped asleep (the stand of 1 January: the wish was lost without a word). She wakes as if called, asks, and
+// hears the answer without her name. A question is no narration: her narration switched off doesn't hold it (+ask).
+// On a goroutine of its own: waking waits for the dialogue's, which may be waiting for who calls this.
+func askAwake(d asks, text string, failed func(error)) {
+	go func() {
+		err := d.Do("wake", "")
+		if err == nil {
+			err = d.NoteKey(laterNote, "important+ask", text)
+		}
+		if err != nil {
+			failed(err)
+		}
+	}()
+}
+
 // keep: her tool.
 func (l *laters) keep(ctx context.Context, args map[string]any) (string, string) {
 	w := &laterWish{}
@@ -158,17 +194,15 @@ func (l *laters) keep(ctx context.Context, args map[string]any) (string, string)
 	}
 	if w.when == whenArrived {
 		if _, known := l.arrived(ctx); !known {
-			return "refused", "Not kept: nothing is being guided to, so you would not notice the arrival. Say so, and ask where they are going."
+			if placeOf(args) == nil {
+				return "refused", "Not kept: nothing is being guided to, so you would not notice the arrival. If they named a place, call again with when \"place\" and its " +
+					"name in `place`. If they did not, say so, and ask where they are going."
+			}
+			w.when = whenPlace // no guidance, and a place was named: that one
 		}
 	}
 	if w.when == whenPlace {
-		w.place = map[string]any{}
-		for _, k := range []string{"place", "street", "number", "town", "choice"} {
-			if v, ok := args[k]; ok {
-				w.place[k] = v
-			}
-		}
-		if len(w.place) == 0 {
+		if w.place = placeOf(args); w.place == nil {
 			return "refused", "Not kept: which place? Give it in `place`, or an address in its parts."
 		}
 		var ask string
@@ -469,7 +503,8 @@ func (l *laters) tools() []port.VoiceTool {
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"wish": map[string]any{"type": "string", "description": "what they want, in their own words, without the \"when\""},
 			"when": map[string]any{"type": "string", "enum": []string{whenParked, whenMoving, whenArrived, whenPlace},
-				"description": "parked: the car is parked; driving: it drives off; arrived: at the navigation's destination; place: at the place given here"},
+				"description": "parked: the car is parked; driving: it drives off; place: they named where (a town, a lake, an address): give it here; arrived: they named no " +
+					"place (\"when we're there\") and the navigation is guiding"},
 			"place":     map[string]any{"type": "string", "description": "for place: a town, sight or shop as they said it, or a saved place's name"},
 			"street":    map[string]any{"type": "string", "description": "for place, of an address: the street, without the number"},
 			"number":    map[string]any{"type": "string", "description": "for place, of an address: the house number"},
