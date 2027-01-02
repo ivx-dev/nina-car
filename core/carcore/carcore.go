@@ -86,6 +86,11 @@ type Options struct {
 	// (carcore/notices: the node of ivx-hmi's notices plugin), which present it when the car's presenter asks. False
 	// (a car as it ships): to nobody, as before: her log and her panel's event "unsaid" have it.
 	Notices bool
+	// RulesKeep: what her rules keep between two questions (her director's keeps.yaml) is kept, and rebuilt from her
+	// event log at a start (nina-core Config.RulesKeep, rules.keep). The owner, 2 January 2027: on in the car, by its
+	// configuration (-rules-keep). False: each question to her rules starts from nothing, as before,
+	// and of the car's faults (carfaults.go) only what can be said at once is ever said.
+	RulesKeep bool
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
@@ -167,10 +172,6 @@ type Options struct {
 	// (port.Config.LogValues), and her events' file what was said. Not given (the Pi, any car): every value held that is
 	// not harmless by its type, and of the conversation the lengths alone.
 	LogValues bool
-	// RulesKeep: what her director keeps between two questions is what its keeps.yaml names, and is rebuilt from her log
-	// at a start (nina-core core.Config.RulesKeep). Not given: a question keeps nothing, and of the car's faults
-	// (carfaults.go) only what can be said at once is ever said.
-	RulesKeep bool
 }
 
 // Car is her composed core.
@@ -323,12 +324,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		told = &notices.Publisher{Wire: askNotices(), Now: now,
 			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
 	}
-	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(), RulesKeep: o.RulesKeep,
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(),
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: seatsOf(o.LoneSeat),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
 		NoStandingYes: true,
 		HoldClasses:   o.BenchHold,
+		RulesKeep:     o.RulesKeep,
 		OnCard: func(v core.CardView) {
 			if tell := cards.Load(); tell != nil {
 				(*tell)(v)
