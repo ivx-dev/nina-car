@@ -625,6 +625,28 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 					return nil
 				},
 				know: func(line string) { d.Context(laterNote, line) }, log: sysRow, now: time.Now}
+			// on goroutines of their own, as askAwake: the dialogue takes them when it can, and not at all once it has ended
+			awake := func() {
+				if !d.Status().Awake {
+					_ = d.Do("wake", "")
+				}
+			}
+			l.promised = &promised{l: l, car: watch.State, log: sysRow, now: time.Now, back: func() { go d.Withdraw(promisedNote) },
+				note: func(text string) {
+					go func() {
+						awake()
+						if err := d.NoteKey(promisedNote, "important+ask", text); err != nil {
+							sysRow("later", map[string]any{"what": "not noted", "err": err.Error()})
+						}
+					}()
+				},
+				say: func(sentence string) {
+					go func() {
+						awake()
+						k.View.SayKey(laterNote, "important+ask", promisedSaid, "Say exactly this sentence to them now, and nothing else: \""+sentence+"\" Call nothing for it.", sentence)
+					}()
+				}}
+			gate.G.NotNow = l.promised.notNow
 			later.Store(l)
 			own = append(own, l.tools()...)
 			// what the car reports as wrong with itself: the contract beside her ontology, in her rules' package
@@ -858,6 +880,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		}
 		return false, nil
 	}
+	if l := later.Load(); l != nil {
+		l.promised.her = who.names
+	}
 	who.start()
 	// Her settings as Nina Live's page (settingspage.go), served where the car has it installed (a plugin of IVI Core
 	// that says served_by: nina): the page's calls answered by her panel inside this process.
@@ -1089,6 +1114,7 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	if c.later != nil {
 		start("what waits for later", func() { c.later.run(ctx, 2*time.Second) })
+		start("what was not kept for later", func() { c.later.promised.run(ctx) })
 	}
 	if c.turn != nil {
 		start("what a person's words told", func() { c.turn.run(ctx) })
@@ -1374,6 +1400,9 @@ func (c *Car) hears(e map[string]any) {
 	e = c.wheel.placed(e)
 	c.gate.Observe(e)
 	c.talk.hears(e)
+	if c.later != nil {
+		c.later.promised.hears(e)
+	}
 	if c.port != nil {
 		c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
 	}

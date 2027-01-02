@@ -12,6 +12,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // later.go: A WISH FOR LATER ("open my window when we are there"). Its rules are nina-narratives ontology/policy/later (Volume III,
@@ -87,6 +88,8 @@ type laters struct {
 	know  func(line string)
 	log   func(kind string, data map[string]any)
 	now   func() time.Time
+
+	promised *promised // what of their wishes for later was not kept (promised.go); nil: nobody looks
 
 	mu     sync.Mutex
 	wishes []*laterWish
@@ -169,33 +172,48 @@ func askAwake(d asks, key, text string, failed func(error)) {
 	}()
 }
 
-// keep: her tool.
+// keep: her tool. What they wished for and it did not keep is followed up (promised.go).
 func (l *laters) keep(ctx context.Context, args map[string]any) (string, string) {
+	if l.promised != nil {
+		return l.promised.keep(ctx, args)
+	}
+	how, text := l.take(ctx, args)
+	if how == keptYes {
+		return "ok", text
+	}
+	return "refused", text
+}
+
+func (l *laters) take(ctx context.Context, args map[string]any) (keeping, string) {
 	w := &laterWish{}
 	w.words, _ = args["wish"].(string)
 	w.when, _ = args["when"].(string)
 	w.tool, _ = args["tool"].(string)
 	w.words, w.tool = strings.TrimSpace(w.words), strings.TrimSpace(w.tool)
+	if w.when == whenNone {
+		return keptNever, "Nothing is kept, and nothing will happen later. Tell them so in a few plain words if they have not heard it from you, and give no reason."
+	}
 	if occasionOf[w.when] == "" {
-		return "refused", "Not kept: you can wait for the car being parked, for it driving off, for the arrival or for a place, and for nothing else yet. Say so."
+		return keptNot, dialoguegate.Repair("Not kept: `when` has to be one of these words: \"" + whenParked + "\" (the car is parked), \"" + whenMoving + "\" (it drives off), \"" +
+			whenArrived + "\" (they arrive), \"" + whenPlace + "\" (a place they named, with its name in `place`). Is it none of them, \"" + whenNone + "\". Keep everything else as it was")
 	}
 	if with, _ := args["arguments"].(string); strings.TrimSpace(with) != "" {
 		if err := json.Unmarshal([]byte(with), &w.args); err != nil {
-			return "refused", "Not kept: `arguments` is not a JSON object. Call again with it as one."
+			return keptNot, "Not kept: `arguments` is not a JSON object. Call again with it as one."
 		}
 		w.args = port.Plain(w.args)
 	}
 	if w.words == "" || w.tool == "" {
-		return "refused", "Not kept: give the wish in their words and the tool that would do it."
+		return keptNot, "Not kept: give the wish in their words and the tool that would do it."
 	}
 	var ok bool
 	if w.deed, w.class, ok = l.deedOf(w.tool, w.args); !ok {
-		return "refused", "Not kept: " + w.tool + " with these arguments is nothing the car can be asked to do. Keep only what one of your car tools does; else say that you can't keep it."
+		return keptNever, "Not kept: " + w.tool + " with these arguments is nothing the car can be asked to do. Keep only what one of your car tools does; else say that you can't keep it."
 	}
 	if w.when == whenArrived {
 		if _, known := l.arrived(ctx); !known {
 			if placeOf(args) == nil {
-				return "refused", "Not kept: nothing is being guided to, so you would not notice the arrival. If they named a place, call again with when \"place\" and its " +
+				return keptAsks, "Not kept: nothing is being guided to, so you would not notice the arrival. If they named a place, call again with when \"place\" and its " +
 					"name in `place`. If they did not, say so, and ask where they are going."
 			}
 			w.when = whenPlace // no guidance, and a place was named: that one
@@ -203,32 +221,32 @@ func (l *laters) keep(ctx context.Context, args map[string]any) (string, string)
 	}
 	if w.when == whenPlace {
 		if w.place = placeOf(args); w.place == nil {
-			return "refused", "Not kept: which place? Give it in `place`, or an address in its parts."
+			return keptAsks, "Not kept: which place? Give it in `place`, or an address in its parts."
 		}
 		var ask string
 		if _, w.name, ask = l.near(ctx, w.place); ask != "" {
-			return "refused", "Not kept yet. " + ask
+			return keptAsks, "Not kept yet. " + ask
 		}
 	}
 	if l.is(ctx, w) {
-		return "refused", "That is now: " + w.waitsFor() + ". Nothing is kept. If they asked for it in what they said just now, do it with " + w.tool +
+		return keptNow, "That is now: " + w.waitsFor() + ". Nothing is kept. If they asked for it in what they said just now, do it with " + w.tool +
 			". If you are asking them about an earlier wish, call nothing: ask, and wait for their answer."
 	}
 	l.mu.Lock()
 	for _, x := range l.wishes {
 		if x.key() == w.key() && x.tool == w.tool && reflect.DeepEqual(x.args, w.args) {
 			l.mu.Unlock()
-			return "ok", "You have kept that already. Say so in a few words."
+			return keptYes, "You have kept that already. Say so in a few words."
 		}
 	}
 	if len(l.wishes) >= laterMost {
 		l.mu.Unlock()
-		return "refused", "Not kept: so many wishes wait already. Say so, and ask which one may go."
+		return keptNever, "Not kept: so many wishes wait already. Say so, and ask which one may go."
 	}
 	l.mu.Unlock()
 	if _, err := l.tell(w.atom("later_wish")); err != nil {
 		l.log("later", map[string]any{"what": "refused", "deed": w.deed, "class": w.class, "when": w.when, "err": err.Error()})
-		return "refused", "Not kept: your rules can't keep it. Say that you can't remember this for later."
+		return keptNever, "Not kept: your rules can't keep it. Say that you can't remember this for later."
 	}
 	l.mu.Lock()
 	l.count++
@@ -237,11 +255,14 @@ func (l *laters) keep(ctx context.Context, args map[string]any) (string, string)
 	l.mu.Unlock()
 	l.row("kept", w)
 	l.tellHer()
-	return "ok", "Kept: when " + w.waitsFor() + " you ask them once whether they still want it. Nothing has been done now. Say in a few words that you will ask then."
+	return keptYes, "Kept: when " + w.waitsFor() + " you ask them once whether they still want it. Nothing has been done now. Say in a few words that you will ask then."
 }
 
 // drop: her tool: a wish taken back. Its number, or 0: all of them.
 func (l *laters) drop(_ context.Context, args map[string]any) (string, string) {
+	if l.promised != nil {
+		l.promised.dropped()
+	}
 	n := 0
 	switch v := args["number"].(type) {
 	case float64:
@@ -512,9 +533,9 @@ func (l *laters) tools() []port.VoiceTool {
 			"what they want now.",
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{
 			"wish": map[string]any{"type": "string", "description": "what they want, in their own words, without the \"when\""},
-			"when": map[string]any{"type": "string", "enum": []string{whenParked, whenMoving, whenArrived, whenPlace},
+			"when": map[string]any{"type": "string", "enum": []string{whenParked, whenMoving, whenArrived, whenPlace, whenNone},
 				"description": "parked: the car is parked; driving: it drives off; place: they named where (a town, a lake, an address): give it here; arrived: they named no " +
-					"place (\"when we're there\") and the navigation is guiding"},
+					"place (\"when we're there\") and the navigation is guiding; none: it waits for something else, or you can't do it: nothing is kept, and you tell them so"},
 			"place":     map[string]any{"type": "string", "description": "for place: a town, sight or shop as they said it, or a saved place's name"},
 			"street":    map[string]any{"type": "string", "description": "for place, of an address: the street, without the number"},
 			"number":    map[string]any{"type": "string", "description": "for place, of an address: the house number"},
