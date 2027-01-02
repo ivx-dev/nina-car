@@ -65,7 +65,7 @@ type carFaults struct {
 	said   []faultWord         // concluded, and not let go yet
 }
 
-// faultWord: what her rules concluded is to be said.
+// faultWord: what her rules concluded is to be said, and of which system (gone: of each, a space between them).
 type faultWord struct{ what, of, kind, drive string }
 
 // beat: the plugin's state is looked at once, what changed is told, and with it every open report is looked over.
@@ -244,9 +244,26 @@ func (f *carFaults) let(out ...string) (say []faultWord, grave bool) {
 	defer f.mu.Unlock()
 	goes, grave := f.take(out...)
 	if goes {
-		say, f.said = f.said, nil
+		say, f.said = together(f.said), nil
 	}
 	return say, grave
+}
+
+// together: what is gone, in one word, where the first of it stood: several notes at once are told by their titles alone,
+// and the title of a fault that is over sounds like a fault.
+func together(said []faultWord) (out []faultWord) {
+	at := -1
+	for _, w := range said {
+		switch {
+		case w.what != "gone":
+			out = append(out, w)
+		case at < 0:
+			at, out = len(out), append(out, w)
+		default:
+			out[at].of += " " + w.of
+		}
+	}
+	return out
 }
 
 // take: the words among what was concluded, kept until they are let go, and whether moment lets one go now, a grave one. mu is
@@ -287,10 +304,19 @@ var faultDrive = map[string]string{"stop": "Stop where it is safe, and do not dr
 // how each telling begins: for the person to read, and what it is, for her model.
 var faultKind = map[string]struct{ words, about string }{
 	"first_warning": {"The car reports: ", "The car has just reported a fault of its own."},
-	"back_again":    {"The car reports again: ", "A fault that had gone on this drive is back."},
+	faultBack:       {"The car reports again: ", "A fault that had gone on this drive is back."},
 	"worse":         {"More serious now: ", "A fault they know of has become more serious."},
 	"reminder":      {"Still reported by the car: ", "They know this fault from before, and the car still reports it: remind them."},
 	"answer":        {"The car reports: ", "They asked about this fault."},
+}
+
+// faultBack: the telling of a fault that was gone.
+const faultBack = "back_again"
+
+// wholly: what is said in the car's own sentence and not in hers: that it is over, or back, is in its first words, and a
+// title alone says neither.
+func wholly(words string) string {
+	return "Say this to them now, whole and from its first word: \"" + words + "\" Add nothing to it, and call nothing for it."
 }
 
 const faultUnexplained = "a fault that nobody here can explain"
@@ -329,9 +355,17 @@ func (f *carFaults) words(ctx context.Context, w faultWord) (text, words string)
 	const how = " Tell them now in one or two short sentences, in your words: what it is, and what to do. Add no cause, no comfort and no code, and call nothing for it."
 	switch w.what {
 	case "gone":
-		title, _ := f.inFull(ctx, w.of)
-		words = "The car no longer reports: " + sentence(title)
-		text = "The car no longer reports a fault they were told of: \"" + title + "\". Tell them so in one short sentence. It is not known whether anything was repaired: do not say so, and do not say that all is well."
+		var titles []string
+		for _, s := range strings.Fields(w.of) {
+			title, _ := f.inFull(ctx, s)
+			titles = append(titles, strings.TrimSuffix(title, "."))
+		}
+		words = "The car no longer reports this: "
+		if len(titles) > 1 {
+			words = "The car no longer reports these: "
+		}
+		words += sentence(strings.Join(titles, "; "))
+		text = "A fault they were told of is over. " + wholly(words) + " It is not known whether anything was repaired: do not say so, and do not say that all is well."
 	case "bundle":
 		f.mu.Lock()
 		open := f.w.Open()
@@ -360,6 +394,9 @@ func (f *carFaults) words(ctx context.Context, w faultWord) (text, words string)
 			advice = faultDrive[w.drive]
 		}
 		words = strings.TrimSpace(k.words + sentence(title) + " " + advice)
+		if w.kind == faultBack {
+			return k.about + " " + wholly(words), words
+		}
 		text = k.about + " In the car's own words: \"" + title + "\"."
 		if advice != "" {
 			text += " What to do: \"" + advice + "\""

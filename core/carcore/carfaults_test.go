@@ -288,7 +288,7 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 		r.reports(brakes) // milder: nothing
 		r.pass(time.Minute)
 		r.reports()
-		r.pass(r.gone(), "The car no longer reports: Brake circuit failed.")
+		r.pass(r.gone(), "The car no longer reports this: Brake circuit failed.")
 		r.pass(3 * time.Minute)
 		r.reports(brakes)
 		r.pass(r.stood(), "The car reports again: Brake pressure low.")
@@ -302,7 +302,7 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 		r.reports(brakes)
 		r.pass(time.Minute)
 		r.reports() // control: heard, and without it
-		r.pass(r.gone(), "no longer reports: Brake pressure low.")
+		r.pass(r.gone(), "no longer reports this: Brake pressure low.")
 	})
 
 	run("two of one group", true, func(r *faultsRun) {
@@ -400,11 +400,11 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 			r.reports(brakes)
 			r.pass(2 * time.Minute) // neither news nor a new drive
 			r.reports()
-			r.pass(r.gone(), "no longer reports: Brake pressure low.") // that it was told is the rules' own, kept over the start
+			r.pass(r.gone(), "no longer reports this: Brake pressure low.") // that it was told is the rules' own, kept over the start
 		})
 		startFaults(t, rules, told(), later, true, func(r *faultsRun) { // gone meanwhile: its title is the plugin's for the code
 			r.reports()
-			r.pass(r.gone(), "no longer reports: explained C1234.")
+			r.pass(r.gone(), "no longer reports this: explained C1234.")
 		})
 		// control: another home knows nothing of it
 		startFaults(t, rules, startHome(t), later, true, func(r *faultsRun) {
@@ -494,6 +494,38 @@ func TestAWordGoesWhenMomentLetsIt(t *testing.T) {
 	f.concluded("fault_member(sail,rudder) word_goes(grave) level_is(x,y) fault_says(rudder,worse,stop)") // told late: one line
 	if len(*said) != 1 || !strings.HasPrefix((*said)[0], "urgent faults rudder: More serious now: ") || !strings.HasSuffix((*said)[0], faultDrive["stop"]) {
 		t.Fatalf("%q", *said)
+	}
+}
+
+// THAT A FAULT IS OVER, OR BACK, IS GIVEN TO HER MIND AS THE CAR'S OWN WHOLE SENTENCE, its first words say which, and several
+// that are over at once are one sentence. CONTROL: a first warning is hers to put in words.
+func TestWhatIsOverIsSaidAsAWholeSentence(t *testing.T) {
+	titles := map[string]string{"A1": "The sail has a tear.", "B1": "The rudder is stiff"}
+	for name, x := range map[string]struct{ concluded, key, words string }{
+		"one":            {"fault_gone(sail) word_goes(talk)", "faults sail", "The car no longer reports this: The sail has a tear."},
+		"several":        {"fault_gone(sail) fault_gone(rudder) word_goes(talk)", "faults sail rudder", "The car no longer reports these: The sail has a tear; The rudder is stiff."},
+		"back":           {"fault_says(rudder,back_again,on) word_goes(talk)", "faults rudder", "The car reports again: The rudder is stiff. Look at it."},
+		"CONTROL: first": {"fault_says(rudder,first_warning,on) word_goes(talk)", "faults rudder", "The car reports: The rudder is stiff. Look at it."},
+	} {
+		f, _ := faultUnit(t)
+		f.explain = func(_ context.Context, code string) (string, string) { return titles[code], "Look at it." }
+		var keys, texts, words []string
+		f.say = func(_, key, text, w string) { keys, texts, words = append(keys, key), append(texts, text), append(words, w) }
+		f.concluded(x.concluded)
+		if len(words) != 1 || words[0] != x.words || keys[0] != x.key {
+			t.Errorf("%s: %q %q, want %q %q", name, keys, words, x.key, x.words)
+			continue
+		}
+		whole := strings.Contains(texts[0], "whole and from its first word: \""+x.words+"\"")
+		if whole != (name != "CONTROL: first") {
+			t.Errorf("%s: her mind is given %q", name, texts[0])
+		}
+	}
+	// beside another word, each keeps its place
+	f, said := faultUnit(t)
+	f.concluded("fault_gone(sail) fault_says(thing,worse,stop) fault_gone(rudder) word_goes(talk)")
+	if len(*said) != 2 || !strings.Contains((*said)[0], "no longer reports these") || !strings.Contains((*said)[1], "More serious now") {
+		t.Errorf("%q", *said)
 	}
 }
 
