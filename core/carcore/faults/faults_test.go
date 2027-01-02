@@ -103,7 +103,7 @@ func TestReadRefusesAContractItCannotKeep(t *testing.T) {
 
 // The contract of her ontology itself, where its checkout is.
 func TestReadTheContractOfHerOntology(t *testing.T) {
-	p := filepath.Join(os.Getenv("R"), File)
+	p := filepath.Join(os.Getenv("R"), Source)
 	if _, err := os.Stat(p); os.Getenv("R") == "" || err != nil {
 		t.Skip("R (nina-narratives with interfaces/car/car_faults.yaml) not set")
 	}

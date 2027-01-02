@@ -32,7 +32,7 @@ func faultRules(t *testing.T) string {
 	if R == "" || metisc == "" || os.Getenv("CAR_PERSONALITY") == "" {
 		t.Skip("R (nina-narratives), METISC or CAR_PERSONALITY not set")
 	}
-	if _, err := os.Stat(filepath.Join(R, faults.File)); err != nil {
+	if _, err := os.Stat(filepath.Join(R, faults.Source)); err != nil {
 		t.Skipf("R has no contract of the car's faults: %v", err)
 	}
 	d := shipped(t, true)
@@ -60,7 +60,7 @@ func faultRules(t *testing.T) string {
 	if err := os.Remove(filepath.Join(domains, "ontology")); err != nil {
 		t.Fatal(err)
 	}
-	for to, from := range map[string]string{"ontology/port/her.rows": "ontology/port/her.rows", "ontology/" + readings.File: "ontology/" + readings.File, faults.File: faults.File} {
+	for to, from := range map[string]string{"ontology/port/her.rows": "ontology/port/her.rows", "ontology/" + readings.File: "ontology/" + readings.File, faults.File: faults.Source} {
 		b, err := os.ReadFile(filepath.Join(R, from))
 		if err != nil {
 			t.Fatal(err)

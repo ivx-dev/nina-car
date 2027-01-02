@@ -434,3 +434,25 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 		}
 	})
 }
+
+// WHAT HER RULES CONCLUDE LATE COMES AS ONE LINE, with other atoms beside the wish's: it is asked all the same.
+func TestAWishConcludedLateAmongOthersIsAsked(t *testing.T) {
+	r := newLaterRig()
+	if st, text := r.wish(t, whenParked, "driver's window"); st != "ok" {
+		t.Fatalf("%s: %s", st, text)
+	}
+	r.busy, r.state = true, carstate.Parked
+	r.step(2 * time.Second)
+	r.step(time.Minute)
+	if len(r.asked) > 0 {
+		t.Fatalf("asked with nothing concluded: %v", r.asked)
+	}
+	r.concluded("word_goes(talk) later_says(open, door, still_wanted) noted(open,window)")
+	if len(r.asked) > 0 {
+		t.Fatalf("asked about another thing: %v", r.asked)
+	}
+	r.concluded("word_goes(talk) later_says(open, window, still_wanted) noted(open,window)")
+	if len(r.asked) != 1 || !strings.Contains(r.asked[0], "driver's window") {
+		t.Fatalf("asked %v", r.asked)
+	}
+}

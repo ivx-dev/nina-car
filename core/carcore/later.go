@@ -380,7 +380,15 @@ func (l *laters) end() {
 
 // concluded: later_says(deed, class, still_wanted) among what her rules concluded, at once or late: she asks, once, about each
 // wish of that deed on that class whose time had come. Anything else is not hers to hear here.
-func (l *laters) concluded(atom string) {
+//
+// Late it is all that one question concluded, in one line with a space between its atoms (core.Config.Late).
+func (l *laters) concluded(atoms string) {
+	for a := range strings.SplitSeq(strings.ReplaceAll(atoms, ") ", ")\n"), "\n") {
+		l.says(a)
+	}
+}
+
+func (l *laters) says(atom string) {
 	in, ok := strings.CutPrefix(strings.ReplaceAll(atom, " ", ""), "later_says(")
 	if !ok {
 		return
