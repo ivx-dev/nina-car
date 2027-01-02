@@ -41,6 +41,9 @@ func TestWhoIsThereReachesHerRulesAndNoLog(t *testing.T) {
 			if !slices.Contains(got, "company(statement,"+c.want+")") || len(got) != len(slices.Compact(slices.Clone(got))) || strings.Contains(strings.Join(got, " "), "alone") {
 				t.Errorf("%s: %q, want %s", name, got, c.want)
 			}
+			if !slices.Contains(got, "maker_of(viewing,maker_unknown)") || strings.Contains(strings.Join(got, " "), "nobodys") {
+				t.Errorf("%s: %q, and not that it is not known whose a thing is", name, got)
+			}
 			if strings.Contains(strings.Join(got, " "), "asker_seat") {
 				t.Errorf("%s: nobody asks, and %q", name, got)
 			}
@@ -78,10 +81,22 @@ func TestWhoIsThereReachesHerRulesAndNoLog(t *testing.T) {
 				t.Errorf("here, said from %s: %q, want %s", from, got, want)
 			}
 		}
+		// what was told in private is kept back while nobody knows whose it is, and a song is not
+		at(driverIn)
+		for _, private := range []bool{false, true} {
+			extra := []string{"confided(play)"}
+			if !private {
+				extra = nil
+			}
+			got := cb.asks(dialoguegate.FromWheel, append(extra, "go(begin,play)")...)
+			if slices.Contains(got, "leave_short(begin,play)") != private {
+				t.Errorf("told in private %v, and whose it is is not known: %q", private, got)
+			}
+		}
 		n := 0
 		_ = cb.c.K.Log.Read(context.Background(), 0, func(e nlog.Event) error {
 			n++
-			if s := string(e.Data); strings.Contains(s, "company(") || strings.Contains(s, "asker_seat") {
+			if s := string(e.Data); strings.Contains(s, "company(") || strings.Contains(s, "maker_of(") || strings.Contains(s, "asker_seat") {
 				t.Errorf("her log (%s %s): %.200s", e.Stream, e.Kind, s)
 			}
 			return nil
