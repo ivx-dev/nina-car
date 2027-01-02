@@ -85,6 +85,10 @@ type Options struct {
 	// (carcore/notices: the node of ivx-hmi's notices plugin), which present it when the car's presenter asks. False
 	// (a car as it ships): to nobody, as before: her log and her panel's event "unsaid" have it.
 	Notices bool
+	// RulesKeep: what her rules keep between two questions (her director's keeps.yaml) is kept, and rebuilt from her
+	// event log at a start (nina-core Config.RulesKeep, rules.keep). The owner, 2 January 2027: on in the car, by its
+	// configuration (-rules-keep). False: each question to her rules starts from nothing, as before.
+	RulesKeep bool
 	// EventsBound: her events' file is set aside when a line would take it past this many bytes (bounded.go);
 	// 0: EventsBound, the car's. A test's is small.
 	EventsBound int64
@@ -322,6 +326,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
 		NoStandingYes: true,
 		HoldClasses:   o.BenchHold,
+		RulesKeep:     o.RulesKeep,
 		OnCard: func(v core.CardView) {
 			if tell := cards.Load(); tell != nil {
 				(*tell)(v)

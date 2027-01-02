@@ -47,6 +47,7 @@ func main() {
 	sentWait := flag.Duration("sent-wait", 0, "how long she waits for what became of a deed its plugin only took before she answers (a car that confirms in 0.2 s is then answered 'done'); 0: 600ms, the car's; negative: no wait, the answer is 'asked for' and the end is told later")
 	loneSeat := flag.Bool("heard-from-lone-seat", false, "when exactly one seat is taken (the observer answers and every seat is known), a spoken turn is heard from that seat and has its role: driver owner, front seat member, rear seat guest; so a lone person in the rear may not do what the owner may. Not given (a car as it ships): every spoken word is the owner's")
 	questionPage := flag.Bool("question-page", false, "her open questions are given to a page of the car's shell, for when her own window is small, and a press on it comes back to her; off: no such node (off in every image)")
+	rulesKeep := flag.Bool("rules-keep", false, "what her rules keep between two questions is kept, and rebuilt from her event log at a start (nina-core rules.keep; the owner, 2 January 2027: on in the car); off: each question starts from nothing, as before")
 	toNotices := flag.Bool("notices", false, "what she had to tell and her voice did not say goes to the car's notices (the notices plugin's node); without it, to nobody")
 	logAge := flag.Duration("log-age", 0, "her log's history older than this goes, at her start and once a day (what was asked of her and what she answered is in it); 0: 720h, thirty days; negative: no bound by age")
 	logRows := flag.Int64("log-rows", 0, "her log's history beyond its newest this many rows goes; 0: 200000; negative: no bound by number")
@@ -84,7 +85,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, PagesGroup: *pagesGroup, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, BargeMargin: *bargeMargin, ArrayState: *arrayState, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, BargeMargin: *bargeMargin, ArrayState: *arrayState, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, RulesKeep: *rulesKeep, LoneSeat: *loneSeat})
 	if err != nil {
 		log.Fatal(err)
 	}
