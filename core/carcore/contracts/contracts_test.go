@@ -22,6 +22,12 @@ ports:
     gives: "stands_anew(class, sphere)"
     moved: standing_at
     unknown: withdrawn
+  standing_check:
+    keys: [class, sphere]
+    gives: "stands_check(class, sphere)"
+    looks: standing_at
+    when: car_state/vehicle_mode
+    unknown: withdrawn
 spans: {rest_s: 20}
 `
 
@@ -65,6 +71,10 @@ func TestOneWordOfAFamilyAndNeverAnother(t *testing.T) {
 	if len(e) != 1 || e[0].Atom("door,here", "") != "stands_anew(door,here)" {
 		t.Errorf("%+v", e)
 	}
+	l := s.Looks("car_standing/standing_at")
+	if len(l) != 1 || l[0].When != "car_state/vehicle_mode" || l[0].Atom("door,here", "") != "stands_check(door,here)" {
+		t.Errorf("%+v", l)
+	}
 	if s.Span("car_standing/rest_s").Seconds() != 20 {
 		t.Error("its span")
 	}
@@ -78,6 +88,8 @@ func TestAContractSheCannotKeepToIsRefused(t *testing.T) {
 		"none of its family":        {"unknown: stands_unknown", "unknown: who_knows"},
 		"of its order is none":      {"order: [opened,", "order: [wide, opened,"},
 		"is no reading with its":    {"moved: standing_at", "moved: standing"},
+		"looks again at":            {"looks: standing_at", "looks: standing"},
+		"and a moment":              {"when: car_state/vehicle_mode", "to: []"},
 		"says it is \"car_stands\"": {"family: car_standing", "family: car_stands"},
 		"is no word":                {"family: [opened,", "family: [\"Opened wide\", opened,"},
 	} {

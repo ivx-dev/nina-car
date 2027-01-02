@@ -152,9 +152,6 @@ func (d *Domain) state(ev sw.Event, set func(name string, values []string, v str
 		return nil // the same
 	}
 	g, yesno := groups[i], []string{"yes", "no"}
-	if d.live {
-		d.heard[ev.Var] = true
-	}
 	if ev.Value == g.Port.Unknown {
 		return set(unheardVar(ev.Var), yesno, "yes")
 	}
@@ -171,8 +168,33 @@ func (d *Domain) state(ev sw.Event, set func(name string, values []string, v str
 				d.moved = append(d.moved, a)
 			}
 		}
+		if !d.heard[ev.Var] { // the first word of this run: the car may have moved before it was read
+			d.heard[ev.Var] = true
+			for _, p := range g.Looks {
+				if a := p.Atom(g.Key, ""); !contains(d.moved, a) {
+					d.moved = append(d.moved, a)
+				}
+			}
+		}
 	}
 	return set(unheardVar(ev.Var), yesno, "no")
+}
+
+// LookAgain: what her director is told when the reading WHEN (CONTRACT/PORT) has become another: that each thing which
+// is judged by it is looked at again. None: nothing is, or her rules have no word for it.
+func (d *Domain) LookAgain(when string) []string {
+	if d.table == nil {
+		return nil
+	}
+	var out []string
+	for _, g := range d.table.Groups() {
+		for _, p := range g.Looks {
+			if p.When == when {
+				out = append(out, p.Atom(g.Key, ""))
+			}
+		}
+	}
+	return out
 }
 
 // Moved: the edges of the readings that moved since it was last asked, for her director: each is told once.

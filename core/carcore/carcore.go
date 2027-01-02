@@ -506,6 +506,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		L.Append(now(), "sys", "car_state", "", "", map[string]any{"state": state, "source": carstate.SourceSM, "word": word, "why": why}, 1)
 		if moved {
 			k.CarChanged()
+			if dom := cabinDom.Load(); dom != nil {
+				if again := dom.LookAgain(carMode); len(again) > 0 { // what is well in a parked car may not be on the way
+					if _, err := k.Tell(again...); err != nil {
+						L.Append(now(), "sys", "reading_untold", "", "", map[string]any{"of": "car_state", "edges": len(again), "err": err.Error()}, 1)
+					}
+				}
+			}
 		}
 	}
 	switch {
@@ -672,7 +679,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return table != nil && slices.ContainsFunc(table.Groups(), func(g readings.Group) bool { return g.Port.Name == port && g.Key == key })
 		}
 		turn.note = func(level, key, text string) { k.View.SayKey(turnNote, level, key, text, "") }
-		turn.stop = func() error { return d.Do("stop", "") }
+		turn.stop = func() error { return herself.stops(func() error { return d.Do("stop", "") }) }
 		turn.question = func(key, text string) {
 			askAwake(d, key, text, func(err error) { sysRow("turn_told", map[string]any{"what": "not asked", "err": err.Error()}) })
 		}

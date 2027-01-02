@@ -37,6 +37,8 @@ type Port struct {
 	Order   []string // the whole family: of several things under one key, the first of these that one of them has
 	Alike   bool     // ... and without an order: their word where every one of them has the same, else its unknown
 	Moved   string   // CONTRACT/PORT: this is the edge of that port's reading
+	Looks   string   // CONTRACT/PORT: that reading is looked at again, for every key it has,
+	When    string   // ... when this one (CONTRACT/PORT) becomes another
 	ToldFor []string // the keys it is told for with every question
 	To      []string // ... when its word becomes one of these; none: any other word
 	// of a port that a person's words tell (Turn)
@@ -100,6 +102,8 @@ func Read(dir string) (*Set, error) {
 				Order   []string `yaml:"order"`
 				Several string   `yaml:"several"`
 				Moved   string   `yaml:"moved"`
+				Looks   string   `yaml:"looks"`
+				When    string   `yaml:"when"`
 				To      []string `yaml:"to"`
 				ToldFor []string `yaml:"told_for"`
 				Means   string   `yaml:"means"`
@@ -138,6 +142,12 @@ func Read(dir string) (*Set, error) {
 					why = append(why, fmt.Sprintf("%s is the edge of %q, which is no reading with its keys", p.Name, v.Moved))
 				} else if slices.ContainsFunc(v.To, func(w string) bool { return !slices.Contains(of.Family, w) || w == of.Unknown }) {
 					why = append(why, fmt.Sprintf("%s: %v are not words that %q becomes", p.Name, v.To, v.Moved))
+				}
+			}
+			if v.Looks != "" || v.When != "" {
+				p.Looks, p.When = c.Family+"/"+v.Looks, v.When
+				if of, is := c.Ports[v.Looks]; !is || !slices.Equal(of.Keys, v.Keys) || len(of.Family) == 0 || v.When == "" {
+					why = append(why, fmt.Sprintf("%s looks again at %q when %q, which is no reading with its keys and a moment", p.Name, v.Looks, v.When))
 				}
 			}
 			for _, m := range atom.FindAllStringSubmatch(v.Gives, -1) {
@@ -241,6 +251,17 @@ func (s *Set) Edges(name string) []Port {
 	var out []Port
 	for _, n := range s.names {
 		if p := s.ports[n]; p.Moved == name {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Looks: the ports by which NAME's reading is looked at again when another becomes another.
+func (s *Set) Looks(name string) []Port {
+	var out []Port
+	for _, n := range s.names {
+		if p := s.ports[n]; p.Looks == name {
 			out = append(out, p)
 		}
 	}

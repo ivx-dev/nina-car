@@ -112,6 +112,7 @@ type Group struct {
 	Port  contracts.Port
 	Key   string           // class,sphere, or a class alone
 	Edges []contracts.Port // told when its word moves
+	Looks []contracts.Port // told when something else moved by which it is judged
 	of    []pathState
 }
 
@@ -238,7 +239,7 @@ func (t *Table) Bind(set *contracts.Set) error {
 		at := slices.IndexFunc(groups, func(g Group) bool { return g.Port.Name == r.Port && g.Key == key })
 		if at < 0 {
 			at = len(groups)
-			groups = append(groups, Group{Port: p, Key: key, Edges: set.Edges(r.Port)})
+			groups = append(groups, Group{Port: p, Key: key, Edges: set.Edges(r.Port), Looks: set.Looks(r.Port)})
 		}
 		for _, path := range expand(r.Path, r.At) {
 			groups[at].of = append(groups[at].of, pathState{path, r})

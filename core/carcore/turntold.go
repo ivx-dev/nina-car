@@ -49,6 +49,7 @@ type turnTold struct {
 	queue   []turnEvent
 	wake    chan struct{}
 	broke   bool // her talk was broken off, and is not offered back yet
+	offers  bool // ... and it is to be offered back, after what else is to be said
 }
 
 // turnWord: something for a person to hear: what was concluded (its name), and the sentence.
@@ -115,14 +116,19 @@ func (t *turnTold) run(ctx context.Context) {
 func (t *turnTold) beat() {
 	for {
 		t.mu.Lock()
-		if len(t.queue) == 0 {
+		if len(t.queue) == 0 { // what broke her talk off is said before her talk is offered back
+			offers := t.offers
+			t.offers = false
 			t.mu.Unlock()
+			if offers {
+				t.note("important", turnNote+" go on", goOn)
+			}
 			return
 		}
 		ev := t.queue[0]
 		t.queue = t.queue[1:]
 		if ev.stop {
-			t.broke = true
+			t.broke, t.offers = true, false
 			t.mu.Unlock()
 			if err := t.stop(); err != nil {
 				t.log("turn_told", map[string]any{"what": "not broken off", "err": err.Error()})
@@ -130,18 +136,14 @@ func (t *turnTold) beat() {
 			continue
 		}
 		if ev.word == nil {
-			offer := ev.back && ev.weight == "talk" && t.broke
-			if offer {
-				t.broke = false
+			if ev.back && ev.weight == "talk" && t.broke {
+				t.broke, t.offers = false, true
 			}
 			gone := t.waiting[ev.weight]
 			delete(t.waiting, ev.weight)
 			t.mu.Unlock()
 			for _, w := range gone {
 				t.say(ev.weight, w)
-			}
-			if offer {
-				t.note("important", turnNote+" go on", goOn)
 			}
 			if ev.back {
 				t.back("word_back(" + ev.weight + ")")
@@ -173,8 +175,8 @@ func (t *turnTold) say(weight string, w turnWord) {
 	t.note(level, key, "Your rules say: \""+w.sentence+"\" Tell them so now in one short sentence. Add nothing of your own, and call nothing for it.")
 }
 
-// goOn: what was broken off for the road is offered back, once.
-const goOn = "You stopped in the middle of what you were telling them, because the road asked for the driver's attention. It is calm again. " +
+// goOn: what was broken off, for the road or for a grave word, is offered back, once.
+const goOn = "You stopped in the middle of what you were telling them, because something else needed their attention. It is calm again. " +
 	"Ask in one short sentence whether you shall go on. Do not go on by yourself."
 
 const (
