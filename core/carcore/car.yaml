@@ -38,3 +38,7 @@ tasks:                                   # her tasks (the agent loop): what her 
   max_tokens: 60000                      # a run's tokens, every request's in and out
   timeout: 60s
   thinking: low
+
+# cabin:                                 # which directions of a voice are the wheel's place, in degrees as the microphone
+#   wheel_sector: [300, 350]             # array counts them, from..to as they grow ([330, 30] goes through 0). The unit's own,
+#                                        # measured where the array is fitted. Not given: no voice is taken for the driver's

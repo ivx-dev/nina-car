@@ -214,8 +214,10 @@ func TestBookDeeds(t *testing.T) {
 					if call == nil {
 						t.Fatal("missing deed")
 					}
+					speaker, motion, placed := strings.Cut(mode, " ")
+					place := map[string]string{"Vera": dialoguegate.FromWheel, "Felix": dialoguegate.FromElsewhere}[speaker]
 					wish := func(turn string) map[string]any {
-						g.G.Observe(map[string]any{"ev": "turn", "turn": turn, "text": d.words})
+						g.G.Observe(map[string]any{"ev": "turn", "turn": turn, "text": d.words, "from": place})
 						args := map[string]any{"act": "request", "evidence": d.words, dialoguegate.SaidTo: dialoguegate.AddressedHer}
 						if d.kind != "" {
 							args["zone"] = "pane"
@@ -225,7 +227,6 @@ func TestBookDeeds(t *testing.T) {
 						}
 						return call(context.Background(), args)
 					}
-					speaker, motion, placed := strings.Cut(mode, " ")
 					if placed && (motion == "parked" || motion == "driving") {
 						h.k.Cfg.Car = func() string { return motion }
 						h.k.HeardFrom(speaker)

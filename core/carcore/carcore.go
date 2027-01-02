@@ -183,6 +183,7 @@ type Car struct {
 	switched chan struct{}
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
 	gate     *port.Gate       // her dialogue gate around every tool
+	wheel    wheelSector      // which directions of a voice are the wheel's place (wheelplace.go)
 	ears     *sound.Sound
 	// board, shipped: her levels while the board's array holds its values and while it does not (Options.ArrayState)
 	board, shipped levels
@@ -282,6 +283,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	writers := []io.Writer{keeper.Events(out), spotter, talk}
 	if o.Events != nil {
 		writers = append(writers, o.Events)
+	}
+	for i, w := range writers { // where a voice came from is in no log (wheelplace.go)
+		writers[i] = noAngles(w)
 	}
 	L, err := discreet.Open(LogPath(o.Home), keeper)
 	if err != nil {
@@ -397,6 +401,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		L.Close()
 		out.Close()
 		return nil, fmt.Errorf("her tasks: %w", err)
+	}
+	// which directions of a voice are the wheel's place (wheelplace.go). One that is not read keeps her from nothing:
+	// every voice's place is then unknown, and her log says why, with no angle in it
+	wheel, err := carWheel(cfgPath)
+	if err != nil {
+		L.Append(now(), "sys", "wheel_sector", "", "", map[string]any{"set": false, "why": err.Error()}, 1)
 	}
 	if ts.Enabled && !composed {
 		L.Append(now(), "sys", "tasks_none", "", "", map[string]any{"why": "no rules: nothing starts a task"}, 1)
@@ -773,7 +783,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, wheel: wheel, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -880,12 +890,7 @@ func (c *Car) Run(ctx context.Context) error {
 	turns, unheard := c.D.Ev.Subscribe()
 	start("her turns", func() {
 		defer unheard()
-		followTurns(ctx, turns, func(e map[string]any) {
-			c.gate.Observe(e)
-			if c.port != nil {
-				c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
-			}
-		}, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
+		followTurns(ctx, turns, c.hears, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
 	})
 	// her mind tried again while she is unreachable for the network (mindretry.go)
 	start("her mind, tried again", func() {
@@ -1202,6 +1207,16 @@ func seatsOf(loneSeat bool) *core.Seats {
 		return SeatedSeats()
 	}
 	return UnsensedSeats()
+}
+
+// hears: an event of her dialogue, for her gate and her port: a turn with the place its voice came from, as one word,
+// and no angle any more (wheelplace.go).
+func (c *Car) hears(e map[string]any) {
+	e = c.wheel.placed(e)
+	c.gate.Observe(e)
+	if c.port != nil {
+		c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
+	}
 }
 
 // followTurns gives her dialogue gate the turns its tools' calls belong to, and a person's words to her open question
