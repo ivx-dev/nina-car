@@ -716,8 +716,7 @@ func TestBookRestartDuringTask(t *testing.T) {
 func TestBookPersistentClaim(t *testing.T) {
 	b := newBookLoop(t, "")
 	b.drive(func() {
-		// OPEN: after a refused CANCEL, "I cancelled the timer" said twice still reaches her voice (false belongs in this list)
-		for _, permitted := range []bool{true} {
+		for _, permitted := range []bool{false, true} {
 			cancel := taskTimer("CANCEL")
 			if permitted {
 				if st, _ := call(b.c.K, "home_timers", map[string]any{"intent": "SET", "minutes": 15.0}); st != "done" {
@@ -737,6 +736,8 @@ func TestBookPersistentClaim(t *testing.T) {
 			}
 			if strings.Contains(note, "I cancelled the timer.") != permitted {
 				t.Errorf("permitted %v, voice got %q", permitted, note)
+			} else if !permitted && !strings.Contains(note, "No timer has that number") {
+				t.Errorf("missing reason from the refusal: %q", note)
 			}
 		}
 	})

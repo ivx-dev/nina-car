@@ -79,7 +79,7 @@ func taskTools(base []tasks.Tool, ofAPlugin map[string]bool, plugins []port.Voic
 	}
 	for _, v := range plugins {
 		if v.Read {
-			out = append(out, tasks.Tool{Name: v.Name, Description: v.Description, Parameters: v.Parameters, Call: v.Call, Bound: true})
+			out = append(out, tasks.Tool{Name: v.Name, Description: v.Description, Parameters: v.Parameters, Call: v.Call, Bound: true, Read: true})
 		}
 	}
 	return out
