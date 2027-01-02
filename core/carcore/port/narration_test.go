@@ -64,6 +64,15 @@ func TestHerRealTraceAsTheCardsSteps(t *testing.T) {
 	}
 	play("What is Radio Paradise?", "question", "What is Radio Paradise?")
 	play("Play Radio Paradise, please.", "request", "Play Radio Paradise")
+	// her rules see the first begun by a reading, before the next is asked: a second one in that gap takes its place
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		for len(rows) > 0 {
+			card.Told(<-rows)
+		}
+		if got, _ := stepsOf(t, card, k); strings.Contains(strings.Join(got, "\n"), "begin on a music (ticket 1)") {
+			break
+		}
+	}
 	play("Some music would be nice.", "request", "")
 	if len(k.Asking()) != 1 {
 		t.Fatalf("the unquoted request is not held: asking %v\n%s", k.Asking(), verdicts())
