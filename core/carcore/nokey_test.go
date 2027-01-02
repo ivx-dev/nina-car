@@ -161,3 +161,17 @@ func TestACarWithAKeyAndNoInternetSaysSo(t *testing.T) {
 		}
 	})
 }
+
+// A QUESTION HER MIND GAVE NOTHING TO in time gets the car's words, not her silence (revisor, 2 January 2027; the
+// engine's half, once per turn and never for a note, is fsttm-live's own test). CONTROL: without d.NoReply the
+// dialogue has no words for it, and she would stay silent.
+func TestACarHasWordsForAQuestionHerMindGaveNothingTo(t *testing.T) {
+	runningCar(t, homeWithNoKey(t), nil, func(c *Car) {
+		if c.D.NoReply == nil {
+			t.Fatal("no words of the car's for a question given up: she stays silent")
+		}
+		if got := c.D.NoReply(); got != noReplyWords || got == "" {
+			t.Fatalf("the car's words: %q", got)
+		}
+	})
+}
