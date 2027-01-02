@@ -1,0 +1,5 @@
+system_test_room.RoomThing.name   max_size:16
+system_test_room.RoomThing.sorts   max_count:4
+system_test_room.RoomState.things   max_count:8
+system_test_room.RoomOn.what   max_size:16
+system_test_room.RoomOff.what   max_size:16

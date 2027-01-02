@@ -1,0 +1,31 @@
+# A stand-in with things of several kinds: one tool begins and one ends, whatever it is; what each thing is says the
+# class of hers that the deed is on. A heater is of no kind here: no deed is done on it.
+form: 2
+state: {request: RoomNow, reply: RoomState}
+things:
+  field: things
+  key: name
+  kind: room_device
+  kinds: {by: sort, of: {room_lamp: [RoomSort_ROOM_LAMP], room_fan: [RoomSort_ROOM_FAN]}}
+tools:
+  - name: room_now
+    request: RoomNow
+    reply: RoomState
+    description: What there is in the room, and whether each of them runs.
+    deadline_ms: 1000
+  - name: room_on
+    request: RoomOn
+    reply: RoomAnswer
+    description: Begin one thing of the room.
+    thing: what
+    fields:
+      what: {required: true, description: "which one, by its name"}
+    deadline_ms: 1000
+  - name: room_off
+    request: RoomOff
+    reply: RoomAnswer
+    description: End one thing of the room.
+    thing: what
+    fields:
+      what: {required: true, description: "which one, by its name"}
+    deadline_ms: 1000

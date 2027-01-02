@@ -3,5 +3,6 @@ qt/build*/
 # the test plugin's built rules are part of it
 !/core/carcore/port/testdata/web-radio/nina/rules/build/
 !/core/carcore/port/testthings/test-air/nina/rules/build/
+!/core/carcore/port/testkinds/test-room/nina/rules/build/
 !/core/carcore/port/testjudge/warden/rules/build/
 !/core/carcore/port/testjudge/steward/rules/build/

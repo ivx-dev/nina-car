@@ -532,10 +532,9 @@ func (a *Agent) load(p *plugin) {
 				Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
 					SHA256: strings.TrimSpace(string(sum))}})
 		}
-		if err == nil && pack.Rules && pack.Things != nil { // what each of its things is: a type its port has, by her link's own check
-			if err = a.cfg.Core.PackageThing(inst.Name, "", pack.Things.Kind); err != nil {
+		if err == nil && pack.Rules { // what each of its things is: a type its port has, by her link's own check
+			if err = pack.SayKinds(func(thing, kind string) error { return a.cfg.Core.PackageThing(inst.Name, thing, kind) }); err != nil {
 				a.cfg.Core.UnloadPackage(inst.Name)
-				err = fmt.Errorf("nina/tools.yaml: things: kind: %w", err)
 			}
 		}
 		for _, class := range pack.About { // what a plugin that only reads says it is about is a class of hers

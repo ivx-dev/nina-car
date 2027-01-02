@@ -1,0 +1,8 @@
+verbs:
+  - {verb: ROOM_ON, meaning: "begin one thing of the room (what)"}
+  - {verb: ROOM_OFF, meaning: "end one thing of the room (what)"}
+slots:
+  what: string
+map:
+  - {verb: ROOM_ON, atom: "cmd(on)", act: on}
+  - {verb: ROOM_OFF, atom: "cmd(off)", act: off}

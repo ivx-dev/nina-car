@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -267,7 +268,11 @@ func (a *Agent) fillIt(l *life, t *Tool, args map[string]any) (map[string]any, s
 	}
 	deed := "tell"
 	if !t.Read {
-		d, _, ok := a.cfg.Core.PackageDeed(l.inst.Rules(), verbOf(l.pack, t), args)
+		named := maps.Clone(args) // "it" names no thing: what the deed is on is asked below
+		for _, k := range its {
+			delete(named, k)
+		}
+		d, _, ok := l.deedOf(t, named)
 		if !ok {
 			return nil, "Not done: nothing here can tell what \"it\" is. Ask the person what they mean, then call again with that."
 		}

@@ -52,8 +52,10 @@ type life struct {
 	// deed is what that shows. A plugin with things has one for a thing and the fields its `ok` is read from: "warmer in
 	// the back" and "cooler in front", or the back's temperature and its fan, stand side by side.
 	open map[string]*pending
-	// things: the keys of its things as last declared to her link (Pack.Things.Kind), by the state last read
-	things []string
+	// things: what each of its things is, by its key, as last declared to her link (Things.KindOf), by the state last
+	// read; "": its package does not say, and it is not declared
+	things map[string]string
+	saying sync.Mutex // one state's things are declared at a time (declare)
 }
 
 // pending is a deed that was sent and is not settled.
@@ -111,7 +113,12 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 		if err != nil {
 			return "failed", fmt.Sprintf("Not done: %s did not answer. Say so.", l.inst.Title)
 		}
-		if l.pack.Element(s, thing) == nil {
+		l.declare(s) // her link knows what it is before it is asked about it
+		if el := l.pack.Element(s, thing); el != nil {
+			if l.pack.Things.KindOf(el) == "" {
+				return "refused", "Not done: " + noKind(l.inst.Title, thing) + " Say that you can't do this one."
+			}
+		} else {
 			keys := l.pack.ThingKeys(s)
 			has := strings.Join(keys, ", ")
 			switch {
@@ -247,7 +254,11 @@ func (l *life) carry(ctx context.Context, verb string, f ontolink.Frame) (core.C
 		if err != nil {
 			return core.Carried{Status: "failed", Text: l.inst.Title + " did not answer, and nothing was asked of it."}, nil
 		}
-		if l.pack.Element(s, thing) == nil {
+		if el := l.pack.Element(s, thing); el != nil {
+			if l.pack.Things.KindOf(el) == "" {
+				return core.Carried{Status: "failed", Text: noKind(l.inst.Title, thing)}, nil
+			}
+		} else {
 			has := strings.Join(l.pack.ThingKeys(s), ", ")
 			if has == "" {
 				return core.Carried{Status: "failed", Text: nothingToActOn(l.inst.Title)}, nil
@@ -486,42 +497,66 @@ func (l *life) took(n uint64, s protoreflect.Message, err error) {
 	}
 }
 
-// declare says to her link what each of the plugin's things is, when the state's keys differ from the last it said: a
-// new one by the kind of tools.yaml, one that is gone forgotten (revisor's answer (1), s-9421bfa0 step 6). Only a verb
-// over several kinds of thing reads it; it is declared all the same, one way.
+// declare says to her link what each of the plugin's things is, when the state's things differ from the last it said: a
+// new one (or one that is something else now) by the kind tools.yaml says (Things.KindOf), one that is gone, or whose
+// kind it does not say, forgotten (revisor's answer (1), s-9421bfa0 step 6). Only a verb over several kinds of thing
+// reads it; it is declared all the same, one way.
 func (l *life) declare(s protoreflect.Message) {
 	if l.pack.Things == nil || !l.pack.Rules {
 		return
 	}
-	now := l.pack.ThingKeys(s)
-	slices.Sort(now)
+	keys := l.pack.ThingKeys(s)
+	slices.Sort(keys)
 	var twice []string // a key that two elements have: the first is the thing, and her log says that there is another
-	for i := 1; i < len(now); i++ {
-		if now[i] == now[i-1] && !slices.Contains(twice, now[i]) {
-			twice = append(twice, now[i])
+	for i := 1; i < len(keys); i++ {
+		if keys[i] == keys[i-1] && !slices.Contains(twice, keys[i]) {
+			twice = append(twice, keys[i])
 		}
 	}
-	now = slices.Compact(now)
+	keys = slices.Compact(keys)
+	now := make(map[string]string, len(keys))
+	for _, k := range keys {
+		now[k] = l.pack.Things.KindOf(l.pack.Element(s, k))
+	}
+	l.saying.Lock()
+	defer l.saying.Unlock()
 	l.mu.Lock()
 	was := l.things
 	l.things = now
 	l.mu.Unlock()
-	if slices.Equal(was, now) {
+	if maps.Equal(was, now) {
 		return
 	}
-	for _, k := range was {
-		if !slices.Contains(now, k) {
+	for k := range was {
+		if now[k] == "" {
 			l.a.cfg.Core.PackageThing(l.inst.Name, k, "")
 		}
 	}
-	for _, k := range now {
-		if !slices.Contains(was, k) {
-			if err := l.a.cfg.Core.PackageThing(l.inst.Name, k, l.pack.Things.Kind); err != nil {
+	for _, k := range keys {
+		if now[k] != "" && was[k] != now[k] {
+			if err := l.a.cfg.Core.PackageThing(l.inst.Name, k, now[k]); err != nil {
 				l.a.log("state", map[string]any{"plugin": l.inst.Name, "error": "a thing not declared: " + says(err)})
 			}
 		}
 	}
-	l.a.log("things", map[string]any{"plugin": l.inst.Name, "kind": l.pack.Things.Kind, "things": l.keys(now), "twice": l.keys(twice)})
+	row := map[string]any{"plugin": l.inst.Name, "kind": l.pack.Things.Kind, "things": l.keys(keys), "twice": l.keys(twice)}
+	if l.pack.Things.Kinds != nil { // which are of which, and under "" the ones nothing is said of
+		of := map[string][]string{}
+		for _, k := range keys {
+			of[now[k]] = append(of[now[k]], k)
+		}
+		kinds := map[string]any{}
+		for kind, ks := range of {
+			kinds[kind] = l.keys(ks)
+		}
+		row["kinds"] = kinds
+	}
+	l.a.log("things", row)
+}
+
+// noKind: why no deed is done on a thing whose kind the plugin's package does not say.
+func noKind(title, thing string) string {
+	return fmt.Sprintf("%s does not say what kind of thing %q is, so your rules can't judge it, and nothing was asked of it.", title, thing)
 }
 
 // sayOver: a deed's time is over and it is neither seen to have happened nor to have failed. The person who asked
@@ -596,7 +631,21 @@ func (a *Agent) DeedOf(tool string, args map[string]any) (deed, class string, ok
 	if t == nil || t.Read || a.cfg.Core == nil {
 		return "", "", false
 	}
-	return a.cfg.Core.PackageDeed(l.inst.Rules(), verbOf(l.pack, t), args)
+	return l.deedOf(t, args)
+}
+
+// deedOf: what a call of t is to her rules, by the thing it names (Pack.Frame). A plugin with things of several kinds: one
+// it does not have, or whose kind it does not say, makes no deed of it.
+func (l *life) deedOf(t *Tool, args map[string]any) (deed, class string, ok bool) {
+	if thing := l.pack.ThingOf(t, args); thing != "" && l.pack.Things.Kinds != nil {
+		l.mu.Lock()
+		kind := l.things[thing]
+		l.mu.Unlock()
+		if kind == "" {
+			return "", "", false
+		}
+	}
+	return l.a.cfg.Core.PackageDeed(l.inst.Rules(), verbOf(l.pack, t), l.pack.Frame(t, args))
 }
 
 // Plain: a call's arguments without the words her core, her dialogue and its gate (gateArguments) put beside the plugin's own.

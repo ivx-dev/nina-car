@@ -1,0 +1,11 @@
+// In the form plugins/generate (ivx-hmi) makes from a model. NO_SIDE_EFFECTS: it only reads.
+syntax = "proto3";
+package system_test_room;
+
+import "system/test_room/test_room.proto";
+
+service RoomControl {
+    rpc Now(RoomNow) returns (RoomState) { option idempotency_level = NO_SIDE_EFFECTS; }
+    rpc On(RoomOn) returns (RoomAnswer);
+    rpc Off(RoomOff) returns (RoomAnswer);
+}

@@ -1,0 +1,117 @@
+{
+ "format": "metis-sidecar/1",
+ "catalog": "test_room",
+ "key": "7d00185b0e2607bd3b04de6d72f09aab22280c306c3a7c53b31ece16bf6e27c8",
+ "extensions": [],
+ "init": {},
+ "steps": 0,
+ "stages": [
+  "serve"
+ ],
+ "events": [
+  {
+   "i": 0,
+   "canon": 1,
+   "name": "on",
+   "rule": "on",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "A thing of the room begins."
+  },
+  {
+   "i": 1,
+   "canon": 0,
+   "name": "off",
+   "rule": "off",
+   "kind": "clause",
+   "stage": "serve",
+   "line": "A thing of the room ends."
+  }
+ ],
+ "cards": [
+  {
+   "name": "test_room",
+   "text": "design: a stand-in with things of several kinds on Nina's ontology; a test",
+   "relation": "served",
+   "moves": [],
+   "effects": [],
+   "slots": [
+    "verb"
+   ]
+  }
+ ],
+ "queries": [],
+ "script": [
+  {
+   "name": "test_room",
+   "relation": "served",
+   "text": "design: a stand-in with things of several kinds on Nina's ontology; a test",
+   "clauses": [
+    {
+     "name": "on",
+     "stage": "serve",
+     "doc": "A thing of the room begins.",
+     "premises": [
+      {
+       "atom": "cmd(on)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(on)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    },
+    {
+     "name": "off",
+     "stage": "serve",
+     "doc": "A thing of the room ends.",
+     "premises": [
+      {
+       "atom": "cmd(off)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "effects": [
+      {
+       "atom": "done(off)",
+       "n": 1,
+       "kept": false
+      }
+     ],
+     "target": null
+    }
+   ],
+   "atoms": [
+    {
+     "name": "cmd",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    },
+    {
+     "name": "done",
+     "doc": "",
+     "args": [
+      "verb"
+     ]
+    }
+   ],
+   "missing": {
+    "clause_doc": [],
+    "atom_doc": [
+     "cmd",
+     "done"
+    ]
+   }
+  }
+ ],
+ "ir": null
+}

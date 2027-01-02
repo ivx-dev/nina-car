@@ -115,7 +115,53 @@ type Things struct {
 	Key   protoreflect.FieldDescriptor // of the element: a bounded string, or an enum
 	// Kind: what each of them is, a type of the plugin's port.llp (`type air_zone < individual open.`), the same for
 	// every element: what a thing is does not change with its state. Her link judges the word when the plugin is taken.
-	Kind string
+	// With Kinds it is only what one of them is when none is named (Frame), and may be empty: then there is no saying.
+	Kind  string
+	Kinds *Kinds // the things are of several kinds (nil: all of them are of Kind)
+}
+
+// Kinds: what each thing is, where a plugin's things are not all the same (things: {…, kinds: {by, of}}): a verb of its
+// port over several types (`does(on, begin, X) :- X : room_thing.`) is then a deed on the class of the thing that was
+// called, by her link (ontolink Offer.Kinds; nina-core PackageThing). By: the field of the element that says it, a
+// bounded string or an enum: one of the plugin's own where it has one, else the key. Of: each value → its type. A thing
+// whose value is not in the table has no kind: it is not declared, and no deed on it is done (Things.KindOf).
+type Kinds struct {
+	By protoreflect.FieldDescriptor
+	Of map[string]string
+}
+
+// KindOf: what an element of the state is, by a type of the plugin's port; "": its package does not say, and nobody guesses.
+func (y *Things) KindOf(el protoreflect.Message) string {
+	if y.Kinds == nil {
+		return y.Kind
+	}
+	return y.Kinds.Of[wordIn(el, y.Kinds.By)]
+}
+
+// Unnamed is her link's name ("device") for a thing of the plugin's that nobody named: no key is written so.
+const Unnamed = "\x00unnamed"
+
+// SayKinds says to her link what the plugin's things are before any is known: say(thing, kind) is core.PackageThing. Each
+// type is one its port has, by her link's own check, and a thing that is not named is of the general kind, where there is one.
+func (p *Pack) SayKinds(say func(thing, kind string) error) error {
+	if p.Things == nil {
+		return nil
+	}
+	if k := p.Things.Kind; k != "" {
+		for _, thing := range []string{"", Unnamed} {
+			if err := say(thing, k); err != nil {
+				return fmt.Errorf("nina/tools.yaml: things: kind: %w", err)
+			}
+		}
+	}
+	if p.Things.Kinds != nil {
+		for _, k := range slices.Compact(slices.Sorted(maps.Values(p.Things.Kinds.Of))) {
+			if err := say("", k); err != nil {
+				return fmt.Errorf("nina/tools.yaml: things: kinds: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 type fieldSays struct {
@@ -134,6 +180,8 @@ type fieldSays struct {
 //	2  form:, about:, things: {field, key, kind}, thing:, sent.unknown, sent.overtaken; the node's word of its
 //	   model covers bounds.options
 //	3  again: {while, within_ms}, on a tool that only reads
+//
+// things: {kinds} has no number: no pack of before is read otherwise for it, and a Nina of before refuses the key itself.
 const Form = 3
 
 // Sent: how the plugin's state settles a deed that was only sent. In OK it happened; in Unknown (nil: none) whether it
@@ -194,6 +242,10 @@ type toolsFile struct {
 		Field string `yaml:"field"`
 		Key   string `yaml:"key"`
 		Kind  string `yaml:"kind"`
+		Kinds *struct {
+			By string              `yaml:"by"`
+			Of map[string][]string `yaml:"of"`
+		} `yaml:"kinds"`
 	} `yaml:"things"`
 	Tools []struct {
 		Name        string `yaml:"name"`
@@ -374,10 +426,13 @@ func ReadPack(dir string) (*Pack, error) {
 				no("things: %s has no field %q that is one string or one enum", f.Message().Name(), y.Key)
 			} else if k.Kind() == protoreflect.StringKind && p.limits[string(k.FullName())].Size <= 0 {
 				no("things: the key %s has no bound (max_size)", k.Name())
-			} else if !className.MatchString(y.Kind) {
+			} else if (y.Kinds == nil || y.Kind != "") && !className.MatchString(y.Kind) {
 				no("things: kind: %q is no name of a type; say what each of them is by a type of the plugin's port.llp (things: {field: %s, key: %s, kind: TYPE})", y.Kind, y.Field, y.Key)
 			} else {
 				p.Things = &Things{Field: f, Key: k, Kind: y.Kind}
+				if y.Kinds != nil {
+					p.Things.Kinds = p.readKinds(k, y.Kinds.By, y.Kinds.Of, no)
+				}
 			}
 		}
 	}
@@ -978,12 +1033,76 @@ func (p *Pack) ThingOf(t *Tool, args map[string]any) string {
 	return v
 }
 
-func (p *Pack) keyOf(el protoreflect.Message) string {
-	k := p.Things.Key
-	if e := k.Enum(); e != nil {
-		return enumName(e, el.Get(k).Enum())
+func (p *Pack) keyOf(el protoreflect.Message) string { return wordIn(el, p.Things.Key) }
+
+// wordIn: the value of a field of an element that is one string or one enum, as the plugin's files write it.
+func wordIn(el protoreflect.Message, f protoreflect.FieldDescriptor) string {
+	if e := f.Enum(); e != nil {
+		return enumName(e, el.Get(f).Enum())
 	}
-	return el.Get(k).String()
+	return el.Get(f).String()
+}
+
+// readKinds reads things: kinds: (Kinds). key: the things' key, which says what one is where no other field does.
+func (p *Pack) readKinds(key protoreflect.FieldDescriptor, by string, of map[string][]string, no func(string, ...any)) *Kinds {
+	f := key
+	if by != "" {
+		f = key.ContainingMessage().Fields().ByName(protoreflect.Name(by))
+	}
+	if f == nil || f.IsList() || f.Kind() != protoreflect.StringKind && f.Enum() == nil {
+		no("things: kinds: by: %s has no field %q that is one string or one enum", key.ContainingMessage().Name(), by)
+		return nil
+	}
+	size := p.limits[string(f.FullName())].Size
+	if f.Enum() == nil && size <= 0 {
+		no("things: kinds: by: %s has no bound (max_size)", f.Name())
+	}
+	if len(of) == 0 {
+		no("things: kinds: of: says nothing; name each type of the plugin's port.llp with the values of %s that are of it (of: {TYPE: [VALUE]})", f.Name())
+	}
+	k := &Kinds{By: f, Of: map[string]string{}}
+	for _, kind := range slices.Sorted(maps.Keys(of)) {
+		if !className.MatchString(kind) {
+			no("things: kinds: of: %q is no name of a type", kind)
+		}
+		if len(of[kind]) == 0 {
+			no("things: kinds: of: %s: no value of %s is of it", kind, f.Name())
+		}
+		for _, v := range of[kind] {
+			if e := f.Enum(); e != nil {
+				x := enumValue(e, v)
+				if x == nil {
+					no("things: kinds: of: %s: %s has no value %q", kind, f.Name(), v)
+					continue
+				}
+				v = valueName(e, x)
+			} else if v == "" || size > 0 && len(v) > int(size) {
+				no("things: kinds: of: %s: %q is no value %s can have (1 to %d bytes)", kind, v, f.Name(), size)
+				continue
+			}
+			if was, twice := k.Of[v]; twice {
+				no("things: kinds: of: %q is a %s and a %s: a thing is of one kind", v, was, kind)
+			}
+			k.Of[v] = kind
+		}
+	}
+	return k
+}
+
+// Frame: a call's arguments as her link is asked about them (core.PackageDeed), with the thing they name in its own word
+// for it ("device"), so that the class of that thing decides; one that names none is of the general kind (SayKinds).
+func (p *Pack) Frame(t *Tool, args map[string]any) map[string]any {
+	if t == nil || t.Thing == nil {
+		return args
+	}
+	out := maps.Clone(args)
+	if out == nil {
+		out = map[string]any{}
+	}
+	if out["device"] = p.ThingOf(t, args); out["device"] == "" {
+		out["device"] = Unnamed
+	}
+	return out
 }
 
 // Element: the thing of that key in the state, nil when the state has none.

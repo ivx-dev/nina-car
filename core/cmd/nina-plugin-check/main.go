@@ -92,11 +92,7 @@ func check(dir string, write bool, prefix, car string) error {
 	}
 	loaded := ""
 	if car != "" {
-		kind := ""
-		if pack.Things != nil {
-			kind = pack.Things.Kind
-		}
-		if err := loads(car, pack.Keeps(), kind, core.PluginPackage{Plugin: p.Name,
+		if err := loads(car, pack, core.PluginPackage{Plugin: p.Name,
 			Pkg: ontolink.Package{Name: p.Rules(), Dir: build, Image: filepath.Join(build, "image"), SHA256: sum}}); err != nil {
 			return fmt.Errorf("her director does not take its rules: %w", err)
 		}
@@ -137,7 +133,7 @@ func director(car string) (*core.Core, func(), error) {
 	return k, done, nil
 }
 
-func loads(car string, keeps []string, kind string, pp core.PluginPackage) error {
+func loads(car string, pack *port.Pack, pp core.PluginPackage) error {
 	k, done, err := director(car)
 	if err != nil {
 		return err
@@ -152,12 +148,11 @@ func loads(car string, keeps []string, kind string, pp core.PluginPackage) error
 	if err := k.LoadPackage(pp); err != nil {
 		return err
 	}
-	if kind != "" { // tools.yaml's things: kind: a type its port has, as she checks at the load
-		if err := k.PackageThing(pp.Plugin, "", kind); err != nil {
-			return fmt.Errorf("nina/tools.yaml: things: kind: %w", err)
-		}
+	// tools.yaml's things: kind: and kinds: types its port has, as she checks at the load
+	if err := pack.SayKinds(func(thing, kind string) error { return k.PackageThing(pp.Plugin, thing, kind) }); err != nil {
+		return err
 	}
-	for _, class := range keeps { // readings.yaml's going: a class its rules begin or end, as she checks at the load
+	for _, class := range pack.Keeps() { // readings.yaml's going: a class its rules begin or end, as she checks at the load
 		if err := k.PackageGoing(pp.Plugin, class, false); err != nil {
 			return fmt.Errorf("nina/readings.yaml: going: %w", err)
 		}

@@ -1,0 +1,14 @@
+catalog test_room 1.
+provenance text "design: a stand-in with things of several kinds on Nina's ontology; a test" "2027-01-02".
+layers (dyn).
+stages (serve).
+namespace test_room produce (dyn).
+type verb {on off}.
+pred cmd(verb) : test_room.
+pred done(verb) : test_room.
+stage serve {
+  %% A thing of the room begins.
+  on [dyn] : cmd(on) -o done(on).
+  %% A thing of the room ends.
+  off [dyn] : cmd(off) -o done(off).
+}

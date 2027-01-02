@@ -1,0 +1,38 @@
+{
+  "format": "metis-image/1",
+  "name": "test_room",
+  "composition_key": null,
+  "toolchain": {
+    "metisc": "metisc",
+    "spec": [15, 16, 17]
+  },
+  "one_member": true,
+  "planner": null,
+  "director": null,
+  "members": [
+    {
+      "name": "test_room",
+      "role": "package",
+      "bundle": "members/test_room",
+      "bundle_key": "ef3f9cc0eb18",
+      "wire_key": "7d00185b0e2607bd3b04de6d72f09aab22280c306c3a7c53b31ece16bf6e27c8",
+      "source_key": "1038c810d9ae97f3ad4f648e0172946732fce11dd33ba80f397ecb708e6ab058",
+      "program": "test_room.llp",
+      "extensions": [],
+      "host": null,
+      "clock": {
+        "beats": "1"
+      },
+      "display": "the room",
+      "line": "room: a stand-in with things of several kinds",
+      "voice": "line"
+    }
+  ],
+  "ports": [],
+  "world": {
+    "out": [],
+    "in": []
+  },
+  "response": null,
+  "priority": []
+}

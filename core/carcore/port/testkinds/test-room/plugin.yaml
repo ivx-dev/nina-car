@@ -1,0 +1,5 @@
+name: test-room
+id: 65003
+version: 0.1.0
+targets: [ivx]
+view: {title: Test Room}

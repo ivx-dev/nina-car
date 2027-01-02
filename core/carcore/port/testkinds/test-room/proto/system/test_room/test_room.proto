@@ -1,0 +1,43 @@
+// A stand-in's model, written by hand in the form `artheia gen-proto-package` gives the car's plugins.
+syntax = "proto3";
+package system_test_room;
+
+import "system/ivx_plugin/ivx_plugin.proto";
+
+// What a thing of the room is, as this plugin has it.
+enum RoomSort {
+    RoomSort_ROOM_SORT_UNKNOWN = 0;
+    RoomSort_ROOM_LAMP = 1;
+    RoomSort_ROOM_FAN = 2;
+    RoomSort_ROOM_HEATER = 3;
+}
+
+message RoomThing {
+    string name = 1;
+    RoomSort sort = 2;
+    bool runs = 3;
+    repeated RoomSort sorts = 4;
+    string made = 5;
+}
+
+message RoomState {
+    system_ivx_plugin.PluginStamp stamp = 1;
+    repeated RoomThing things = 2;
+}
+
+message RoomAnswer {
+    system_ivx_plugin.PluginReason reason = 1;
+    RoomState state = 2;
+}
+
+message RoomNow {
+    // empty body
+}
+
+message RoomOn {
+    string what = 1;
+}
+
+message RoomOff {
+    string what = 1;
+}

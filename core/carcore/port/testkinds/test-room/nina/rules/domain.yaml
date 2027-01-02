@@ -1,0 +1,6 @@
+display: the room
+line: "room: a stand-in with things of several kinds"
+voice: line
+program: test_room.llp
+clock: {beats: 1}
+world: {in: [], out: [cmd]}

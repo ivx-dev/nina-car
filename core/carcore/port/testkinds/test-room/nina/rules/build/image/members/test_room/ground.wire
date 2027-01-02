@@ -1,0 +1,6 @@
+# metis ground-wire artifact — catalog test_room v1; GENERATED, do not edit.
+N 1 0
+E 0 -1 1 on ; c cmd(on) 1 ; o done(on) 1
+E 0 -1 1 off ; c cmd(off) 1 ; o done(off) 1
+I 
+S 0

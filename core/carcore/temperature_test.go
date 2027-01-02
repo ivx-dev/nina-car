@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+
 	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-core/core"
 
@@ -97,10 +100,12 @@ func loadPlugins(t *testing.T, k *core.Core, root string, c *carried) (names []s
 			Pkg: ontolink.Package{Name: inst.Rules(), Dir: filepath.Join(rules, "build"), Image: filepath.Join(rules, "build", "image"),
 				SHA256: strings.TrimSpace(string(sum))}})
 		if err == nil && pack.Things != nil {
-			err = k.PackageThing(inst.Name, "", pack.Things.Kind)
+			err = pack.SayKinds(func(thing, kind string) error { return k.PackageThing(inst.Name, thing, kind) })
 			for _, x := range thingsOf[pack.Things.Kind] { // what its state would list (port/deed.go), named by the test
-				if err == nil {
-					err = k.PackageThing(inst.Name, x, pack.Things.Kind)
+				el := dynamicpb.NewMessage(pack.Things.Field.Message())
+				el.Set(pack.Things.Key, protoreflect.ValueOfString(x))
+				if kind := pack.Things.KindOf(el); err == nil && kind != "" {
+					err = k.PackageThing(inst.Name, x, kind)
 				}
 			}
 		}
@@ -122,7 +127,7 @@ var thingsOf = map[string][]string{
 	"air_zone":  {"driver", "passenger", "rear"},
 	"hvac_zone": {"driver", "passenger", "rear"},
 	"cabin_opening": {"driver's window", "passenger's window", "rear left window", "rear right window", "roof", "driver's door",
-		"passenger's door", "rear left door", "rear right door", "trunk", "hood"},
+		"passenger's door", "rear left door", "rear right door", "trunk", "hood", "front windows", "rear windows", "all windows", "all doors"},
 }
 
 // pluginRoot: a plugins folder with these plugin folders in it (links), as the image's has them.

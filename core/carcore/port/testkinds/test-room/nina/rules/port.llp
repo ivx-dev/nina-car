@@ -1,0 +1,18 @@
+catalog test_room_port 1.
+include "ontology/port/terms.llp".
+% A thing of the room is a lamp, a fan, or what one of them is when none is named; each kind is under one class of hers.
+type room_thing < individual open.
+type room_device < room_thing open.
+type room_lamp < room_thing open.
+type room_fan < room_thing open.
+is_a(X, function) :- X : room_device.
+is_a(X, lighting) :- X : room_lamp.
+is_a(X, airing) :- X : room_fan.
+type room_verb < offered {room_on room_off}.
+does(room_on, begin, X) :- X : room_thing.
+does(room_off, end, X) :- X : room_thing.
+persons(room_on).
+persons(room_off).
+type room_command < command {on off}.
+runs(room_on, on).
+runs(room_off, off).
