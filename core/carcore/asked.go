@@ -54,30 +54,35 @@ func (u *promised) notCalled(ctx context.Context) []dialoguegate.Order {
 		u.mu.Unlock()
 		return nil
 	}
-	u.latest = nil
+	// Keep its identity while looking. A cut or a note can both begin and end
+	// during can, without advancing the number of the person's turn.
+	t.due = time.Time{}
 	var names []string
 	if u.her != nil {
 		names = u.her()
 	}
 	for _, e := range t.called { // for later by her reading, or somebody's task: that is an answer to it
 		if n := e["name"]; n == laterTool || n == routinesTool {
+			u.latest = nil
 			u.mu.Unlock()
 			return nil
 		}
 	}
-	turn := u.turn
-	u.mu.Unlock()
 	if len(strings.Fields(t.words)) < 2 {
+		u.latest = nil
+		u.mu.Unlock()
 		return nil // no order
 	}
+	u.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, askedWait)
 	defer cancel()
 	orders := dialoguegate.AskedNow(t.words, u.can(ctx), names...)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.turn != turn || u.busy { // they, or something else, spoke meanwhile
+	if u.latest != t || u.busy { // they, or something else, spoke meanwhile
 		return nil
 	}
+	u.latest = nil
 	return slices.DeleteFunc(orders, func(o dialoguegate.Order) bool {
 		return slices.ContainsFunc(t.called, func(e map[string]any) bool { return calledFor(e, o) })
 	})
