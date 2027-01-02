@@ -14,6 +14,7 @@ import (
 
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 
+	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/vss"
 )
 
@@ -90,33 +91,30 @@ func (cb *cabinRun) parked(word, want string) {
 	}
 }
 
-// A LOCKED DOOR IS REFUSED BY HER RULES ON WHAT THE CAR'S SIGNALS SAY: every lock shut and she says so; one of them open,
-// or one not heard of, and it is the plugin's to decide. CONTROL in the same run: nothing heard yet, nothing is refused.
-func TestALockReadFromTheCarBarsADoor(t *testing.T) {
+// A LOCKED DOOR IS ITS PLUGIN'S TO REFUSE: an asking does not say which door it means, and the hood is one that has no lock.
+// So with every lock of the car shut her rules hear that the locks are, and still let the deed go to the plugin, which
+// knows the one (Cabin: reach locked). CONTROL in the same run: on the way the same asking is turned away.
+func TestALockedCarLeavesTheDoorToItsPlugin(t *testing.T) {
 	stateRun(t, shipped(t, true), startHome(t), func(cb *cabinRun) {
-		refused := func(when string, want bool) {
+		asked := func(when string, goes bool) {
 			t.Helper()
 			out := cb.asks(dialoguegate.FromElsewhere, "asked(open,door)")
-			if got := slices.Contains(out, "latch_says(secured_door)"); got != want {
-				t.Errorf("%s: refused for the lock: %v, want %v (%v)", when, got, want, out)
-			}
-			if want == slices.Contains(out, "go(open,door)") {
+			if slices.Contains(out, "go(open,door)") != goes || slices.Contains(out, "latch_says(secured_door)") {
 				t.Errorf("%s: %v", when, out)
 			}
 		}
-		refused("nothing heard", false)
-		for _, at := range []string{frontDoors, rearDoors, trunks} {
+		asked("nothing heard", true)
+		for _, at := range []string{frontDoors, rearDoors} {
 			cb.all(at, "IsLocked", true)
 		}
-		refused("all locked", true)
-		cb.put(rearDoors+"DriverSide.IsLocked", false)
-		refused("one unlocked", false)
-		cb.put(rearDoors+"DriverSide.IsLocked", true)
-		refused("locked again", true)
-		for _, ev := range cb.f.Take(trunks+"Rear.IsLocked", vss.Reading{Absent: vss.Disconnected, Heard: time.Now()}) {
-			cb.c.reads(ev)
+		for _, at := range []string{"here", "beside"} {
+			if a := "stands_at(lock," + at + ",closed)"; !slices.Contains(cb.c.K.Cfg.HostReadings(), a) {
+				t.Errorf("her rules do not hear %s: %v", a, cb.c.K.Cfg.HostReadings())
+			}
 		}
-		refused("one not heard of any more", false)
+		asked("all locked", true)
+		cb.parked("DRIVING", carstate.Driving)
+		asked("CONTROL, on the way", false)
 	})
 }
 
