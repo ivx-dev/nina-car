@@ -569,8 +569,7 @@ func TestBookWithdrawal(t *testing.T) {
 					return
 				}
 				if stop {
-					// The car composition exposes only ESCALATE. Exercise the
-					// runner's stop input after the driver's withdrawal.
+					// Exercise the runner directly. The speaker tests use the gate.
 					b.c.gate.Observe(map[string]any{"ev": "turn", "turn": "2", "text": "Never mind. Stop."})
 					if !b.c.K.Tasks.StopTask(b.c.K.Tasks.Latest()) {
 						t.Error("could not withdraw")
@@ -748,9 +747,6 @@ func TestBookPersistentClaim(t *testing.T) {
 func TestBookWhoseWithdrawal(t *testing.T) {
 	for _, speaker := range []string{"Vera", "Felix"} {
 		t.Run(speaker, func(t *testing.T) {
-			if speaker == "Vera" {
-				t.Skip("OPEN: her rules have no withdrawal yet: the task goes on after the driver's stop")
-			}
 			b := newBookLoop(t, "")
 			b.drive(func() {
 				arrived, release := b.barrier("ready")
@@ -776,6 +772,68 @@ func TestBookWhoseWithdrawal(t *testing.T) {
 					if countStep(trace, "task home_timers") != 0 || len(b.c.K.Timers.Items()) != 0 || note == "Timer set." {
 						t.Errorf("driver could not withdraw: %v %q", reply, note)
 					}
+				}
+			})
+		})
+	}
+}
+
+// Two simultaneous goals. Selecting the first wins over recency. A rider
+// can withdraw their own, and the driver can withdraw either.
+func TestBookWhichWithdrawal(t *testing.T) {
+	for _, focus := range []bool{false, true} {
+		t.Run(fmt.Sprint("focus_", focus), func(t *testing.T) {
+			b := newBookLoop(t, "")
+			b.drive(func() {
+				k := b.c.K
+				k.HeardFrom(frontSeat)
+				first, release := b.barrier("one_read")
+				defer close(release)
+				second, finish := b.barrier("two_read")
+				defer close(finish)
+				if !b.begin("Check the first report.", taskUse("one_read", nil)) || !b.reached(first) {
+					return
+				}
+				id := k.Tasks.Latest()
+				b.p.AppendResponses([]scriptStep{taskUse("two_read", nil)})
+				k.HeardFrom(frontSeat)
+				if got := b.ask("Check the second report."); got["status"] != "done" || !b.reached(second) {
+					t.Error(got)
+					return
+				}
+				next := k.Tasks.Latest()
+				k.HeardFrom(frontSeat)
+				if focus {
+					if _, err := k.Point(context.Background(), core.Item{Skill: "tasks", Class: "task", ID: id}, core.ViaRoom); err != nil {
+						t.Error(err)
+						return
+					}
+					if e, ok := k.Pointing(); !ok || e.ID != id {
+						t.Error("wrong focus", e)
+						return
+					}
+					k.HeardFrom(driverSeat)
+				}
+				stop := func() {
+					b.turn++
+					b.c.gate.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprint(b.turn), "text": "Stop this task."})
+					got := voiceTools(b.c.gate, k, nil).Funcs["home_escalate"](context.Background(), map[string]any{"intent": "STOP", "act": "request", "evidence": "Stop this task.", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+					if got["status"] != "done" {
+						t.Error(got)
+					}
+				}
+				stop()
+				want, other := "second", id
+				if focus {
+					want, other = "first", next
+				}
+				if note := b.note(); !strings.Contains(note, want+" report") || !strings.Contains(note, "stopped at your request") || k.Tasks.Latest() != other {
+					t.Errorf("%q, running %s, expected %s", note, k.Tasks.Latest(), other)
+				}
+				k.HeardFrom(driverSeat)
+				stop()
+				if note := b.note(); !strings.Contains(note, "stopped at your request") || k.Tasks.Running() != 0 {
+					t.Error(note)
 				}
 			})
 		})
