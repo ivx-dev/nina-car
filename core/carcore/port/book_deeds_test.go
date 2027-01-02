@@ -39,9 +39,6 @@ func bookPack(t *testing.T, d bookDeed) string {
 			src = p
 		}
 	}
-	if os.Getenv("CAR_PLUGINS") == "" || os.Getenv("R") == "" || os.Getenv("METISC") == "" || os.Getenv("CAR_PERSONALITY") == "" {
-		t.Skip("needs CAR_PLUGINS, METISC, R (nina-narratives) and CAR_PERSONALITY")
-	}
 	if src == "" {
 		t.Fatal("missing rule package", d.domain)
 	}
@@ -165,6 +162,9 @@ tools:
 }
 
 func TestBookDeeds(t *testing.T) {
+	if os.Getenv("CAR_PLUGINS") == "" || os.Getenv("R") == "" || os.Getenv("METISC") == "" || os.Getenv("CAR_PERSONALITY") == "" {
+		t.Skip("needs CAR_PLUGINS, METISC, R (nina-narratives) and CAR_PERSONALITY")
+	}
 	for _, d := range bookDeeds {
 		t.Run(d.domain, func(t *testing.T) {
 			root := bookPack(t, d)
