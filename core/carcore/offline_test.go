@@ -36,8 +36,8 @@ func TestACarWithNoInternetSaysSoAndHerStatusKnowsWhy(t *testing.T) {
 				}
 			}
 		}
-		if said := ask("How warm is it in the cabin?"); said == "" {
-			t.Fatal("the first question got no word")
+		if said := ask("How warm is it in the cabin?"); said != noNetworkWords { // the first too (fsttm-live 8e6361e)
+			t.Fatalf("the first question: %q, not the car's words %q", said, noNetworkWords)
 		}
 		s := c.D.Status() // her failure reaches her status by her log's event: a moment after her reply
 		for until := time.Now().Add(6 * time.Second); s.UnreachableWhy == "" && time.Now().Before(until); s = c.D.Status() {
