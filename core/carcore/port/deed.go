@@ -159,6 +159,12 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	// with no rules asked is then on record, whoever marked it a read
 	began := time.Now()
 	err = l.answer(ctx, t, req, rep)
+	// The transport can have filled the reply before it learns of a
+	// restart. A departed process cannot speak for its replacement.
+	if l.ctx.Err() != nil {
+		proto.Reset(rep)
+		err = errors.New("its process is gone")
+	}
 	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.message(req.ProtoReflect()), "answer": l.message(rep), "error": says(err), "ms": time.Since(began).Milliseconds()})
 	switch {
 	case errors.Is(err, errNotThere):
