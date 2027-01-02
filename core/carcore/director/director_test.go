@@ -67,7 +67,7 @@ func refused(t *testing.T, e Expect, dir, want string) {
 // ten rules of the two units (as built_on.py read them on the same commit).
 func TestTheEmbeddedExpectationIsTheCarsDirector(t *testing.T) {
 	e := expect(t)
-	if len(e.Car) != 4 || len(e.Hidden) != 5 || len(e.Rules) != 10 || e.Units["ontology/ontology.llp"] == "" {
+	if len(e.Car) != 4 || len(e.Hidden) != 9 || len(e.Rules) != 10 || e.Units["ontology/ontology.llp"] == "" {
 		t.Fatalf("expect.json: car %v hidden %v rules %d units %d", e.Car, e.Hidden, len(e.Rules), len(e.Units))
 	}
 }

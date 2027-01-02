@@ -176,7 +176,11 @@ func TestWhatTheDriverSaidEndsWhenTheDoorIsReadAnew(t *testing.T) {
 		stateRun(t, shipped(t, true), home, func(cb *cabinRun) {
 			told := 0
 			cb.c.reads = takeReadings(cb.c.K.World.Apply, cb.c.dom.Moved, func(atoms ...string) ([]string, error) {
-				told++
+				for _, a := range atoms { // a first look at it (stands_check, for her warning gate) is no news
+					if strings.HasPrefix(a, "stands_anew(") {
+						told++
+					}
+				}
 				if !edge {
 					return nil, nil
 				}
