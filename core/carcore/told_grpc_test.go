@@ -88,7 +88,7 @@ func TestInACarHerModelIsToldOfHerTimersAndOfNoHome(t *testing.T) {
 			t.Errorf("%s does not name the car's rule engine: %q", x.Function.Name, x.Function.Description)
 		}
 	}
-	if got := strings.Join(names, " "); got != "home_timers "+peaceTool {
+	if got := strings.Join(names, " "); got != "home_timers home_routines "+peaceTool {
 		t.Errorf("the tools her model is sent: %s", got)
 	}
 	// What her core knows by itself is her silent context since she has her voice in a car (the timers set, what is
@@ -101,8 +101,8 @@ func TestInACarHerModelIsToldOfHerTimersAndOfNoHome(t *testing.T) {
 	if strings.Contains(body, "HOME (reported") {
 		t.Error("her model is told what a HOME's systems reported, in a car")
 	}
-	// "home" stands only in her tool's name, which stays (the composition's)
-	if m := regexp.MustCompile(`(?i)music|\bMPD\b|player|habit|home_read|home(_timers)?`).FindAllString(body, -1); len(m) != strings.Count(body, "home_timers") {
+	// "home" stands only in her tools' names, which stays (the composition's)
+	if m := regexp.MustCompile(`(?i)music|\bMPD\b|player|habit|home_read|home(_timers|_routines)?`).FindAllString(body, -1); len(m) != strings.Count(body, "home_timers")+strings.Count(body, "home_routines") {
 		t.Errorf("words of a home, her music or her habits in what her model is sent: %v", m)
 	}
 	for _, stream := range []string{"music", "habits"} {

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/routines"
 	"github.com/nina-ai-dev/nina-core/timers"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
@@ -27,7 +28,7 @@ import (
 // Agenda as a plugin to IVI Core whose node is in her process, as her Timers card and her settings are. The model is
 // system.nina_agenda (ivx manifests/nina_agenda.art, its one source): one list by time, and the page's two ports.
 //
-// Behind it: her timers, as Live lists them (those with a time still to come; a car's personality has no routines),
+// Behind it: her timers, as Live lists them (those with a time still to come), today's runs of her routines that are on,
 // and, where the car carries a sign-in that granted it, that account's calendar, READ (calendar.go): its events
 // that have not ended stand in the list with her timers, and the Calendar panel's read is answered with the days it
 // asks for. Where no calendar is signed in the node says so, as before: the account "not signed in", the list of
@@ -81,6 +82,8 @@ type agendaCard struct {
 	said    string              // what her log last said of the calendar: said again only when it changes
 	tell    func(*np.PageEvent) // the page is told (serveAgenda)
 	beside  func(func())        // a read for the panel runs beside its answer (nil: before it, a test's way)
+
+	routines func() []routines.Item // her routines (nil: she keeps none)
 }
 
 // comingOf: what is coming as the card lists it: her timers that have a time still to come, the next first, those
@@ -91,8 +94,8 @@ func comingOf(items []timers.Item, now time.Time) *ag.AgendaState {
 
 // comingWith: the same list with a calendar's events in it: those that have not ended (one going on now stands
 // first, with its own start), by their starts; at one moment an event before a timer. The account is what the last
-// read of the calendar made it.
-func comingWith(items []timers.Item, evs []calendarEvent, account ag.AgendaAccount, now time.Time) *ag.AgendaState {
+// read of the calendar made it. rs: her routines; of those the ones that run today still, by their time, as Live has them.
+func comingWith(items []timers.Item, evs []calendarEvent, account ag.AgendaAccount, now time.Time, rs ...routines.Item) *ag.AgendaState {
 	var ts []timers.Item
 	for _, it := range items {
 		if it.At.After(now) {
@@ -116,6 +119,12 @@ func comingWith(items []timers.Item, evs []calendarEvent, account ag.AgendaAccou
 	for _, it := range ts {
 		all = append(all, &ag.Coming{Kind: ag.AgendaKind_AgendaKind_AGENDA_TIMER, What: cut(it.Text, agendaWhat), At: uint64(it.At.Unix())})
 	}
+	for _, r := range rs {
+		y, m, d := now.Date()
+		if r.On && r.Next.After(now) && r.Next.Before(time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())) {
+			all = append(all, &ag.Coming{Kind: ag.AgendaKind_AgendaKind_AGENDA_ROUTINE, What: cut(r.Name, agendaWhat), At: uint64(r.Next.Unix())})
+		}
+	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].At < all[j].At }) // stable: events were put first
 	st := &ag.AgendaState{Account: account}
 	for i, c := range all {
@@ -136,7 +145,11 @@ func (c *agendaCard) state(items []timers.Item) *ag.AgendaState {
 }
 
 func (c *agendaCard) stateLocked(items []timers.Item) *ag.AgendaState {
-	now := comingWith(items, c.events, c.account, c.now())
+	var rs []routines.Item
+	if c.routines != nil {
+		rs = c.routines()
+	}
+	now := comingWith(items, c.events, c.account, c.now(), rs...)
 	if c.last == nil || !proto.Equal(c.last, now) {
 		c.rev++
 		c.last = now
@@ -358,8 +371,8 @@ func agendaPage(st *ag.AgendaState) []byte {
 }
 
 // serveAgenda adds the card's node to her process: it answers Now (the list, and that the page's panel is there) and
-// the page's calls, and tells the whole list after each event of her timers that changed it. Before the agent runs.
-// items: her timers (nil: she keeps none); events: her log's, from now on.
+// the page's calls, and tells the whole list after each event of her timers or routines that changed it. Before the agent runs.
+// items: her timers (nil: she keeps none); rs: her routines (nil: none); events: her log's, from now on.
 //
 // With door (a desktop's Nina Qt, no IVI Core: a is nil) the same card is answered and told at her pages' own door
 // (pagedoor.go), its list as the page's state; with both, both.
@@ -367,11 +380,11 @@ func agendaPage(st *ag.AgendaState) []byte {
 // cal: the calendar the car carries (nil: none): read for the list when she starts and every calendarEvery (sooner
 // after Google was not reached: lookAfter), and for the page's Calendar panel when it asks.
 func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func() []timers.Item, events <-chan nlog.Event, now func() time.Time,
-	log func(kind string, data map[string]any), cal *googleCalendar) port.VoiceTool {
+	log func(kind string, data map[string]any), cal *googleCalendar, rs func() []routines.Item) port.VoiceTool {
 	if items == nil {
 		items = func() []timers.Item { return nil }
 	}
-	c := &agendaCard{start: doorStart(), now: now, log: log, cal: cal, beside: func(f func()) { go f() }}
+	c := &agendaCard{start: doorStart(), now: now, log: log, cal: cal, beside: func(f func()) { go f() }, routines: rs}
 	var node *theia.Node
 	if a != nil {
 		node = a.Serve(port.Served{ID: agendaCardID, Name: agendaCardName, Version: agendaCardVersion,
@@ -457,6 +470,15 @@ func serveAgenda(ctx context.Context, a *port.Agent, door *pageDoor, items func(
 				return nil
 			case <-looked:
 			case e := <-events:
+				if e.Stream == routines.Owner { // her world has the routine's next time a moment after it is kept
+					time.AfterFunc(routineSettles, func() {
+						select {
+						case looked <- struct{}{}:
+						default:
+						}
+					})
+					continue
+				}
 				if e.Stream != "timers" {
 					continue
 				}
@@ -526,11 +548,14 @@ const (
 	calendarUnreachable = "The calendar does not answer just now: its events in the list may be old."
 )
 
+// routineSettles: her core sets a kept routine's time after it wrote that it is kept.
+const routineSettles = 300 * time.Millisecond
+
 func (c *agendaCard) tool(items func() []timers.Item) port.VoiceTool {
 	return port.VoiceTool{Name: agendaToolName, Read: true,
-		Description: "What is coming for the person: the timers and alarms set with you that have a time still to come and, where " +
+		Description: "What is coming for the person: the timers and alarms set with you that have a time still to come, today's routines and, where " +
 			"a calendar is signed in in this car, its events of the next seven days, the next first, as the Agenda card shows " +
-			"them. Each has its kind (event, timer), what it is, and when it begins and ends by the car's clock; `calendar` " +
+			"them. Each has its kind (event, timer, routine), what it is, and when it begins and ends by the car's clock; `calendar` " +
 			"says whether a calendar is signed in or does not answer; `more` is how many more are coming than are listed. " +
 			"Use it whenever you are asked what is on the agenda or the calendar, what is coming, or whether something is " +
 			"planned. Say only what it lists. It only reads: no event can be added or changed from this car.",
@@ -542,7 +567,8 @@ func (c *agendaCard) tool(items func() []timers.Item) port.VoiceTool {
 			if words == "" {
 				words = calendarNotSignedIn
 			}
-			kind := map[ag.AgendaKind]string{ag.AgendaKind_AgendaKind_AGENDA_EVENT: "event", ag.AgendaKind_AgendaKind_AGENDA_TIMER: "timer"}
+			kind := map[ag.AgendaKind]string{ag.AgendaKind_AgendaKind_AGENDA_EVENT: "event", ag.AgendaKind_AgendaKind_AGENDA_TIMER: "timer",
+				ag.AgendaKind_AgendaKind_AGENDA_ROUTINE: "routine"}
 			at := func(unix uint64) string {
 				return time.Unix(int64(unix), 0).In(now.Location()).Format("Monday 2 January 2006, 15:04")
 			}

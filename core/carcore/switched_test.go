@@ -15,14 +15,14 @@ func TestOfferIsThePlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer car.Log.Close()
-	offer := voiceTools(nil, car.K, car.port).Offer
+	offer := voiceTools(nil, car.K, nil, car.port).Offer
 	if offer == nil || !offer("home_timers") {
 		t.Fatal("her tools are not asked for at each session")
 	}
 	if off := car.who.roots.off; off == nil || off("persona-elio") {
 		t.Error("who can be here is not asked of IVI Core's list, or one is off that nobody switched off")
 	}
-	if voiceTools(nil, car.K, nil).Offer != nil {
+	if voiceTools(nil, car.K, nil, nil).Offer != nil {
 		t.Error("CONTROL: no plugins, and something is asked")
 	}
 }

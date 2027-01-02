@@ -139,7 +139,7 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 		return "error", fmt.Sprintf("Not done, the call does not fit: %v.", err)
 	}
 	if !t.Read {
-		card, ok := l.card()
+		card, ok := l.card(asker(ctx))
 		if !ok {
 			return "refused", fmt.Sprintf("Not done: the rules of %s are not loaded. Say so.", l.inst.Title)
 		}
@@ -206,8 +206,8 @@ func (l *life) answer(ctx context.Context, t *Tool, req proto.Message, rep *dyna
 	}
 }
 
-func (l *life) card() (tasks.Tool, bool) {
-	for _, t := range l.a.cfg.Core.PackageTools(core.FromVoice) {
+func (l *life) card(from string) (tasks.Tool, bool) {
+	for _, t := range l.a.cfg.Core.PackageTools(from) {
 		if t.Domain == l.inst.Rules() {
 			return t, true
 		}

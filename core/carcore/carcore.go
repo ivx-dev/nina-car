@@ -20,6 +20,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -33,6 +34,7 @@ import (
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	nlog "github.com/nina-ai-dev/nina-core/log"
+	"github.com/nina-ai-dev/nina-core/routines"
 	"github.com/nina-ai-dev/nina-core/tasks"
 	"github.com/nina-ai-dev/nina-core/timers"
 	nworld "github.com/nina-ai-dev/nina-core/world"
@@ -182,6 +184,7 @@ type Car struct {
 	// switched: a plugin was switched off or on, and her prompt is to be given anew
 	switched chan struct{}
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
+	steps    *routineSteps    // what a step of her routines is in this car; nil: she keeps no routines
 	gate     *port.Gate       // her dialogue gate around every tool
 	ears     *sound.Sound
 	// board, shipped: her levels while the board's array holds its values and while it does not (Options.ArrayState)
@@ -354,6 +357,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		} else {
 			table = t
 			conf.Carriers = t.Carriers() // a car has no provides.yaml: these are her only levels
+			// An idea nobody asked for is her own talk. Ask moment before
+			// making a note, even when no plugin can carry the proposal.
+			conf.MayOffer = func(k *core.Core) bool {
+				for _, reading := range k.Cfg.HostReadings() {
+					if strings.HasPrefix(reading, "road(") {
+						out, err := k.Tell(reading, "word_due(talk)")
+						return err == nil && slices.Contains(out, "word_goes(talk)")
+					}
+				}
+				return true // no reading yet
+			}
 			conf.HostReadings = func() []string {
 				if d := cabinDom.Load(); d != nil {
 					return d.Readings()
@@ -570,11 +584,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return 0, errNoTurn
 		}, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }))
 	}
+	// Her routines (routines.go): what a step of one is in a car, and, below, her page of them (routinescard.go)
+	var steps *routineSteps
 	agendaServes := agent != nil && port.Serves(o.Plugins, agendaCardName, agendaCardID)
 	if agendaServes || door != nil {
 		var items func() []timers.Item
 		if k.Timers != nil {
 			items = k.Timers.Items
+		}
+		var rs func() []routines.Item
+		if k.Routines != nil {
+			rs = k.Routines.Items
 		}
 		var a *port.Agent
 		if agendaServes {
@@ -585,7 +605,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		cal := newGoogleCalendar(filepath.Join(o.Home, ".config", "nina", "google-token.json"))
 		cal.changed = net.Changed()
 		coming := serveAgenda(ctx, a, door, items, L.Subscribe(64), time.Now,
-			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, cal)
+			func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) }, cal, rs)
 		if o.AgendaByVoice {
 			own = append(own, coming)
 		}
@@ -595,6 +615,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// plugin of IVI Core that says served_by: nina). It needs no world: it reads her log.
 	if agent != nil && port.Serves(o.Plugins, narrationCardName, narrationCardID) {
 		serveNarration(agent, L, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	}
+	if k.Routines != nil {
+		steps = carRoutines(k, agent, own, func(key, text string) {
+			if err := d.NoteKey(key, "important", text); err != nil {
+				L.Append(now(), "sys", "routine_say", "", "", map[string]any{"error": err.Error()}, 1)
+			}
+		}, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+		if agent != nil && port.Serves(o.Plugins, routinesCardName, routinesCardID) {
+			serveRoutines(agent, steps.items, k.RoutineButton, L.Subscribe(64),
+				func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+		}
 	}
 	charter, err := os.ReadFile(cfg.Expand(cfg.Charter))
 	if err != nil {
@@ -630,7 +661,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	if agent != nil {
 		talk.To(agent.Logger())
 	}
-	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, agent, own...))
+	d, err = dialogue.New(ctx, cfg, dialogue.NewEvents(writers...), voiceTools(gate, k, steps, agent, own...))
 	if err != nil {
 		out.Close()
 		return nil, fmt.Errorf("her dialogue: %w", err)
@@ -773,7 +804,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, steps: steps, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -1154,11 +1185,15 @@ const worldBeat = time.Second
 
 // voiceTools: her core's tools, the installed plugins', and her process's own (a card served in it: what is coming),
 // declared to her voice (her core has none without a world).
-func voiceTools(gate *port.Gate, k *core.Core, plugins *port.Agent, own ...port.VoiceTool) dialogue.Tools {
+func voiceTools(gate *port.Gate, k *core.Core, steps *routineSteps, plugins *port.Agent, own ...port.VoiceTool) dialogue.Tools {
 	var all []port.VoiceTool
 	for _, t := range k.HomeTools() {
 		if !notInTheCar[t.Domain] && !notOfACabin[t.Name] {
-			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: refusing(k, t)})
+			call := refusing(k, t)
+			if t.Name == "home_routines" && steps != nil {
+				call = steps.ask(call)
+			}
+			all = append(all, port.VoiceTool{Name: t.Name, Description: t.Description, Parameters: t.Parameters, Call: call})
 		}
 	}
 	if plugins != nil {

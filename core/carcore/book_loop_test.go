@@ -85,7 +85,7 @@ func (b *bookLoop) drive(f func()) {
 func (b *bookLoop) ask(goal string) map[string]any {
 	b.turn++
 	b.c.gate.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprint(b.turn), "text": goal})
-	fn := voiceTools(b.c.gate, b.c.K, nil)
+	fn := voiceTools(b.c.gate, b.c.K, b.c.steps, nil)
 	return fn.Funcs["home_escalate"](context.Background(), map[string]any{"intent": "ESCALATE", "goal": goal, "act": "request", "evidence": goal, dialoguegate.SaidTo: dialoguegate.AddressedHer})
 }
 
@@ -759,7 +759,7 @@ func TestBookWhoseWithdrawal(t *testing.T) {
 					t.Error("wrong role")
 				}
 				b.c.gate.Observe(map[string]any{"ev": "turn", "turn": "2", "text": "Stop this task."})
-				reply := voiceTools(b.c.gate, b.c.K, nil).Funcs["home_escalate"](context.Background(), map[string]any{"intent": "STOP", "act": "request", "evidence": "Stop this task.", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+				reply := voiceTools(b.c.gate, b.c.K, b.c.steps, nil).Funcs["home_escalate"](context.Background(), map[string]any{"intent": "STOP", "act": "request", "evidence": "Stop this task.", dialoguegate.SaidTo: dialoguegate.AddressedHer})
 				close(release)
 				note := b.note()
 				if speaker == "Felix" {
@@ -817,7 +817,7 @@ func TestBookWhichWithdrawal(t *testing.T) {
 				stop := func() {
 					b.turn++
 					b.c.gate.Observe(map[string]any{"ev": "turn", "turn": fmt.Sprint(b.turn), "text": "Stop this task."})
-					got := voiceTools(b.c.gate, k, nil).Funcs["home_escalate"](context.Background(), map[string]any{"intent": "STOP", "act": "request", "evidence": "Stop this task.", dialoguegate.SaidTo: dialoguegate.AddressedHer})
+					got := voiceTools(b.c.gate, k, b.c.steps, nil).Funcs["home_escalate"](context.Background(), map[string]any{"intent": "STOP", "act": "request", "evidence": "Stop this task.", dialoguegate.SaidTo: dialoguegate.AddressedHer})
 					if got["status"] != "done" {
 						t.Error(got)
 					}
