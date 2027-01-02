@@ -98,7 +98,7 @@ func (f *carFaults) beat(ctx context.Context) {
 	if begins { // a beat of its own, before what changed on this drive
 		f.owed = append(f.owed, append([]string{"fault_start"}, checks(before)...))
 	}
-	if len(edges) > 0 || len(open) > 0 && !begins && (how != f.seen || now.Sub(f.settled) >= faultsAgain) {
+	if len(edges) > 0 || len(open) > 0 && len(f.owed) == 0 && (how != f.seen || now.Sub(f.settled) >= faultsAgain) {
 		f.owed = append(f.owed, append(edges, checks(open)...))
 	}
 	if len(edges) > 0 || begins {

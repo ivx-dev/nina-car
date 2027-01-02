@@ -494,7 +494,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 					l.done(tool, args)
 				}
 				if f := wrong.Load(); f != nil {
-					f.done(tool, args)
+					go f.done(tool, args) // a question to her rules: not inside the answer of a tool
 				}
 			},
 			Switched: func() {

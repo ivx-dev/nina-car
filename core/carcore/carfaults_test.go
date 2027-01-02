@@ -486,7 +486,7 @@ func TestAWordGoesWhenMomentLetsIt(t *testing.T) {
 
 // A question her rules fail at is asked again, and given up after some tries; what changed is not lost by one failure.
 func TestABeatHerRulesFailedAtIsToldAgain(t *testing.T) {
-	for fails, want := range map[int]int{0: 1, 2: 1, 3: 0} {
+	for fails, want := range map[int]int{0: 1, 2: 1, 3: 0, 99: 0} {
 		f, _ := faultUnit(t)
 		f.w = faults.New(f.c, nil, faults.On, func(sw.Event) {})
 		at, came := time.Unix(1000, 0), 0
@@ -509,12 +509,34 @@ func TestABeatHerRulesFailedAtIsToldAgain(t *testing.T) {
 			}
 			return []string{}, nil
 		}
-		for range 10 {
+		for range 100 {
 			f.beat(context.Background())
 			at = at.Add(time.Second)
 		}
+		if len(f.owed) > 1 { // what fails is not heaped up
+			t.Errorf("%d failures: %d still owed", fails, len(f.owed))
+		}
 		if came != want {
 			t.Errorf("%d failures: told %d times, want %d", fails, came, want)
+		}
+	}
+}
+
+// A code in the plugin's words, from its tool's answer; no answer, and none.
+func TestACodeInThePluginsWords(t *testing.T) {
+	var asked map[string]any
+	status, text := "ok", `{"advice":"Have it looked at.","fault":{"title":"Lamp out"}}`
+	explain := explainBy(func(_ context.Context, tool string, args map[string]any) (string, string) {
+		asked = args
+		return status, text
+	})
+	if title, advice := explain(context.Background(), "L1"); title != "Lamp out" || advice != "Have it looked at." || asked["code"] != "L1" {
+		t.Errorf("%q %q, asked %v", title, advice, asked)
+	}
+	for _, x := range [][2]string{{"failed", text}, {"ok", "no JSON"}} {
+		status, text = x[0], x[1]
+		if title, advice := explain(context.Background(), "L1"); title+advice != "" {
+			t.Errorf("%v: %q %q", x, title, advice)
 		}
 	}
 }
