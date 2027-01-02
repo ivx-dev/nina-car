@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -24,8 +25,8 @@ import (
 //
 //   - a step is a tool of an installed plugin, or her own timers. It is asked of her director and the plugin's rules as a
 //     standing one: nobody speaks at its moment.
-//   - which steps a routine may hold (stepClasses): what does no harm with nobody watching. The rest is refused when it is
-//     asked for, and again at its moment.
+//   - which steps a routine may hold: what does no harm with nobody watching. Which classes those are, her rules say
+//     (nina-narratives ontology/policy/unwatched). The rest is refused when it is asked for, and again at its moment.
 //   - a car is off most of the day. A moment that passed meanwhile starts its routine only within routineLate of it, and
 //     she says so once when she keeps one.
 
@@ -39,16 +40,18 @@ const (
 	stepTime = 45 * time.Second
 )
 
-// stepClasses: the classes of deeds that a routine may do by itself. A class that is not here is refused: doors, trunk,
-// hood, windows and roof (opening, closure), locks, seat heating and position (seat_tempering, adjusting), calls and messages (person), the way
-// (journey), what is bought, and any that a plugin of tomorrow brings. This is a list of hers and not yet of her rules,
-// which hold back a standing deed by what it does (install, arm, release, ...) and not by what it is done to: opening is
-// no lasting deed to them, and a door would go.
-var stepClasses = []string{"climate", "heating", "cooling", "demisting", "recirculating", "music"}
+// stepAsk: how long her rules are waited for while they are busy (her first beats after a start), stepAgain: how often
+// they are asked meanwhile.
+const (
+	stepAsk   = 10 * time.Second
+	stepAgain = time.Second
+)
 
-// stepReads: what a routine may have read to the person, by what the reading is about. Her messages and contacts say
-// none of these.
-var stepReads = []string{"feed", "weather"}
+// What a step is to her rules (policy/unwatched step_of, step_fits): a deed carried out on a class, or a class read out.
+const (
+	stepDone = "carried_out"
+	stepRead = "read_out"
+)
 
 // screenRules: the car's screen. To show a page is no deed of hers, so it has no class.
 const screenRules = "screen"
@@ -56,6 +59,7 @@ const screenRules = "screen"
 const (
 	stepNot = "%s is not for a routine in the car: I do it only when somebody asks for it at that moment. By myself I can set " +
 		"the climate, play or stop the radio, read the news, the weather or what is coming, show a page, and set a reminder."
+	stepUntold        = "I cannot tell just now whether a routine may do that. Ask me again in a moment."
 	routineRunsOnlyOn = "Say once, in a few words, that it runs only while the car is on: if the car is off at its time, it is not done that day."
 )
 
@@ -64,11 +68,14 @@ type routineSteps struct {
 	k     *core.Core
 	agent stepper // the installed plugins; nil: none
 	deeds func(rules, verb string) (deeds []core.PackageDeed, known bool)
-	own   map[string]port.VoiceTool // her process's own tools that only read (what is coming), as her voice has them
+	own   map[string]port.VoiceTool               // her process's own tools that only read (what is coming), as her voice has them
+	tell  func(atoms ...string) ([]string, error) // her rules are asked (core.Tell)
 	home  func(o routines.Origin, card string, args map[string]any) (status, text string)
 	say   func(key, text string)
 	log   func(kind string, data map[string]any)
 	wait  time.Duration
+	mu    sync.Mutex
+	said  map[string]stepSaid // what her rules said of a step, by way and class
 }
 
 // stepper is what a step needs of the installed plugins (port.Agent).
@@ -82,7 +89,7 @@ type stepper interface {
 // carRoutines makes the car's of her core's routines. Before her beat runs.
 func carRoutines(k *core.Core, agent *port.Agent, own []port.VoiceTool, say func(key, text string),
 	log func(kind string, data map[string]any)) *routineSteps {
-	r := &routineSteps{k: k, deeds: k.PackageDeeds, own: map[string]port.VoiceTool{}, home: k.Routines.Call, say: say, log: log, wait: stepWait}
+	r := &routineSteps{k: k, deeds: k.PackageDeeds, tell: k.Tell, own: map[string]port.VoiceTool{}, home: k.Routines.Call, say: say, log: log, wait: stepWait}
 	if agent != nil {
 		r.agent = agent
 	}
@@ -130,10 +137,10 @@ func (r *routineSteps) may(tool string, args map[string]any) string {
 	}
 	not := fmt.Sprintf(stepNot, "That, with "+s.Title+",")
 	if s.Read {
-		if s.Asked || !slices.Contains(stepReads, s.About) {
+		if s.Asked || s.About == "" {
 			return not
 		}
-		return ""
+		return r.fits(stepRead, not, s.About)
 	}
 	deeds, known := r.deeds(s.Rules, s.Verb)
 	if !known {
@@ -142,12 +149,88 @@ func (r *routineSteps) may(tool string, args map[string]any) string {
 	if len(deeds) == 0 && s.Rules != screenRules {
 		return not
 	}
+	var classes []string
 	for _, d := range deeds {
-		if !slices.Contains(stepClasses, d.Class) {
+		if !slices.Contains(classes, d.Class) {
+			classes = append(classes, d.Class)
+		}
+	}
+	return r.fits(stepDone, not, classes...)
+}
+
+// fits is what her rules say of a step that is that, for each of CLASSES: "" it may be; NOT when one is none for it, and
+// when her rules have no word for it (a class that is not hers, rules from before they were asked this).
+//
+// It is a word about a class and about no moment, so each is asked once in a run. That is needed, too: a routine that is
+// proposed is read a second time in the middle of her rules' own beat, when they can be asked nothing.
+func (r *routineSteps) fits(way, not string, classes ...string) string {
+	for _, c := range classes {
+		said, err := r.fit(way, c)
+		switch {
+		case err != nil:
+			r.log("routine_not", map[string]any{"step": way, "of": c, "err": err.Error()})
+			return not
+		case said == stepUnsaid:
+			return stepUntold
+		case said == stepBarred:
 			return not
 		}
 	}
 	return ""
+}
+
+// stepSaid: what her rules say of a class; nothing while they are busy.
+type stepSaid int
+
+const (
+	stepUnsaid stepSaid = iota
+	stepFits
+	stepBarred
+)
+
+func (r *routineSteps) fit(way, class string) (stepSaid, error) {
+	key := way + "," + class
+	r.mu.Lock()
+	said := r.said[key]
+	r.mu.Unlock()
+	if said != stepUnsaid {
+		return said, nil
+	}
+	type answer struct {
+		said stepSaid
+		err  error
+	}
+	got := make(chan answer, 1)
+	until := time.Now().Add(stepAsk)
+	go func() { // given up after stepAsk, whatever holds her rules
+		for ; time.Now().Before(until); time.Sleep(stepAgain) {
+			out, err := r.tell("step_of(" + key + ")")
+			if err != nil || out != nil {
+				a := answer{err: err, said: stepBarred}
+				if slices.Contains(out, "step_fits("+key+")") {
+					a.said = stepFits
+				} else if err == nil && !slices.Contains(out, "step_barred("+key+")") {
+					a.err = fmt.Errorf("her rules say nothing of a step: %v", out)
+				}
+				got <- a
+				return
+			}
+		}
+	}()
+	select {
+	case a := <-got:
+		if a.err == nil {
+			r.mu.Lock()
+			if r.said == nil {
+				r.said = map[string]stepSaid{}
+			}
+			r.said[key] = a.said
+			r.mu.Unlock()
+		}
+		return a.said, a.err
+	case <-time.After(stepAsk):
+		return stepUnsaid, nil
+	}
 }
 
 // do is a step at its moment. Its plugin says "sent" or "ok" where a home's card says "done".

@@ -3,11 +3,16 @@ package carcore
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/metis-lang-dev/metis-runtime/pkg/ontolink"
 	"github.com/nina-ai-dev/nina-core/core"
 	"github.com/nina-ai-dev/nina-core/routines"
 	"github.com/nina-ai-dev/nina-core/timers"
@@ -102,7 +107,7 @@ func (p *carPlugins) did() string {
 // and a reminder; and none of the rest, a class nobody thought of and a deed over two kinds of which one is not allowed
 // among them.
 func TestWhichStepsARoutineMayHoldInACar(t *testing.T) {
-	r := &routineSteps{agent: &carPlugins{}, deeds: carDeeds, own: map[string]port.VoiceTool{agendaToolName: {Name: agendaToolName}}}
+	r := &routineSteps{agent: &carPlugins{}, deeds: carDeeds, tell: unwatchedRules, log: func(string, map[string]any) {}, own: map[string]port.VoiceTool{agendaToolName: {Name: agendaToolName}}}
 	for _, tool := range []string{"hvac_set", "radio_play", "screen_show", "feeds_news", "weather_ahead", agendaToolName} {
 		if no := r.may(tool, map[string]any{}); no != "" {
 			t.Errorf("%s is refused: %s", tool, no)
@@ -121,6 +126,107 @@ func TestWhichStepsARoutineMayHoldInACar(t *testing.T) {
 	}
 }
 
+// unwatchedRules stands in for her rules (ontology/policy/unwatched): TestWhatARoutineMayHoldIsHerRules asks the real ones.
+func unwatchedRules(atoms ...string) ([]string, error) {
+	out := []string{}
+	for _, a := range atoms {
+		way, class, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(a, "step_of("), ")"), ",")
+		if class == "product" {
+			return nil, fmt.Errorf("%s is no class of hers", class)
+		}
+		fits := "step_barred("
+		if slices.Contains(unwatchedBefore[way], class) {
+			fits = "step_fits("
+		}
+		out = append(out, fits+way+","+class+")")
+	}
+	return out, nil
+}
+
+// unwatchedBefore: what this host allowed by two lists of its own, before her rules were asked (until 2 January 2027).
+var unwatchedBefore = map[string][]string{
+	stepDone: {"climate", "heating", "cooling", "demisting", "recirculating", "music"},
+	stepRead: {"feed", "weather"},
+}
+
+// HER RULES ALLOW WHAT THE HOST'S LISTS DID, AND NOTHING ELSE: every class she has, both ways; and every tool of every
+// plugin of CAR_PLUGIN_DIRS (installed packages), by what its own rules say that it does. With -v, the table.
+func TestWhatARoutineMayHoldIsHerRules(t *testing.T) {
+	rules := faultRules(t)
+	stateRun(t, rules, startHome(t), func(cb *cabinRun) {
+		b, err := os.ReadFile(filepath.Join(rules, "domains", "ontology", "port", "her.rows"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		classes := strings.Fields("braking cable_lock seat_adjusting lamps") // a car's own, which that file has not
+		for _, m := range regexp.MustCompile(`(?m)^T (?:class|ported) \S+ (?:closed )?(.*)$`).FindAllStringSubmatch(string(b), -1) {
+			classes = append(classes, strings.Fields(m[1])...)
+		}
+		if len(classes) < 100 {
+			t.Fatalf("her classes: %v", classes)
+		}
+		// a class that no port reaches is not compiled into an image: no plugin can bring a deed on it, and her rules say
+		// nothing of it, which is a no (recirculating: the climate's switches are deeds on climate)
+		dirs, _ := filepath.Glob(filepath.Join(rules, "domains", "build", "car.image.v-*", "members", "director"))
+		if len(dirs) != 1 {
+			t.Fatalf("her director: %v", dirs)
+		}
+		dropped, err := ontolink.PrunedOf(dirs[0])
+		if err != nil || len(dropped) == 0 {
+			t.Fatalf("the classes her image dropped: %v %v", dropped, err)
+		}
+		r := cb.c.steps
+		if r == nil {
+			t.Fatal("she keeps no routines in the car")
+		}
+		for _, way := range []string{stepDone, stepRead} {
+			for _, c := range classes {
+				before := slices.Contains(unwatchedBefore[way], c) && !slices.Contains(dropped, c)
+				if now := r.fits(way, "no", c) == ""; now != before {
+					t.Errorf("%s %s: %v, and it was %v", way, c, now, before)
+				}
+			}
+		}
+		if no := r.fits(stepDone, "no", "product"); no != "no" {
+			t.Errorf("a class that is none of hers: %q", no)
+		}
+		packages := os.Getenv("CAR_PLUGIN_DIRS")
+		if packages == "" {
+			return
+		}
+		root := pluginRoot(t, strings.Split(packages, ":")...)
+		loadPlugins(t, cb.c.K, root, &carried{})
+		r.agent = port.New(port.Config{Plugins: []string{root}, Core: cb.c.K})
+		found, _ := port.ReadRecord([]string{root})
+		asked := 0
+		for _, inst := range found {
+			pack, err := port.ReadPack(filepath.Join(inst.Dir, "nina"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tool := range pack.Tools {
+				s, _ := r.step(tool.Name)
+				what, before := "read "+s.About, s.Read && !s.Asked && slices.Contains(unwatchedBefore[stepRead], s.About)
+				if !s.Read {
+					deeds, known := r.deeds(s.Rules, s.Verb)
+					before = known && (len(deeds) > 0 || s.Rules == screenRules) &&
+						!slices.ContainsFunc(deeds, func(d core.PackageDeed) bool { return !slices.Contains(unwatchedBefore[stepDone], d.Class) })
+					what = fmt.Sprint(deeds)
+				}
+				now := r.may(tool.Name, nil) == ""
+				asked++
+				t.Logf("| %s | %s | %v | %v |", tool.Name, what, before, now)
+				if now != before {
+					t.Errorf("%s (%s): %v, and it was %v", tool.Name, what, now, before)
+				}
+			}
+		}
+		if asked < 30 {
+			t.Errorf("only %d tools were asked about", asked)
+		}
+	})
+}
+
 func proposed(steps string, more map[string]any) map[string]any {
 	a := map[string]any{"intent": "PROPOSE", "name": "morning heating", "at": "07:30", "every": "weekdays", "steps": steps}
 	for k, v := range more {
@@ -135,7 +241,7 @@ const heatIt = `[{"card":"hvac_set","zone":"driver","celsius":22},{"card":"hvac_
 // once; listed; changed to another time by the same two turns; off; on by a press; run now, its steps asked of the plugin;
 // there after a restart; forgotten. A step that opens is refused in one plain sentence, and nothing of it is read back.
 func TestInACarARoutineIsKeptRunAndOutlivesARestart(t *testing.T) {
-	home, rules, plugins := startHome(t), []string{shipped(t, true)}, &carPlugins{}
+	home, rules, plugins := startHome(t), []string{faultRules(t)}, &carPlugins{}
 	with := func(f func(c *Car, ask func(args map[string]any) (string, string))) {
 		runningCar(t, home, rules, func(c *Car) {
 			if c.steps == nil || c.K.Routines == nil {
@@ -232,7 +338,7 @@ func TestInACarARoutineIsKeptRunAndOutlivesARestart(t *testing.T) {
 // At its moment a step is a standing call: a deed that its plugin took is done, though it says "sent"; a reading is said to
 // the person; one that a routine may not do any more is not asked; and a plugin's no stays a no.
 func TestAStepAtItsMoment(t *testing.T) {
-	runningCar(t, startHome(t), []string{shipped(t, true)}, func(c *Car) {
+	runningCar(t, startHome(t), []string{faultRules(t)}, func(c *Car) {
 		plugins, said := &carPlugins{}, []string{}
 		c.steps.agent, c.steps.deeds = plugins, carDeeds
 		c.steps.say = func(key, text string) { said = append(said, key+": "+text) }
@@ -262,7 +368,7 @@ func TestAStepAtItsMoment(t *testing.T) {
 
 // A plugin that cannot be asked now is said when the routine is asked for, and nothing is read back.
 func TestARoutineWhosePluginIsAwayIsNotReadBack(t *testing.T) {
-	r := &routineSteps{agent: &carPlugins{away: "Not done: Climate is switched off in this car."}, deeds: carDeeds, log: func(string, map[string]any) {}}
+	r := &routineSteps{agent: &carPlugins{away: "Not done: Climate is switched off in this car."}, deeds: carDeeds, tell: unwatchedRules, log: func(string, map[string]any) {}}
 	called := 0
 	ask := r.ask(func(context.Context, map[string]any) (string, string) { called++; return "done", "" })
 	if st, text := ask(context.Background(), proposed(heatIt, nil)); st != "refused" || !strings.Contains(text, "switched off") || called != 0 {

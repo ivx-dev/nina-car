@@ -11,7 +11,7 @@ import (
 // The page still shows the kept schedule while the voice reads back a
 // revision. Turning on that row cannot accept the unconfirmed revision.
 func TestTurningOnTheDisplayedRoutineDoesNotAcceptASpokenChange(t *testing.T) {
-	runningCar(t, startHome(t), []string{shipped(t, true)}, func(c *Car) {
+	runningCar(t, startHome(t), []string{faultRules(t)}, func(c *Car) {
 		c.steps.agent, c.steps.deeds = &carPlugins{}, carDeeds
 		tool := voiceTools(nil, c.K, c.steps, nil).Funcs["home_routines"]
 		say := func(args map[string]any) {
