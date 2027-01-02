@@ -242,8 +242,26 @@ func (f *carFaults) conclude(ctx context.Context, out ...string) {
 func (f *carFaults) let(out ...string) (say []faultWord, grave bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	goes, grave := f.take(out...)
-	if goes {
+	// Earlier words wait for talk specifically. A new grave word can pass them.
+	held := f.said
+	f.said = nil
+	talk, grave := f.take(out...)
+	current := f.said
+	f.said = held
+	for _, a := range out {
+		p, x := faultAtom(a)
+		if p == "fault_closed" && len(x) == 1 {
+			f.said = slices.DeleteFunc(f.said, func(w faultWord) bool { return w.of == x[0] })
+		}
+	}
+	for _, w := range current {
+		f.said = slices.DeleteFunc(f.said, func(old faultWord) bool { return old.of == w.of })
+	}
+	if grave && !talk {
+		return together(current), true
+	}
+	f.said = append(f.said, current...)
+	if talk {
 		say, f.said = together(f.said), nil
 	}
 	return say, grave
@@ -272,7 +290,7 @@ func (f *carFaults) take(out ...string) (goes, grave bool) {
 	for _, a := range out {
 		switch p, x := faultAtom(a); {
 		case p == "word_goes", p == "word_back":
-			goes, grave = true, grave || x[0] == "grave"
+			goes, grave = goes || x[0] == "talk", grave || x[0] == "grave"
 		case p == "fault_member" && len(x) == 2:
 			if f.groups == nil {
 				f.groups = map[string][]string{}
