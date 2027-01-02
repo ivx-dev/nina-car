@@ -12,9 +12,15 @@ import (
 )
 
 func lookupRead(name, field string, call func(map[string]any) (string, string)) port.VoiceTool {
-	return port.VoiceTool{Name: name, Read: true, Asked: name == "web_search", Description: "Read " + field,
+	v := port.VoiceTool{Name: name, Read: true, Asked: name == "web_search", Description: "Read " + field,
 		Parameters: map[string]any{"type": "object", "properties": map[string]any{field: map[string]any{"type": "string"}}, "required": []any{field}},
 		Call:       func(_ context.Context, a map[string]any) (string, string) { return call(a) }}
+	if v.Asked { // as port/lookup.go reads their manifests
+		v.Seeks = field
+	} else {
+		v.Explains = field
+	}
+	return v
 }
 
 // A scripted provider sees only the tool results. The table fixture includes
@@ -131,10 +137,10 @@ func TestTaskLookupBoundary(t *testing.T) {
 	var sent []string
 	acted := false
 	tools := []tasks.Tool{
-		{Name: "diagnostics_explain", Read: true, Call: func(context.Context, map[string]any) (string, string) {
+		{Name: "car_table", Read: true, Call: func(context.Context, map[string]any) (string, string) {
 			return "ok", `{"explained":true,"fault":{"code":"P0302"},"look_up":"P0302 engine misfire"}`
 		}},
-		{Name: "web_search", Read: true, Call: func(_ context.Context, a map[string]any) (string, string) {
+		{Name: "world_look_up", Read: true, Call: func(_ context.Context, a map[string]any) (string, string) {
 			if len(a) != 1 {
 				t.Error(a)
 			}
@@ -143,7 +149,7 @@ func TestTaskLookupBoundary(t *testing.T) {
 		}},
 		{Name: "home_timers", Call: func(context.Context, map[string]any) (string, string) { acted = true; return "done", "set" }},
 	}
-	bindLookup(tools)
+	bindLookup(tools, []port.VoiceTool{{Name: "car_table", Read: true, Explains: "code"}, {Name: "world_look_up", Read: true, Seeks: "query"}})
 	tools[2].Call(ctx, nil)
 	if !acted {
 		t.Fatal("ordinary task could not act")

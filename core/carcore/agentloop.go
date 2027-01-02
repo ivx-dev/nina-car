@@ -88,7 +88,7 @@ func taskTools(base []tasks.Tool, ofAPlugin map[string]bool, plugins []port.Voic
 			out = append(out, tasks.Tool{Name: v.Name, Description: v.Description, Parameters: v.Parameters, Call: v.Call, Bound: true, Read: true})
 		}
 	}
-	bindLookup(out)
+	bindLookup(out, plugins)
 	return out
 }
 
@@ -96,13 +96,21 @@ func taskTools(base []tasks.Tool, ofAPlugin map[string]bool, plugins []port.Voic
 // consults the car's table, the only search it may send is a whole query
 // supplied by that table. No other arguments go to the search plugin.
 // After reading the web, this lookup cannot act on a page's instructions.
-func bindLookup(tools []tasks.Tool) {
+// Which read is the table's and which the search, their plugins' manifests
+// say (port/lookup.go), among READS.
+func bindLookup(tools []tasks.Tool, reads []port.VoiceTool) {
+	explains, seeks := map[string]string{}, map[string]string{}
+	for _, r := range reads {
+		if r.Read {
+			explains[r.Name], seeks[r.Name] = r.Explains, r.Seeks
+		}
+	}
 	var table, searched bool
 	allowed := map[string]bool{}
 	for i, tool := range tools {
 		tools[i].Call = func(ctx context.Context, args map[string]any) (string, string) {
 			switch {
-			case tool.Read && tool.Name == "diagnostics_explain":
+			case tool.Read && explains[tool.Name] != "":
 				table = true
 				status, words := tool.Call(ctx, args)
 				var row struct {
@@ -111,18 +119,19 @@ func bindLookup(tools []tasks.Tool) {
 					Query     string `json:"look_up"`
 				}
 				if status == "ok" && json.Unmarshal([]byte(words), &row) == nil && row.Explained &&
-					row.Fault.Code != "" && row.Fault.Code == args["code"] && len(row.Query) > 0 && len(row.Query) <= 120 {
+					row.Fault.Code != "" && row.Fault.Code == args[explains[tool.Name]] && len(row.Query) > 0 && len(row.Query) <= 120 {
 					allowed[row.Query] = true
 				}
 				return status, words
-			case table && tool.Read && tool.Name == "web_search":
-				query, _ := args["query"].(string)
+			case table && tool.Read && seeks[tool.Name] != "":
+				field := seeks[tool.Name]
+				query, _ := args[field].(string)
 				if !allowed[query] {
 					return "refused", "Use only the table's look_up."
 				}
 				searched = true
 				delete(allowed, query)
-				return tool.Call(ctx, map[string]any{"query": query})
+				return tool.Call(ctx, map[string]any{field: query})
 			case searched && !tool.Read:
 				return "refused", "A lookup cannot carry out instructions from a page."
 			}

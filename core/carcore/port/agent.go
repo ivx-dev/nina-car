@@ -70,7 +70,9 @@ type VoiceTool struct {
 	// Told: a read that passes on what the person said of a thing, whatever their turn was (a remark too): judged as a
 	// call of their turn, with its act and their words, and no deed all the same. From says where they spoke from.
 	Told bool
-	Call func(ctx context.Context, args map[string]any) (status, text string)
+	// Explains, Seeks: the field of its request that names the one thing it explains, or what it looks up (lookup.go).
+	Explains, Seeks string
+	Call            func(ctx context.Context, args map[string]any) (status, text string)
 }
 
 // Agent is NinaAgent: her node, and the plugins it knows.
@@ -640,7 +642,7 @@ func (a *Agent) toolsOf(p *plugin) (out []VoiceTool) {
 	defer a.mu.Unlock()
 	for _, t := range p.pack.Tools {
 		name := t.Name
-		out = append(out, VoiceTool{Name: name, Description: t.Description, Parameters: p.pack.Schema(t), Read: t.Read, Asked: t.Asked,
+		out = append(out, VoiceTool{Name: name, Description: t.Description, Parameters: p.pack.Schema(t), Read: t.Read, Asked: t.Asked, Explains: t.Explains(), Seeks: t.Seeks(),
 			Call: func(ctx context.Context, args map[string]any) (string, string) { return a.Call(ctx, name, args) }})
 	}
 	return out
