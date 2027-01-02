@@ -119,10 +119,12 @@ func TestTheCardTellsEachChange(t *testing.T) {
 	}()
 	none := func(what string) {
 		t.Helper()
+		// The next receive proves follow finished reading the previous snapshot.
+		events <- nlog.Event{Stream: "sys"}
 		select {
 		case st := <-told:
 			t.Fatalf("%s: told %v", what, st)
-		case <-time.After(100 * time.Millisecond):
+		default:
 		}
 	}
 	next := func(what string) *tm.TimersState {
