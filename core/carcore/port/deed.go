@@ -146,7 +146,7 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 		return "error", fmt.Sprintf("Not done, the call does not fit: %v.", err)
 	}
 	if !t.Read {
-		card, ok := l.card()
+		card, ok := l.card(asker(ctx))
 		if !ok {
 			return "refused", fmt.Sprintf("Not done: the rules of %s are not loaded. Say so.", l.inst.Title)
 		}
@@ -166,6 +166,12 @@ func (l *life) call(ctx context.Context, t *Tool, args map[string]any) (status, 
 	// with no rules asked is then on record, whoever marked it a read
 	began := time.Now()
 	err = l.answer(ctx, t, req, rep)
+	// The transport can have filled the reply before it learns of a
+	// restart. A departed process cannot speak for its replacement.
+	if l.ctx.Err() != nil {
+		proto.Reset(rep)
+		err = errors.New("its process is gone")
+	}
 	l.a.log("read", map[string]any{"plugin": l.inst.Name, "tool": t.Name, "class": t.About, "request": l.message(req.ProtoReflect()), "answer": l.message(rep), "error": says(err), "ms": time.Since(began).Milliseconds()})
 	switch {
 	case errors.Is(err, errNotThere):
@@ -213,8 +219,8 @@ func (l *life) answer(ctx context.Context, t *Tool, req proto.Message, rep *dyna
 	}
 }
 
-func (l *life) card() (tasks.Tool, bool) {
-	for _, t := range l.a.cfg.Core.PackageTools(core.FromVoice) {
+func (l *life) card(from string) (tasks.Tool, bool) {
+	for _, t := range l.a.cfg.Core.PackageTools(from) {
 		if t.Domain == l.inst.Rules() {
 			return t, true
 		}

@@ -96,6 +96,8 @@ type Agent struct {
 
 	spoke    time.Time     // when the person last said something to her (attention.go; under mu)
 	attended chan struct{} // the last attention's end: the next one waits for it (under mu)
+
+	stepping map[string]int // the tools that a routine's step is calling now (step.go; under mu)
 }
 
 // plugin is one of the record. Its tools stay hers while its process is away: a restart changes nothing she was told.

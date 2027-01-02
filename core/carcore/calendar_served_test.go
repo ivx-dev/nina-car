@@ -35,7 +35,7 @@ func TestTheCalendarReachesThePageAsTheCardIsServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 22, 14, 0, 0, 0, cet)
-	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal)
+	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal, nil)
 
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -138,7 +138,7 @@ func TestACarThatStartsBeforeItsNetworkHasItsCalendarWhenItComes(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 22, 14, 0, 0, 0, cet)
-	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal)
+	serveAgenda(ctx, nil, door, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal, nil)
 	cc, err := grpc.NewClient("unix:"+sock, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +215,7 @@ func TestAChangeOfTheNetworkReadsACalendarNotReachedAtOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	now := time.Date(2026, 12, 22, 14, 0, 0, 0, cet)
-	serveAgenda(ctx, nil, nil, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal)
+	serveAgenda(ctx, nil, nil, nil, make(chan nlog.Event), func() time.Time { return now }, func(string, map[string]any) {}, cal, nil)
 	waitFor(t, "her first look", func() bool { return count() == 1 })
 	time.Sleep(100 * time.Millisecond)
 	if n := count(); n != 1 {

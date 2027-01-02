@@ -54,13 +54,13 @@ func TestInACarHerTimersAreSetRingAndOutliveARestart(t *testing.T) {
 	home, rules := startHome(t), []string{shipped(t, true)}
 	runningCar(t, home, rules, func(c *Car) {
 		var names []string
-		for _, d := range voiceTools(nil, c.K, nil).Decls {
+		for _, d := range voiceTools(nil, c.K, nil, nil).Decls {
 			for _, f := range d.FunctionDeclarations {
 				names = append(names, f.Name)
 			}
 		}
 		sort.Strings(names)
-		if got := strings.Join(names, " "); got != "home_timers" {
+		if got := strings.Join(names, " "); got != "home_routines home_timers" {
 			t.Errorf("her own tools for her voice in a car: %s", got)
 		}
 		if c.K.Timers == nil {
@@ -230,7 +230,7 @@ func TestOnAnImageWithoutHerUnitsSheStartsOnHerDirectorAlone(t *testing.T) {
 func TestInACarAReminderByAnOccasionIsRefused(t *testing.T) {
 	home := startHome(t)
 	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
-		timers := voiceTools(nil, c.K, nil).Funcs["home_timers"]
+		timers := voiceTools(nil, c.K, nil, nil).Funcs["home_timers"]
 		if timers == nil {
 			t.Fatal("her voice has no home_timers")
 		}
@@ -263,7 +263,7 @@ func TestInACarAReminderByAnOccasionIsRefused(t *testing.T) {
 func TestInACarATimedReminderIsSentBackToItsVerb(t *testing.T) {
 	home := startHome(t)
 	runningCar(t, home, []string{shipped(t, true)}, func(c *Car) {
-		timers := voiceTools(nil, c.K, nil).Funcs["home_timers"]
+		timers := voiceTools(nil, c.K, nil, nil).Funcs["home_timers"]
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		for _, tc := range []struct {

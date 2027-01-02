@@ -128,6 +128,9 @@ const attendWait = 4 * time.Second
 // attend: a deed of this plugin was taken. It never waits, and the deed's answer does not wait for it.
 func (l *life) attend(t *Tool, args map[string]any) {
 	a := l.a
+	if a.ofAStep(t.Name) { // nobody spoke: what is on the screen stays there
+		return
+	}
 	node, none := l.inst.Attention.of(t.Name, args)
 	if none {
 		a.attention(l.inst.Name, node, t.Name, "the plugin says that this deed brings nothing")

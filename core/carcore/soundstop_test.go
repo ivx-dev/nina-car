@@ -56,7 +56,7 @@ func TestTheCarStopsWhateverPlays(t *testing.T) {
 			cancel()
 			t.Fatal(err)
 		}
-		has := voiceTools(nil, car.K, nil, car.own...).Funcs[soundStopName] != nil
+		has := voiceTools(nil, car.K, nil, nil, car.own...).Funcs[soundStopName] != nil
 		tail := car.D.Cfg.Dialog.Words.StopTail
 		car.Log.Close()
 		cancel()

@@ -138,7 +138,7 @@ func TestHerVoiceHasTheToolWhereTheAgendaIsServedAndTheOptionSaysSo(t *testing.T
 	}
 	defer os.RemoveAll(d)
 	runningWith(t, Options{Home: home, Pages: "unix:" + filepath.Join(d, "pages.sock"), AgendaByVoice: true}, func(c *Car) {
-		call := voiceTools(nil, c.K, nil, c.own...).Funcs[agendaToolName]
+		call := voiceTools(nil, c.K, nil, nil, c.own...).Funcs[agendaToolName]
 		if call == nil {
 			t.Fatalf("her voice has no %s: her own tools %d", agendaToolName, len(c.own))
 		}
@@ -160,7 +160,7 @@ func TestHerVoiceHasTheToolWhereTheAgendaIsServedAndTheOptionSaysSo(t *testing.T
 		if c.pages == nil {
 			t.Fatal("the Agenda is not served: this case shows nothing")
 		}
-		if len(c.own) != 0 || voiceTools(nil, c.K, nil, c.own...).Funcs[agendaToolName] != nil {
+		if len(c.own) != 0 || voiceTools(nil, c.K, nil, nil, c.own...).Funcs[agendaToolName] != nil {
 			t.Errorf("as a car ships her voice has the tool: %d own", len(c.own))
 		}
 	})
@@ -168,7 +168,7 @@ func TestHerVoiceHasTheToolWhereTheAgendaIsServedAndTheOptionSaysSo(t *testing.T
 		t.Errorf("her log on the option, as a car ships: %v", r)
 	}
 	runningWith(t, Options{Home: startHome(t), AgendaByVoice: true}, func(c *Car) { // CONTROL
-		if len(c.own) != 0 || voiceTools(nil, c.K, nil, c.own...).Funcs[agendaToolName] != nil {
+		if len(c.own) != 0 || voiceTools(nil, c.K, nil, nil, c.own...).Funcs[agendaToolName] != nil {
 			t.Errorf("CONTROL: no Agenda served, and her voice has the tool: %d own", len(c.own))
 		}
 	})
