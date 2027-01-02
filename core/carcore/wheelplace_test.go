@@ -272,7 +272,7 @@ func TestAWishOfTheDrivingIsTakenFromTheWheelAlone(t *testing.T) {
 		var out []string
 		var err error
 		wish := car.gate.G.Wrap("wish", func(ctx context.Context, _ map[string]any) map[string]any {
-			out, err = car.K.TellAsked(ctx, "driving_wish(pace_easy)", "helm(assisted)")
+			out, err = car.K.TellAsked(ctx, "driving_wish(lower,driving_pace)", "helm(assisted)")
 			return map[string]any{"status": "done", "text": "told"}
 		})
 		e := map[string]any{"ev": "turn", "turn": 1, "text": "Go slower."}
@@ -287,7 +287,7 @@ func TestAWishOfTheDrivingIsTakenFromTheWheelAlone(t *testing.T) {
 		if r := wish(context.Background(), map[string]any{"act": "request", "evidence": "Go slower"}); r["status"] != "done" || err != nil {
 			t.Fatalf("%s: %v %v", c.name, r, err)
 		}
-		passed, left := slices.Contains(out, "pass_on(pace_easy)"), slices.Contains(out, "for_the_driver(pace_easy)")
+		passed, left := slices.Contains(out, "pass_on(lower,driving_pace)"), slices.Contains(out, "for_the_driver(lower,driving_pace)")
 		if passed != c.passed || left == c.passed {
 			t.Errorf("%s: passed on %v, left for the driver %v: %s", c.name, passed, left, fmt.Sprint(out))
 		}
