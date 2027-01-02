@@ -746,7 +746,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// a question the reply timeout gave up with nothing of hers: the car's words, once, in place of her silence (fsttm-live
 	// Dialogue.NoReply; revisor, 2 January 2027); a note or a reminder keeps its silence
-	d.NoReply = func() string { return noReplyWords }
+	d.NoReply = func(called bool) string {
+		if called { // a deed may be done: asked again, it would be done twice
+			return noReplyCalledWords
+		}
+		return noReplyWords
+	}
 	// why, for her screens (status unreachable_why; revisor, 31 December 2026): "key" while none is placed; else the
 	// dialogue's reading ("network" or "")
 	d.UnreachableWhy = func(error) string {
@@ -893,6 +898,9 @@ const noNetworkWords = "I can't reach the internet right now, so I can't answer 
 // noReplyWords: her mind gave nothing before the reply timeout, to a question somebody waits for (SITL, 2 January 2027:
 // five of 46 turns of a local model, and she stayed silent). English, as the car's screens (ScreenLanguage).
 const noReplyWords = "Sorry, I lost that. Say it again, please."
+
+// noReplyCalledWords: the same, after a tool was called in that turn (revisor, 2 January 2027)
+const noReplyCalledWords = "Sorry, I can't tell you how that went. Please have a look."
 
 // hasKey: the file is there and holds something. Its content goes nowhere.
 func hasKey(path string) bool {
