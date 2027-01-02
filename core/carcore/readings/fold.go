@@ -134,13 +134,18 @@ func (f *Fold) Take(path string, r vss.Reading) []sw.Event {
 		var road state
 		for _, r := range f.t.Road {
 			for _, p := range expand(r.Path, r.At) {
+				// A sign that this car does not have, or has never given, is none of its signs: it would be on no calm road
+				// ever, and what waits for one would wait until it parks. One that was read and is lost counts as not read.
+				if a := f.absent[p]; a == vss.UnknownPath || a == vss.NoValue {
+					continue
+				}
 				f.see(p, r.When, &road.holds, &road.unread, &road.read)
 			}
 		}
 		switch {
 		case road.holds:
 			tell(OfRoad, "", Busy, "", "")
-		case road.unread:
+		case road.unread, !road.read: // nothing is read at all: nobody knows the road
 			tell(OfRoad, "", RoadUnknown, "", "")
 		default:
 			tell(OfRoad, "", Calm, "", "")

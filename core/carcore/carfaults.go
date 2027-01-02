@@ -98,7 +98,9 @@ func (f *carFaults) beat(ctx context.Context) {
 	if begins { // a beat of its own, before what changed on this drive
 		f.owed = append(f.owed, append([]string{"fault_start"}, checks(before)...))
 	}
-	if len(edges) > 0 || len(open) > 0 && len(f.owed) == 0 && (how != f.seen || now.Sub(f.settled) >= faultsAgain) {
+	// When the car or the road changes she is asked with no report open too: her rules may still hold a word of one that is over
+	// ("that is gone"), which waits for a calm road and for a question to go out with.
+	if len(edges) > 0 || len(f.owed) == 0 && (how != f.seen || len(open) > 0 && now.Sub(f.settled) >= faultsAgain) {
 		f.owed = append(f.owed, append(edges, checks(open)...))
 	}
 	if len(edges) > 0 || begins {

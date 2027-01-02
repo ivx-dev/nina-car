@@ -214,6 +214,35 @@ func TestAReadingIsAnEventOnlyWhenWhatItIsChanges(t *testing.T) {
 	if !slices.Equal(road, []string{"road road_unknown", "road calm", "road busy"}) {
 		t.Errorf("the road: %q", road)
 	}
+	// a sign that this car has not, or has never given, is none of its signs; one that was read and is lost is not read, and
+	// with none read nobody knows the road
+	signs := []string{"Vehicle.Body.Lights.DirectionIndicator.Left.IsSignaling", "Vehicle.Body.Lights.DirectionIndicator.Right.IsSignaling",
+		"Vehicle.ADAS.ABS.IsEngaged", "Vehicle.ADAS.EBA.IsEngaged", "Vehicle.ADAS.ESC.IsEngaged", "Vehicle.Body.Windshield.Front.Wiping.Mode"}
+	for _, c := range []struct{ has, eba, want string }{
+		{"no", vss.UnknownPath, "calm"}, {"no value yet", vss.NoValue, "calm"}, {"lost", vss.Stale, RoadUnknown}, {"not let read", vss.Denied, RoadUnknown},
+		{"nothing at all", "all", RoadUnknown},
+	} {
+		f, last := NewFold(table(t)), ""
+		for _, p := range signs {
+			r := yes(false)
+			switch {
+			case c.eba == "all":
+				r = none(vss.NoValue)
+			case strings.Contains(p, "EBA"):
+				r = none(c.eba)
+			case strings.Contains(p, "Wiping"):
+				r = word("SLOW")
+			}
+			for _, s := range told(f.Take(p, r)) {
+				if strings.HasPrefix(s, "road ") {
+					last = strings.TrimPrefix(s, "road ")
+				}
+			}
+		}
+		if last != c.want {
+			t.Errorf("the road with %s emergency brake's sign: %q, want %q", c.has, last, c.want)
+		}
+	}
 	// worked out: fast wipers while the car moves
 	f.Take("Vehicle.IsMoving", yes(true))
 	if got := told(f.Take("Vehicle.Body.Windshield.Front.Wiping.Mode", word("FAST"))); !slices.Contains(got, "surmise spray,outside suspected") {

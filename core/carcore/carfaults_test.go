@@ -268,6 +268,20 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 		t.Run(name, func(t *testing.T) { startFaults(t, rules, startHome(t), at, keep, f) })
 	}
 
+	// What is over is not said on a busy road, and is said when the road turns calm, though nothing is reported any more and
+	// nobody asks anything. CONTROL: on a road that stays busy it is not said.
+	run("gone on a busy road, said when the road turns calm", true, func(r *faultsRun) {
+		r.reports(brakes)
+		r.pass(r.stood(), "Brake pressure low")
+		r.road(true)
+		r.reports()
+		r.pass(2 * r.gone())
+		r.road(false)
+		r.pass(3*time.Second, "no longer reports this: Brake pressure low.")
+		r.road(true)
+		r.road(false)
+		r.pass(3 * time.Second)
+	})
 	run("comes once, comes and goes, worse, gone, back", true, func(r *faultsRun) {
 		r.reports(brakes)
 		r.pass(0) // it has not stood
@@ -510,7 +524,9 @@ func TestWhatIsOverIsSaidAsAWholeSentence(t *testing.T) {
 		f, _ := faultUnit(t)
 		f.explain = func(_ context.Context, code string) (string, string) { return titles[code], "Look at it." }
 		var keys, texts, words []string
-		f.say = func(_, key, text, w string) { keys, texts, words = append(keys, key), append(texts, text), append(words, w) }
+		f.say = func(_, key, text, w string) {
+			keys, texts, words = append(keys, key), append(texts, text), append(words, w)
+		}
 		f.concluded(x.concluded)
 		if len(words) != 1 || words[0] != x.words || keys[0] != x.key {
 			t.Errorf("%s: %q %q, want %q %q", name, keys, words, x.key, x.words)
@@ -537,6 +553,7 @@ func TestABeatHerRulesFailedAtIsToldAgain(t *testing.T) {
 		at, came := time.Unix(1000, 0), 0
 		f.now = func() time.Time { return at }
 		f.car, f.road = func() string { return "driving" }, func() string { return "" }
+		f.seen = "driving " // the car and the road are as they were: no question of their own goes before this one
 		f.state = func(context.Context) ([]byte, error) {
 			return []byte(`{"car":"DIAG_HEARD","fault":[{"code":"A1","part":"sail","origin":"DIAG_CAR"}]}`), nil
 		}
