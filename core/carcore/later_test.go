@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
+	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 )
 
 // laterRig: laters with everything round it a stand-in, and a clock of its own.
@@ -382,6 +384,14 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 	if dir == "" {
 		t.Skip("CAR_CABIN_PLUGIN not set")
 	}
+	pack, err := port.ReadPack(filepath.Join(dir, "nina"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := map[string]*port.Tool{}
+	for _, x := range pack.Tools {
+		tools[x.Name] = x
+	}
 	startCabin(t, false, []string{pluginRoot(t, dir)}, func(cb *cabinRun) {
 		cb.carry.reach = func(string) []string { return []string{"reach(free)"} }
 		cb.sm.say("PARKED")
@@ -393,8 +403,8 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 			out, err := k.Tell(atoms...)
 			t.Logf("told %v: %v %v", atoms, out, err)
 			return out, err
-		}, deedOf: func(_ string, args map[string]any) (string, string, bool) {
-			d, c, ok := k.PackageDeed("cabin_management", "CABIN_OPEN", args)
+		}, deedOf: func(tool string, args map[string]any) (string, string, bool) {
+			d, c, ok := k.PackageDeed("cabin_management", strings.ToUpper(tool), pack.Frame(tools[tool], args)) // as her port asks it (port.Agent.DeedOf)
 			t.Logf("deed %s %s %v", d, c, ok)
 			return d, c, ok
 		}, car: func() string { return state }, arrived: func(context.Context) (bool, bool) { return false, false }, peace: func() time.Time { return time.Time{} },
@@ -402,8 +412,8 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 			log: func(_ string, d map[string]any) { t.Log(d) }, now: func() time.Time { return at }}
 		keep := func() {
 			t.Helper()
-			if st, text := l.keep(context.Background(), map[string]any{"wish": "open my window", "when": whenMoving, "tool": "cabin_management",
-				"arguments": `{"intent":"CABIN_OPEN","opening":"driver's window"}`}); st != "ok" {
+			if st, text := l.keep(context.Background(), map[string]any{"wish": "open my window", "when": whenMoving, "tool": "cabin_open",
+				"arguments": `{"opening":"driver's window"}`}); st != "ok" {
 				t.Fatalf("%s: %s", st, text)
 			}
 		}
@@ -428,6 +438,25 @@ func TestAWishForLaterWithHerRules(t *testing.T) {
 		l.drop(context.Background(), nil)
 		if out, err := k.Tell("later_met(open,window,at_state)"); err != nil || strings.Contains(strings.Join(out, " "), "later_says") {
 			t.Errorf("taken back, and her rules ask: %v %v", out, err)
+		}
+		// A DOOR, wished for while the car drives: kept as a door, and asked once when it is parked. What her rules bar while it
+		// drives is the deed, never the wish.
+		cb.sm.say("DRIVING")
+		state, asked = carstate.Driving, nil
+		if st, text := l.keep(context.Background(), map[string]any{"wish": "open my door", "when": whenParked, "tool": "cabin_open",
+			"arguments": `{"opening":"driver's door"}`}); st != "ok" || len(l.wishes) != 1 || l.wishes[0].class != "door" && pack.Things.Kinds != nil {
+			t.Fatalf("a door: %s: %s %+v", st, text, l.wishes)
+		}
+		step()
+		if len(asked) > 0 {
+			t.Error("a door, asked while the car drives")
+		}
+		cb.sm.say("PARKED")
+		state = carstate.Parked
+		step()
+		step()
+		if len(asked) != 1 || !strings.Contains(asked[0], `call cabin_open with {"opening":"driver's door"}`) {
+			t.Errorf("a door, when it is parked: %q", asked)
 		}
 		if n := cb.carry.count(); n != 0 {
 			t.Errorf("%d deeds by itself", n)

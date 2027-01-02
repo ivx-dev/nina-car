@@ -11,8 +11,8 @@ import (
 // 2026-12-30-night.md; revisor's case A): the Cabin plugin's cabin_open on a door, called as her voice calls it, is
 // asked of her director and carried out with no question before it: one deed, no row of a held question (core/
 // confirm.go). CONTROL: the same while driving is not done, the Cabin's node answering that it is not parked. And
-// what her side does alone with a node that says free while driving, as it is today: carried (D3 turns it over). Seen (2026-12-30, Cabin 0.4.5 from ivx-hvac-plugin main): parked, one deed and no question; driving as
-// the node says, refused; driving with a node that says free, her side carries it as well. CAR_CABIN_PLUGIN: the Cabin plugin's folder, as
+// with a node that says free while driving her own rules bar it, since the plugin says that a door is a door (things:
+// kinds:; until Cabin 0.4.9 all it has were openings, and her side carried this). CAR_CABIN_PLUGIN: the Cabin plugin's folder, as
 // installed, with the doors (Cabin 0.4.2 on), read where it is (a private plugin, never copied here); without it:
 // skipped.
 func TestACarDoorOpensAtOnceWhileParked(t *testing.T) {
@@ -27,10 +27,8 @@ func TestACarDoorOpensAtOnceWhileParked(t *testing.T) {
 	}{
 		{"parked", "PARKED", []string{"reach(free)"}, 1},
 		{"driving, as its node says", "DRIVING", []string{"reach(barred)", "because(ready)"}, 0},
-		// TODAY her side carries it: parked is the node's word alone (it takes it from State Management, and refuses in
-		// its service too). With D3 the plugin names a door's own class and the ontology's car-conditions.yaml bars it
-		// in her director: then this case is 0 (revisor, s-c1be9513, 30 Dec 2026)
-		{"driving, a node that says free", "DRIVING", []string{"reach(free)"}, 1},
+		// her rules bar it whatever its node says (nina-narratives ontology/fields/car-conditions.yaml)
+		{"driving, a node that says free", "DRIVING", []string{"reach(free)"}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			startCabin(t, false, []string{pluginRoot(t, dir)}, func(cb *cabinRun) {
@@ -46,7 +44,7 @@ func TestACarDoorOpensAtOnceWhileParked(t *testing.T) {
 				if card == nil {
 					t.Fatal("the Cabin plugin's card is not hers")
 				}
-				st, text := card(context.Background(), map[string]any{"intent": "CABIN_OPEN", "opening": "driver's door"})
+				st, text := card(context.Background(), map[string]any{"intent": "CABIN_OPEN", "opening": "driver's door", "device": "driver's door"}) // device: as her port's call has it (port/deed.go)
 				time.Sleep(1500 * time.Millisecond)
 				held := len(rows(t, cb.home, "confirm", "held")) + len(rows(t, cb.home, "confirm", "asked"))
 				var all int
