@@ -8,8 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nina-ai-dev/nina-core/core"
-
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/faults"
 )
@@ -46,13 +44,13 @@ type carFaults struct {
 	// explain: one code in the plugin's words ("" not known, or no answer)
 	explain func(ctx context.Context, code string) (title, advice string)
 	tell    func(atoms ...string) ([]string, error) // core.Tell
-	car     func() string                           // carstate's word
-	road    func() string                           // the road's atom as each question has it; "": nobody reads it
-	// asker: who speaks, as her rules are told it with every request (asker_drives, asker_rides or asker_unplaced, asker(R))
-	asker func() []string
-	say   func(level, key, text, words string) // a note of hers
-	log   func(kind string, data map[string]any)
-	now   func() time.Time
+	// asks: a person's turn asks: core.TellAsked, which adds who asks and where they spoke from
+	asks func(ctx context.Context, atoms ...string) ([]string, error)
+	car  func() string                        // carstate's word
+	road func() string                        // the road's atom as each question has it; "": nobody reads it
+	say  func(level, key, text, words string) // a note of hers
+	log  func(kind string, data map[string]any)
+	now  func() time.Time
 
 	telling sync.Mutex // one question and what comes of it at a time
 	owed    [][]string // beats not told yet: the first failed
@@ -145,42 +143,46 @@ func (f *carFaults) codesOf(systems []string) (out []string) {
 
 // ask: one question of the faults' own, with how the car stands. The road comes with every question, where her world
 // reads it; where nothing does, it is not known, which her rules have a word for. telling is held.
-func (f *carFaults) ask(atoms ...string) ([]string, error) {
+func (f *carFaults) ask(atoms ...string) ([]string, error) { return f.tell(f.stands(atoms...)...) }
+
+func (f *carFaults) stands(atoms ...string) []string {
 	atoms = append(slices.Clone(atoms), "car("+f.car()+")")
 	if f.road() == "" {
 		atoms = append(atoms, "road(road_unknown)")
 	}
-	return f.tell(atoms...)
+	return atoms
 }
 
-// asked: a person asks about a system's report. What her rules let her answer is said as any other word of theirs.
-func (f *carFaults) asked(ctx context.Context, system string) error {
-	return f.turn(ctx, system, "fault_ask("+system+")")
-}
-
-// leave: a person says to leave a system's report for this drive. Whose word counts is her rules' (the driver's alone): asker
-// says who speaks.
-func (f *carFaults) leave(ctx context.Context, system string) error {
-	return f.turn(ctx, system, append([]string{"fault_defer_me(" + system + ")"}, f.asker()...)...)
-}
-
-// turn: a beat of a person's words, apart from what the car changes.
-func (f *carFaults) turn(ctx context.Context, system string, atoms ...string) error {
+// turn: a person's words about a system's report, ATOM (car_turn: they ask about it, or leave it for this drive). Whose
+// word counts is her rules'. What they let her say now is the answer, and is said nowhere else; what waits is said later.
+func (f *carFaults) turn(ctx context.Context, system, atom string) (string, error) {
 	f.telling.Lock()
 	defer f.telling.Unlock()
 	f.mu.Lock()
 	open := slices.Contains(f.w.Open(), system)
 	f.mu.Unlock()
-	if open {
-		atoms = append(atoms, checks([]string{system})...)
+	switch {
+	case f.deaf:
+		return "What the car reports cannot be read now. Say so, and nothing else about it.", nil
+	case !open:
+		return "The car reports nothing of that now. That is not a word that all is well.", nil
 	}
-	out, err := f.ask(atoms...)
+	out, err := f.asks(ctx, f.stands(append([]string{atom}, checks([]string{system})...)...)...)
 	if err != nil {
-		f.log("faults", map[string]any{"what": "not told", "atoms": atoms, "err": err.Error()})
-		return err
+		f.log("faults", map[string]any{"what": "not told", "atoms": []string{atom}, "err": err.Error()})
+		return "", err
 	}
-	f.conclude(ctx, out...)
-	return nil
+	if out == nil { // busy: told late, and what they say to it then comes by concluded
+		return turnLate, nil
+	}
+	say, _ := f.let(out...)
+	var text []string
+	for _, w := range say {
+		t, _ := f.words(ctx, w)
+		text = append(text, t)
+		f.log("faults", map[string]any{"what": "answered", "word": w.what, "of": w.of, "kind": w.kind, "drive": w.drive})
+	}
+	return strings.Join(text, " "), nil
 }
 
 // done: a tool of the car was called and answered. Asked for one code in full, the person has the answer from the plugin
@@ -230,16 +232,21 @@ func (f *carFaults) concluded(atoms string) {
 // conclude: what one question concluded. A word is said when moment lets it go (word_goes), at once or when it is given back
 // on a calm road (word_back); until then it waits.
 func (f *carFaults) conclude(ctx context.Context, out ...string) {
-	f.mu.Lock()
-	goes, grave := f.take(out...)
-	var say []faultWord
-	if goes {
-		say, f.said = f.said, nil
-	}
-	f.mu.Unlock()
+	say, grave := f.let(out...)
 	for _, w := range say {
 		f.speak(ctx, w, grave)
 	}
+}
+
+// let: the words that are let go by what was concluded, and whether as a grave one.
+func (f *carFaults) let(out ...string) (say []faultWord, grave bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	goes, grave := f.take(out...)
+	if goes {
+		say, f.said = f.said, nil
+	}
+	return say, grave
 }
 
 // take: the words among what was concluded, kept until they are let go, and whether moment lets one go now, a grave one. mu is
@@ -305,14 +312,21 @@ func (f *carFaults) inFull(ctx context.Context, system string) (title, advice st
 	return title, advice
 }
 
-// speak: a word of her rules in the plugin's words. No code is in it: she has them from the plugin's tools when asked.
+// speak: a word of her rules, said as a note of hers.
 func (f *carFaults) speak(ctx context.Context, w faultWord, grave bool) {
 	level := "important+asleep" // her rules say that it is said now: asleep too, and she stays asleep
 	if grave {
 		level = "urgent"
 	}
+	text, words := f.words(ctx, w)
+	f.say(level, faultNote+" "+w.of, text, words)
+	f.log("faults", map[string]any{"what": "said", "word": w.what, "of": w.of, "kind": w.kind, "drive": w.drive})
+}
+
+// words: a word of her rules in the plugin's words, for her model and for the person to read. No code is in it: she has
+// them from the plugin's tools when asked.
+func (f *carFaults) words(ctx context.Context, w faultWord) (text, words string) {
 	const how = " Tell them now in one or two short sentences, in your words: what it is, and what to do. Add no cause, no comfort and no code, and call nothing for it."
-	text, words := "", ""
 	switch w.what {
 	case "gone":
 		title, _ := f.inFull(ctx, w.of)
@@ -354,8 +368,7 @@ func (f *carFaults) speak(ctx context.Context, w faultWord, grave bool) {
 		}
 		text += how
 	}
-	f.say(level, faultNote+" "+w.of, text, words)
-	f.log("faults", map[string]any{"what": "said", "word": w.what, "of": w.of, "kind": w.kind, "drive": w.drive})
+	return text, words
 }
 
 // sentence: words as a sentence that has its end.
@@ -395,10 +408,6 @@ func explainBy(look func(ctx context.Context, tool string, args map[string]any) 
 		return is.Fault.Title, is.Advice
 	}
 }
-
-// unplacedAsker: who speaks while nothing tells where a voice came from: the owner, from no place (UnsensedSeats). Her rules
-// take the word that leaves a report for this drive from the one at the wheel alone: from here it leaves nothing.
-func unplacedAsker() []string { return []string{"asker_unplaced", "asker(" + core.Owner + ")"} }
 
 // roadOf: the road's atom among her world's readings ("": none).
 func roadOf(readings []string) string {

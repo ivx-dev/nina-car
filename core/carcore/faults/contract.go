@@ -22,7 +22,10 @@ import (
 )
 
 // File is the contract's name beside her ontology in her rules' package (domains/).
-const File = "contracts/car_faults.yaml"
+const File = "contracts/" + Name + ".yaml"
+
+// Name is the contract's own.
+const Name = "car_faults"
 
 // Source is the same file in the repository of her ontology (nina-narratives).
 const Source = "interfaces/car/car_faults.yaml"

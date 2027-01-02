@@ -88,7 +88,7 @@ func TestInACarHerModelIsToldOfHerTimersAndOfNoHome(t *testing.T) {
 			t.Errorf("%s does not name the car's rule engine: %q", x.Function.Name, x.Function.Description)
 		}
 	}
-	if got := strings.Join(names, " "); got != "home_timers home_routines "+peaceTool {
+	if got := strings.Join(names, " "); got != "home_timers home_routines "+peaceTool+" told_of_the_car" { // the last: what the contract car_turn names
 		t.Errorf("the tools her model is sent: %s", got)
 	}
 	// What her core knows by itself is her silent context since she has her voice in a car (the timers set, what is

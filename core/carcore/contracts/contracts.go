@@ -7,6 +7,7 @@ package contracts
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,6 +36,23 @@ type Port struct {
 	Unknown string   // of the family: the word for everything else
 	Order   []string // the whole family: of several things under one key, the first of these that one of them has
 	Moved   string   // CONTRACT/PORT: this is the edge of that port's reading
+	// of a port that a person's words tell (Turn)
+	Means string            // when it is told, for her voice's model
+	Words map[string][]Word // each key's words
+	From  map[string]string // the contract a key's words are the family of, where they are another's
+	Of    string            // CONTRACT/PORT: the reading that is spoken of, with the same keys
+	With  []string          // CONTRACT/PORT: readings told with it, for the same key
+}
+
+// Word is one word of a key, and what it is ("": its name says it).
+type Word struct{ Word, Is string }
+
+// Turn is the contract of what a person's words tell (the one that names a tool): its ports, and what her rules conclude
+// that is for a person to hear, with each one's weight.
+type Turn struct {
+	Tool  string
+	Ports []Port
+	Says  map[string]string
 }
 
 // Set is every contract of a folder.
@@ -42,6 +60,7 @@ type Set struct {
 	ports map[string]Port
 	names []string // in order
 	spans map[string]time.Duration
+	turn  *Turn
 }
 
 var (
@@ -67,7 +86,9 @@ func Read(dir string) (*Set, error) {
 			return nil, err
 		}
 		var c struct {
-			Family string `yaml:"family"`
+			Family string            `yaml:"family"`
+			Tool   string            `yaml:"tool"`
+			Says   map[string]string `yaml:"says"`
 			Ports  map[string]struct {
 				Keys    []string `yaml:"keys"`
 				Gives   string   `yaml:"gives"`
@@ -75,6 +96,10 @@ func Read(dir string) (*Set, error) {
 				Unknown string   `yaml:"unknown"`
 				Order   []string `yaml:"order"`
 				Moved   string   `yaml:"moved"`
+				Means   string   `yaml:"means"`
+				Of      string   `yaml:"of"`
+				With    []string `yaml:"with"`
+				Words   map[string]yaml.Node
 			} `yaml:"ports"`
 			Spans map[string]float64 `yaml:"spans"`
 		}
@@ -86,7 +111,21 @@ func Read(dir string) (*Set, error) {
 			continue
 		}
 		for name, v := range c.Ports {
-			p := Port{Name: c.Family + "/" + name, Keys: v.Keys, Family: v.Family, Unknown: v.Unknown, Order: v.Order}
+			p := Port{Name: c.Family + "/" + name, Keys: v.Keys, Family: v.Family, Unknown: v.Unknown, Order: v.Order, Means: v.Means, Of: v.Of, With: v.With}
+			if c.Tool != "" {
+				p.Words, p.From = map[string][]Word{}, map[string]string{}
+				for key, n := range v.Words {
+					var is map[string]string
+					if n.Kind == yaml.ScalarNode {
+						p.From[key] = n.Value
+					} else if err := n.Decode(&is); err != nil {
+						why = append(why, fmt.Sprintf("%s: the words of %s: %v", p.Name, key, err))
+					}
+					for w, what := range is {
+						p.Words[key] = append(p.Words[key], Word{w, what})
+					}
+				}
+			}
 			if v.Moved != "" {
 				p.Moved = c.Family + "/" + v.Moved
 				if of, is := c.Ports[v.Moved]; !is || !slices.Equal(of.Keys, v.Keys) || len(of.Family) == 0 {
@@ -117,17 +156,71 @@ func Read(dir string) (*Set, error) {
 			s.ports[p.Name] = p
 			s.names = append(s.names, p.Name)
 		}
+		if c.Tool != "" {
+			if s.turn != nil {
+				why = append(why, fmt.Sprintf("%s and %s both name a tool", s.turn.Tool, c.Tool))
+			}
+			s.turn = &Turn{Tool: c.Tool, Says: c.Says}
+			for _, n := range slices.Sorted(maps.Keys(c.Ports)) {
+				s.turn.Ports = append(s.turn.Ports, s.ports[c.Family+"/"+n])
+			}
+		}
 		for name, sec := range c.Spans {
 			s.spans[c.Family+"/"+name] = time.Duration(sec * float64(time.Second))
 		}
 	}
 	slices.Sort(s.names)
+	why = append(why, s.spoken()...)
 	if len(why) > 0 {
 		slices.Sort(why)
 		return nil, fmt.Errorf("%s: %s", dir, strings.Join(why, "; "))
 	}
 	return s, nil
 }
+
+// spoken fills in the words the turn's ports take from other contracts, and says what is wrong with them.
+func (s *Set) spoken() (why []string) {
+	if s.turn == nil {
+		return nil
+	}
+	for i := range s.turn.Ports {
+		p := &s.turn.Ports[i]
+		bad := func(format string, a ...any) { why = append(why, p.Name+": "+fmt.Sprintf(format, a...)) }
+		for key, from := range p.From {
+			for _, w := range s.ports[from].Family {
+				p.Words[key] = append(p.Words[key], Word{Word: w})
+			}
+			p.From[key], _, _ = strings.Cut(from, "/")
+		}
+		for _, key := range p.Keys {
+			if len(p.Words[key]) == 0 {
+				bad("no words for %s", key)
+			}
+			for _, w := range p.Words[key] {
+				if !word.MatchString(w.Word) {
+					bad("%q is no word", w.Word)
+				}
+			}
+			slices.SortFunc(p.Words[key], func(a, b Word) int { return strings.Compare(a.Word, b.Word) })
+		}
+		if len(p.Gives) != 1 || len(p.Keys) == 0 || !slices.Equal(p.Gives[0].Args, p.Keys) || p.Means == "" {
+			bad("one atom of its keys, and what it means")
+		}
+		if of, ok := s.ports[p.Of]; p.Of != "" && (!ok || len(p.Keys) == 0 || !slices.Equal(of.Keys, p.Keys[:len(p.Keys)-1])) {
+			bad("%q is no reading of its keys", p.Of)
+		}
+		for _, n := range p.With {
+			if w, ok := s.ports[n]; !ok || !slices.Equal(w.Keys, p.Keys) || len(w.Family) == 0 {
+				bad("%q is no reading of its keys", n)
+			}
+		}
+		s.ports[p.Name] = *p
+	}
+	return why
+}
+
+// Turn: what a person's words tell, nil: no contract says.
+func (s *Set) Turn() *Turn { return s.turn }
 
 // Port is CONTRACT/PORT.
 func (s *Set) Port(name string) (Port, bool) { p, ok := s.ports[name]; return p, ok }

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
-	"github.com/nina-ai-dev/nina-core/core"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/faults"
@@ -335,12 +335,20 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 		r.reports(brakes)
 		r.pass(r.stood(), "Brake pressure low")
 		ctx := context.Background()
-		if err := r.f.asked(ctx, "braking"); err != nil {
-			t.Fatal(err)
+		turn := func(from, what, system string) string {
+			t.Helper()
+			status, text := r.cb.c.turn.told(dialoguegate.WithFrom(ctx, from), map[string]any{"what": what, "car_system": system})
+			if status != "done" {
+				t.Fatalf("%s %s: %s %s", what, system, status, text)
+			}
+			return text
 		}
-		r.says("The car reports: Brake pressure low.")
-		if err := r.f.asked(ctx, "steering"); err != nil { // control: nothing is open there
-			t.Fatal(err)
+		if got := turn(dialoguegate.FromUnknown, "fault_asked", "braking"); !strings.Contains(got, "Brake pressure low") || !strings.Contains(got, "Advice for it.") {
+			t.Errorf("asked about the brakes: %q", got)
+		}
+		r.says()                                                                                                                          // the answer is the turn's, and is no note beside it
+		if got := turn(dialoguegate.FromUnknown, "fault_asked", "steering"); !strings.HasPrefix(got, "The car reports nothing of that") { // control: nothing is open there
+			t.Errorf("asked about the steering: %q", got)
 		}
 		r.says()
 		// asked through the plugin's tool: the answer is the plugin's, and hers is not said beside it
@@ -357,22 +365,23 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 			r.pass(time.Minute)
 		}
 		drive("Still reported by the car: Brake pressure low.")
-		waits := func(busy bool, want ...string) {
+		waits := func(from string, want ...string) {
 			t.Helper()
 			r.road(true)
 			drive()
-			if busy {
-				if err := r.f.leave(ctx, "braking"); err != nil {
-					t.Fatal(err)
+			if from != "" {
+				left := turn(from, "fault_left", "braking")
+				if wheel := from == dialoguegate.FromWheel; strings.Contains(left, "I will leave it for this drive") != wheel || !wheel && left != turnNothing {
+					t.Errorf("left, said from %s: %q", from, left)
 				}
 			}
 			r.road(false)
 			r.pass(0, want...)
 		}
-		waits(false, "Still reported")
-		waits(true, "Still reported") // who speaks is not known: it leaves nothing
-		r.f.asker = func() []string { return []string{"asker_drives", "asker(" + core.Owner + ")"} }
-		waits(true) // the one at the wheel
+		waits("", "Still reported")
+		waits(dialoguegate.FromUnknown, "Still reported") // who speaks is not known: it leaves nothing
+		waits(dialoguegate.FromElsewhere, "Still reported")
+		waits(dialoguegate.FromWheel)
 		drive("Still reported")
 	})
 

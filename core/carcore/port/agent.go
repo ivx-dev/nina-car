@@ -67,7 +67,10 @@ type VoiceTool struct {
 	Parameters        map[string]any
 	Read              bool // it asks for nothing: no deed (her dialogue gate judges its addressee alone)
 	Asked             bool // a read made only on the person's question or request (Tool.Asked): its act is judged too
-	Call              func(ctx context.Context, args map[string]any) (status, text string)
+	// Told: a read that passes on what the person said of a thing, whatever their turn was (a remark too): judged as a
+	// call of their turn, with its act and their words, and no deed all the same. From says where they spoke from.
+	Told bool
+	Call func(ctx context.Context, args map[string]any) (status, text string)
 }
 
 // Agent is NinaAgent: her node, and the plugins it knows.

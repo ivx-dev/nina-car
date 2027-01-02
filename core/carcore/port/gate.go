@@ -68,6 +68,9 @@ func (x *Gate) beyond(tool string) bool {
 // notOfThePress: what an asked read outside a press's intent tells her voice.
 const notOfThePress = "Not looked up: the button the person pressed does not ask for this. Answer from what you have, and offer it if it would help."
 
+// notSaid: what a told one on a press's turn tells her voice.
+const notSaid = "Nothing was passed on: they pressed a button and said nothing."
+
 // NewGate: a gate that refuses what it does not commit. rec: its claims and verdicts, for her log (stream "gate").
 // noDeed: which calls of a tool that can ask are reads all the same (Core.NoDeed: an intent of one of her own cards
 // that only lists): they take no quote, so the same words may carry a request. A plugin's read never comes that far:
@@ -93,14 +96,20 @@ func (x *Gate) Tool(t VoiceTool) (parameters map[string]any, call dialoguegate.T
 	}
 	gated := x.G.Wrap(t.Name, plain)
 	switch {
+	case t.Read && t.Told: // what was said, by whoever said it: a call of the turn, and no deed
+		x.asked.Store(t.Name, true)
 	case t.Read && t.Asked: // judged as a call of the turn, made only on a question or a request (askedOnly)
 		x.asked.Store(t.Name, true)
 		gated = x.G.Wrap(t.Name, askedOnly(plain))
 	case t.Read:
 		gated = x.G.Addressed(t.Name, plain)
 	}
-	return gateArguments(t.Parameters, !t.Read || t.Asked), func(ctx context.Context, args map[string]any) map[string]any {
-		if (!t.Read || t.Asked) && x.beyond(t.Name) {
+	judged := !t.Read || t.Asked || t.Told
+	return gateArguments(t.Parameters, judged), func(ctx context.Context, args map[string]any) map[string]any {
+		if judged && x.beyond(t.Name) {
+			if t.Told {
+				return map[string]any{"status": "refused", "text": notSaid}
+			}
 			if t.Read {
 				return map[string]any{"status": "refused", "text": notOfThePress}
 			}

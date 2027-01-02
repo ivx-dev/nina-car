@@ -153,15 +153,15 @@ type asks interface {
 	NoteKey(key, level, text string) error
 }
 
-// askAwake: her question about a wish whose time has come. That is long after the last word, and she sleeps by then: a note
+// askAwake: a question of hers that nobody's turn brought (a wish whose time has come), under its key. That is long after the last word, and she sleeps by then: a note
 // below urgent is dropped asleep (the stand of 1 January: the wish was lost without a word). She wakes as if called, asks, and
 // hears the answer without her name. A question is no narration: her narration switched off doesn't hold it (+ask).
 // On a goroutine of its own: waking waits for the dialogue's, which may be waiting for who calls this.
-func askAwake(d asks, text string, failed func(error)) {
+func askAwake(d asks, key, text string, failed func(error)) {
 	go func() {
 		err := d.Do("wake", "")
 		if err == nil {
-			err = d.NoteKey(laterNote, "important+ask", text)
+			err = d.NoteKey(key, "important+ask", text)
 		}
 		if err != nil {
 			failed(err)

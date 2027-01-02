@@ -68,7 +68,7 @@ func TestSheWakesToAskAboutAWishForLater(t *testing.T) {
 		}
 	}
 	wait("the control: a plain note is dropped asleep", func() bool { return count(`"ev":"note_filtered"`) == 1 })
-	askAwake(car.D, "the wish for later", func(err error) { t.Error(err) })
+	askAwake(car.D, laterNote, "the wish for later", func(err error) { t.Error(err) })
 	wait("her question's turn", func() bool { return count(`"ev":"turn"`, `"note":true`) == 1 })
 	wait("her question said", func() bool { return count(`"ev":"reply_done"`) == 1 })
 	if n := count(`"ev":"note_filtered"`); n != 1 {
