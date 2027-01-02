@@ -26,6 +26,7 @@ import (
 	sw "github.com/metis-lang-dev/metis-worlds/libs/semantic-world/go/semworld"
 
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabin"
+	"github.com/nina-ai-dev/nina-car/core/carcore/faults"
 	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 )
 
@@ -185,6 +186,11 @@ func (d *Domain) Take(ev sw.Event) (sw.Out, error) {
 		d.W.Lock()
 		defer d.W.Unlock()
 		return sw.Out{}, d.read(ev)
+	}
+	if ev.Kind == faults.Kind {
+		d.W.Lock()
+		defer d.W.Unlock()
+		return sw.Out{}, d.fault(ev)
 	}
 	if ev.Kind != "settle" {
 		return sw.Out{}, fmt.Errorf("cabin: unknown event kind %q", ev.Kind)

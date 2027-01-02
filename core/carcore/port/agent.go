@@ -672,6 +672,27 @@ func (a *Agent) Look(ctx context.Context, tool string, args map[string]any) (sta
 	return status, text
 }
 
+// StateOf is the state of an installed plugin that runs, as JSON, for her host, which reads it again and again: no row
+// and no line in a log for it. An error: it is not installed, switched off, not running, or did not answer.
+func (a *Agent) StateOf(ctx context.Context, name string) ([]byte, error) {
+	a.mu.Lock()
+	var l *life
+	for _, p := range a.plugins {
+		if p.inst.Name == name && !slices.Contains(a.off, name) {
+			l = p.live
+		}
+	}
+	a.mu.Unlock()
+	if l == nil {
+		return nil, fmt.Errorf("%s does not run", name)
+	}
+	s, err := l.state(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(plain(s, l.pack.said))
+}
+
 // logCall: the call's line. What was asked is named, and written as far as a log may have it (held.go): a place, a
 // person, a number she was told are the person's (held); her answer's words are not written, only how it ended.
 func (a *Agent) logCall(id uint64, plugin, tool string, args map[string]any, status string, took time.Duration) {
