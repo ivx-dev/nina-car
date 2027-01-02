@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 
+	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
 	"gopkg.in/yaml.v3"
 )
@@ -19,12 +20,14 @@ import (
 //
 // THE BOUNDARY WITH THE VOICE SERVICE: her dialogue's "turn" event may carry angleField, a number: the direction the
 // whole utterance came from, in degrees, as the microphone array counts them (any turn of 360 is the same). ABSENT when
-// it is not known, and it must be absent for a typed line, for a note, and for a turn joined from utterances that came
-// from different directions. Without it every turn is of unknown place, as it is with no cabin.wheel_sector.
+// it is not known, for a typed line, for a note, and for a turn joined from utterances that came from different
+// directions. Without it every turn is of unknown place, as it is with no cabin.wheel_sector. Who says it: the car's audio
+// service, asked at an utterance's end (voicefrom; Open).
 //
-// The angle ends here: it is turned into one of three words for her gate, and taken out of every line of her events'
-// file and her process's log (noAngles).
-const angleField = "from_deg"
+// The angle ends here: it is turned into one of three words for her gate. Her dialogue gives it to SubscribePrivate alone,
+// which followTurns has: not to its writers, nor to its other subscribers (her panel and her screens). noAngles is a
+// second guard before every line of her events' file and her process's log.
+const angleField = dialogue.FromField
 
 // wheelSector: the angles that are the wheel's place, from..to as the degrees grow, both counted in (330..30 goes
 // through 0). The zero value: no table.

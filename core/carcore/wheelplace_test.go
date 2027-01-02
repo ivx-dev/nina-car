@@ -6,11 +6,15 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	hf "github.com/nina-ai-dev/nina-car/core/carcore/port/msgs/system/heard_from"
 	"github.com/nina-ai-dev/nina-core/dialoguegate"
+	nlog "github.com/nina-ai-dev/nina-core/log"
 )
 
 // The deployment's table: which directions are the wheel's place, both its angles counted in, through 0 too, any turn
@@ -109,7 +113,9 @@ func TestWhereAVoiceCameFromIsInNoLog(t *testing.T) {
 	for _, values := range []bool{false, true} {
 		var given strings.Builder
 		c, home := inHerCar(t, nil, "[300, 350]", values, &given)
-		turns, done := c.D.Ev.Subscribe()
+		turns, done := c.D.SubscribePrivate()
+		screens, off := c.D.Ev.Subscribe()
+		defer off()
 		defer done()
 		c.D.Ev.Ev("turn", map[string]any{"turn": 7, "text": "Go slower.", angleField: 321.5})
 		heard := map[string]any{}
@@ -118,6 +124,13 @@ func TestWhereAVoiceCameFromIsInNoLog(t *testing.T) {
 		}
 		if heard[angleField] != 321.5 {
 			t.Fatalf("CONTROL: her dialogue's own event: %v", heard)
+		}
+		shown := map[string]any{}
+		for shown["ev"] != "turn" {
+			shown = <-screens
+		}
+		if _, has := shown[angleField]; has || shown["text"] != "Go slower." {
+			t.Errorf("her screens' event: %v", shown)
 		}
 		c.hears(heard)
 		call := c.gate.G.Wrap("slower", func(ctx context.Context, _ map[string]any) map[string]any {
@@ -148,6 +161,82 @@ func TestWhereAVoiceCameFromIsInNoLog(t *testing.T) {
 					t.Errorf("values %v: %s has %s", values, where, no)
 				}
 			}
+		}
+	}
+}
+
+// The second guard: a line that came with an angle all the same is written without it; one that cannot be read is not
+// written; the word in somebody's text is a text.
+func TestALineWithAnAngleIsWrittenWithoutIt(t *testing.T) {
+	for line, want := range map[string]string{
+		`{"ev":"turn","from_deg":321.5,"text":"Go slower."}` + "\n": `{"ev":"turn","text":"Go slower."}` + "\n",
+		`{"ev":"turn","text":"what is from_deg?"}` + "\n":           `{"ev":"turn","text":"what is from_deg?"}` + "\n",
+		`{"ev":"turn","from_deg":321.5,`:                            "",
+		`{"ev":"turn","text":"Go slower."}` + "\n":                  `{"ev":"turn","text":"Go slower."}` + "\n",
+	} {
+		var out strings.Builder
+		if n, err := noAngles(&out).Write([]byte(line)); err != nil || n != len(line) || out.String() != want {
+			t.Errorf("%q is written %q (%d %v)", line, out.String(), n, err)
+		}
+	}
+}
+
+// everyRow: all her log has, of every stream, as it stands there.
+func everyRow(t *testing.T, home string) []string {
+	t.Helper()
+	L, err := nlog.Open(LogPath(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer L.Close()
+	var out []string
+	if err := L.Read(context.Background(), 0, func(e nlog.Event) error {
+		out = append(out, fmt.Sprintf("%s %s", e.Kind, e.Data))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// WITH A TABLE OF THE WHEEL'S PLACE her dialogue asks the car's audio service where a voice came from; her log has that
+// it answers, and no direction. CONTROL: with no table nobody is asked, and her dialogue knows of no direction.
+func TestWithATableTheAudioServiceIsAsked(t *testing.T) {
+	was := askVoice
+	defer func() { askVoice = was }()
+	asked := 0
+	askVoice = func() func(context.Context, uint64, uint64) (*hf.HeardAnswer, error) {
+		return func(_ context.Context, begins, ends uint64) (*hf.HeardAnswer, error) {
+			asked++
+			r := func(before, deg uint32) *hf.HeardReading { return &hf.HeardReading{BeforeMs: before, Degrees: deg} }
+			return &hf.HeardAnswer{Readings: []*hf.HeardReading{r(700, 317), r(450, 319), r(200, 318)}}, nil
+		}
+	}
+	plain, _ := inHerCar(t, nil, "", true, nil)
+	if plain.D.Direction != nil {
+		t.Error("CONTROL: no table, and the dialogue has somebody to ask")
+	}
+	c, home := inHerCar(t, nil, "[300, 350]", true, nil)
+	if c.D.Direction == nil {
+		t.Fatal("a table, and nobody to ask")
+	}
+	for range 2 {
+		deg, ok := c.D.Direction(context.Background(), time.Now().Add(-time.Second), time.Now())
+		if !ok || c.wheel.place(deg) != dialoguegate.FromWheel {
+			t.Errorf("a voice from %v %v", deg, ok)
+		}
+	}
+	c.Log.Close()
+	if r := rows(t, home, "sys", "voice_from"); asked != 2 || len(r) != 1 || !strings.Contains(r[0], `"answers":true`) || !strings.Contains(r[0], `"stand_in":false`) {
+		t.Errorf("asked %d times, her log: %v", asked, r)
+	}
+	all := strings.Join(everyRow(t, home), "\n")
+	if !strings.Contains(all, "voice_from") {
+		t.Fatal("CONTROL: the row is not among all rows")
+	}
+	for _, no := range []string{"317", "318", "319", "320"} {
+		if regexp.MustCompile(`[^0-9.]` + no + `(\.0*)?[^0-9]`).MatchString(all) {
+			t.Errorf("her log has %s", no)
 		}
 	}
 }

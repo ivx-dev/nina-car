@@ -50,6 +50,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
 	"github.com/nina-ai-dev/nina-car/core/carcore/sound"
+	"github.com/nina-ai-dev/nina-car/core/carcore/voicefrom"
 	"github.com/nina-ai-dev/nina-car/core/carcore/vss"
 )
 
@@ -709,6 +710,14 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// a question of hers open (her card's, the held calls it asks for) keeps her awake past AwakeFor until it is
 	// answered or lapses (fsttm-live dialog.Config.Asking): she does not fall asleep over her own question
 	d.Asking = func() bool { return len(k.Asking()) > 0 }
+	// where a voice came from, asked of the car's audio service at an utterance's end (voicefrom), where the unit has a
+	// table of the wheel's place (wheelplace.go). Without one nobody is asked, and no turn has a direction
+	if wheel.set {
+		from := &voicefrom.Asker{Ask: askVoice(), Changed: func(answers, standIn bool) {
+			L.Append(now(), "sys", "voice_from", "", "", map[string]any{"answers": answers, "stand_in": standIn}, 1)
+		}}
+		d.Direction = from.Direction
+	}
 	if o.Audio != "" { // her dialogue plays her voice itself: the sound bubble is its gain, now and at each change
 		d.SetGain(bubbleGain(d.Prefs()))
 		d.OnPrefs = func(p dialogue.Prefs) { d.SetGain(bubbleGain(p)) }
@@ -925,6 +934,9 @@ var askNotices = notices.AskNotices
 // askSeats: who is asked who sits where: the Vehicle Observer. (For her tests alone, as askCar is.)
 var askSeats = cabin.AskObserver
 
+// askVoice: who is asked where a voice came from: the car's audio service. (For her tests alone, as askCar is.)
+var askVoice = voicefrom.AskAudio
+
 // Run starts her panel and her core's beat and runs her dialogue until ctx ends. Her panel is her only door: if it ends
 // while she runs (its socket cannot be listened on, its server stops), she ends too, with its error, rather than run on
 // unreachable (the platform's unit then restarts her, or fails visibly).
@@ -948,7 +960,7 @@ func (c *Car) Run(ctx context.Context) error {
 	events, unsubscribe := c.D.Ev.Subscribe()
 	// Her panel keeps the last "personas" it saw, for a view that comes later, and it starts after Open told who can be
 	// here: told again each time her panel says that it listens.
-	turns, unheard := c.D.Ev.Subscribe()
+	turns, unheard := c.D.SubscribePrivate() // with where a turn's voice came from, which hears ends (wheelplace.go)
 	start("her turns", func() {
 		defer unheard()
 		followTurns(ctx, turns, c.hears, c.gate.G.Spend, c.K.ConfirmSaysTaken, c.D.Context)
