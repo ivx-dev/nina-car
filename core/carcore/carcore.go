@@ -632,6 +632,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 				}
 			}
 			l.promised = &promised{l: l, car: watch.State, log: sysRow, now: time.Now, back: func() { go d.Withdraw(promisedNote) },
+				can: agent.Doable, more: gate.G.GoesOn,
 				note: func(text string) {
 					go func() {
 						awake()

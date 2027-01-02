@@ -28,6 +28,8 @@ import (
 // The host keeps nothing by itself: which tool and which window a wish means is not read from words without doubt. Where her mind
 // named both and left out the `when` alone, the words' occasion is put in, and later_keep's own path decides as ever.
 //
+// A deed asked for now that no call went out for is met by the same note (asked.go).
+//
 // Until such a wish is over, a yes is a yes to it, and no deed now (notNow).
 
 const (
@@ -90,17 +92,20 @@ type promised struct {
 	her  func() []string // her names
 	note func(text string)
 	say  func(sentence string)
-	back func() // the note is taken back
+	back func()                                      // the note is taken back
+	can  func(context.Context) []dialoguegate.Doable // what her tools can do just now (asked.go); nil: not looked at
+	more func(note string) bool                      // their turn goes on with this note (dialoguegate GoesOn)
 	log  func(kind string, data map[string]any)
 	now  func() time.Time
 
-	mu    sync.Mutex
-	all   []*promise
-	turn  int // their turns so far
-	busy  bool
-	words string // the note's, and the host's sentence, while their turns have not come
-	says  string
-	mine  bool // the turn that goes on is of the note
+	mu     sync.Mutex
+	all    []*promise
+	turn   int // their turns so far
+	busy   bool
+	words  string // the note's, and the host's sentence, while their turns have not come
+	says   string
+	mine   bool       // the turn that goes on is of the note
+	latest *askedTurn // theirs, not looked at yet for a deed asked for now
 }
 
 // isNow: what the car does already is not for later.
@@ -118,12 +123,14 @@ func (u *promised) hears(e map[string]any) {
 	case "turn":
 		u.busy, u.mine = true, false
 		note, _ := e["note"].(bool)
+		if note {
+			u.latest = nil // something else is said now
+		}
 		switch {
 		case note && u.words != "" && strings.Contains(text, u.words):
 			u.mine = true
 		case note && u.says != "" && strings.Contains(text, u.says):
 		case note: // something else is spoken of: it may be the question about one that was kept
-			u.drop(func(p *promise) bool { return p.how == keptYes })
 			for _, p := range u.all {
 				p.yes = false
 			}
@@ -132,9 +139,12 @@ func (u *promised) hears(e map[string]any) {
 		}
 	case "reply_done":
 		u.busy = false
+		u.over(said)
 		u.answered(said, u.mine)
 		u.mine = false
-	case "tool": // a routine of it is another way of keeping it
+	case "tool":
+		u.calls(e)
+		// a routine of it is another way of keeping it
 		if e["name"] == routinesTool && routineMade(e) {
 			for _, p := range u.all {
 				if p.turn == u.turn {
@@ -143,7 +153,7 @@ func (u *promised) hears(e map[string]any) {
 			}
 		}
 	case "cut": // in the middle of her words: theirs come, or it was no word
-		u.busy, u.mine = false, false
+		u.busy, u.mine, u.latest = false, false, nil
 		u.wait(promisedAsked)
 	}
 }
@@ -165,6 +175,7 @@ func routineMade(e map[string]any) bool {
 // theirs: a turn of theirs. The lock is held.
 func (u *promised) theirs(words string) {
 	u.turn++
+	u.latest = &askedTurn{words: words}
 	now, yes := u.now(), dialoguegate.Assents(words)
 	var stay []*promise
 	for _, p := range u.all {
@@ -230,6 +241,7 @@ func (u *promised) answered(said string, mine bool) {
 
 // beat: whose time has come: the note, and where it had that, the sentence.
 func (u *promised) beat() {
+	orders := u.notCalled(context.Background())
 	u.mu.Lock()
 	if u.busy {
 		u.mu.Unlock()
@@ -249,6 +261,13 @@ func (u *promised) beat() {
 		}
 	}
 	note, says := noteOf(ask), sentenceOf(tell)
+	if now := askedNote(orders); now != "" {
+		if now = strings.TrimSpace(note + "\n" + now); u.more(now) {
+			note = now
+		} else {
+			orders = nil
+		}
+	}
 	if note != "" {
 		u.words = note
 	}
@@ -258,6 +277,9 @@ func (u *promised) beat() {
 	u.mu.Unlock()
 	for _, p := range ask {
 		u.row("not kept", p)
+	}
+	for _, o := range orders {
+		u.log("asked", map[string]any{"what": "not called", "class": o.Of[0].Class})
 	}
 	if note != "" {
 		u.note(note)

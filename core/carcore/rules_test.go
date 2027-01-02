@@ -2,10 +2,12 @@ package carcore
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -147,9 +149,26 @@ func runningCar(t *testing.T, home string, rules []string, f func(*Car)) {
 	runningWith(t, Options{Home: home, Rules: rules}, f)
 }
 
+// herAddress: her port to the plugins has one address on a machine, and carcore's tests run in several processes at once
+// (ci/shards.sh): a core with plugins waits here until no other test's has it. → to be called when this one has ended.
+func herAddress(t *testing.T) (free func()) {
+	t.Helper()
+	f, err := os.OpenFile(fmt.Sprintf("/tmp/nina-car-tests-address-%d", os.Getuid()), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	return func() { f.Close() }
+}
+
 // runningWith: her car core with these options (its panel's socket is the test's), for two of her beats and f.
 func runningWith(t *testing.T, o Options, f func(*Car)) {
 	t.Helper()
+	if len(o.Plugins) > 0 {
+		defer herAddress(t)()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	d, err := os.MkdirTemp("/tmp", "ncr") // a socket's path is short

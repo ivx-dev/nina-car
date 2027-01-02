@@ -40,6 +40,7 @@ github.com/nina-ai-dev/nina-car/core/carcore TestTheKernelTellsOfANetworkChange 
 
 # The owner's door (s-c1be9513, OWNER-DECISIONS-2026-12-30-night.md): the Cabin plugin is private, so its folder is
 # named by the person who runs the test, and read where it is.
+github.com/nina-ai-dev/nina-car/core/carcore TestADeedAskedForNowWithTheCabinAndHerRules | CAR_CABIN_PLUGIN not set | by hand, whenever core/carcore/asked.go, the Cabin plugin, her director or nina-core's dialoguegate/asked.go moves: go test -tags grpc with CAR_CABIN_PLUGIN, a Cabin folder later than 0.4.9 as installed
 github.com/nina-ai-dev/nina-car/core/carcore TestACarDoorOpensAtOnceWhileParked | CAR_CABIN_PLUGIN not set | by claudia, by hand, whenever the Cabin plugin, her director or core/confirm.go moves: go test -tags grpc with CAR_CABIN_PLUGIN (a Cabin folder with its nina/messages.binpb; passed 30 Dec 2026 on Cabin 0.4.5 and 0.4.6)
 github.com/nina-ai-dev/nina-car/core/carcore TestAWishForLaterWithHerRules | CAR_CABIN_PLUGIN not set | by hand, whenever core/carcore/later.go, her director or the ontology's policy/later moves: go test -tags grpc with CAR_CABIN_PLUGIN, a Cabin folder as installed
 github.com/nina-ai-dev/nina-car/core/carcore TestHerRulesKnowADoorFromAWindow | CAR_CABIN_PLUGIN not set | by hand, whenever the Cabin plugin, her director or nina-core's car state moves: go test -tags grpc with CAR_CABIN_PLUGIN, a Cabin folder later than 0.4.9 as installed

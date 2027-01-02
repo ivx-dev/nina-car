@@ -17,6 +17,7 @@ import (
 	"github.com/nina-ai-dev/fsttm-live/pkg/dialogue"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
+	"github.com/nina-ai-dev/nina-core/dialoguegate"
 )
 
 // standMind is her mind as a stand-in: what it answers to what it is told (the last turn's text, and what its calls of that turn
@@ -62,6 +63,7 @@ func mindServer(t *testing.T, mind standMind, back func(string)) (url string) {
 		if len(results) > 0 {
 			back(results[len(results)-1])
 		}
+		time.Sleep(150 * time.Millisecond) // no mind answers at once: the turn's event reaches her gate before its call
 		msg := map[string]any{"role": "assistant"}
 		if s := mind(told, results); strings.HasPrefix(s, "later_") || strings.HasPrefix(s, "cabin_") {
 			name, args, _ := strings.Cut(s, " ")
@@ -101,16 +103,22 @@ func startPromise(t *testing.T, mind standMind) *promiseRun {
 	}
 	l.now = time.Now
 	l.promised = &promised{l: l, car: func() string { return r.state }, her: func() []string { return []string{"Nina"} }, log: l.log, now: time.Now,
-		back: func() { go r.d.Withdraw(promisedNote) },
+		back: func() { go r.d.Withdraw(promisedNote) }, more: gate.G.GoesOn,
+		can: func(context.Context) []dialoguegate.Doable {
+			return []dialoguegate.Doable{{Tool: "cabin_open", Deed: "open", Class: "window", Thing: "driver's window"}, {Tool: "cabin_open", Deed: "open", Class: "door", Thing: "hood"}}
+		},
 		note: func(text string) { go r.d.NoteKey(promisedNote, "important+ask", text) },
 		say: func(s string) {
 			go r.d.NoteKey(promisedSaid, "important+ask", "Say exactly this sentence to them now, and nothing else: \""+s+"\"")
 		}}
 	gate.G.NotNow = l.promised.notNow
 	all := append(l.tools(), port.VoiceTool{Name: "cabin_open", Description: "opens", Parameters: map[string]any{"type": "object"},
-		Call: func(context.Context, map[string]any) (string, string) {
+		Call: func(ctx context.Context, args map[string]any) (string, string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if args["opening"] == "hood" {
+				return "refused", "Not done: the car has to be parked."
+			}
 			r.done++
 			return "ok", "It is open."
 		}})
@@ -554,8 +562,18 @@ func TestWhatWasPromisedInHerWholeCore(t *testing.T) {
 		if c.gate.G.NotNow == nil || c.later.promised.her()[0] != "Nina" {
 			t.Error("her gate does not ask what is for later, or her name is not known")
 		}
-		if err := c.D.Do("type", "Nina, open my window when we drive off."); err != nil {
-			t.Fatal(err)
+		if c.later.promised.can == nil || c.later.promised.more == nil {
+			t.Error("a deed asked for now is not looked for")
+		}
+		typed := make(chan error, 1) // a dialogue that has ended takes nothing, and says nothing of it
+		go func() { typed <- c.D.Do("type", "Nina, open my window when we drive off.") }()
+		select {
+		case err := <-typed:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("her dialogue takes no words: has she ended? (another core on this machine has her address)")
 		}
 		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 			mu.Lock()
