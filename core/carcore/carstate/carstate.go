@@ -123,6 +123,16 @@ const Never = time.Duration(-1)
 // State: the value her rules read now (Look's).
 func (w *Watch) State() string { return w.Look().State }
 
+// Seen: the value of the source's last word, without asking and without waiting for anybody: unknown once that word is
+// older than Valid, as with Look. Her rules are told it with every deed, asked while her director is held. Run asks
+// every Every, so the word is as a rule no older than that.
+func (w *Watch) Seen() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s, _, _ := w.read()
+	return s
+}
+
 // Look: the value her rules read now. If the source was not asked within Fresh, it is asked first, with a short
 // wait. Then: its last word while that is valid; a word older than Valid, one stamped after now and none at all are
 // unknown.

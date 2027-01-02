@@ -321,7 +321,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
 	}
 	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(),
-		Car: watch.State, CarSource: carstate.SourceSM, Seats: seatsOf(o.LoneSeat),
+		Car: watch.State, CarSeen: watch.Seen, CarSource: carstate.SourceSM, Seats: seatsOf(o.LoneSeat),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
 		NoStandingYes: true,
