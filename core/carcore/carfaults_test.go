@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,15 +23,16 @@ import (
 )
 
 // carfaults_test.go: what the car reports as wrong, through her real rules: nina-narratives' car (R) built here with
-// metisc (METISC), in the shape its personality is installed in, with the contract beside it. The plugin's state is a
+// metisc (METISC), in the shape its personality is installed in, with the contract beside it; without R, the pinned
+// personality as it is installed. The plugin's state is a
 // stand-in's and so are its words; the clock is the test's.
 
 // faultRules: her car's rules as R has them, as an installed personality; and the car's director is theirs for this test.
 func faultRules(t *testing.T) string {
 	t.Helper()
 	R, metisc := os.Getenv("R"), os.Getenv("METISC")
-	if R == "" || metisc == "" || os.Getenv("CAR_PERSONALITY") == "" {
-		t.Skip("R (nina-narratives), METISC or CAR_PERSONALITY not set")
+	if R == "" || metisc == "" {
+		return shipped(t, true) // it has them since its image 850608faefeb
 	}
 	if _, err := os.Stat(filepath.Join(R, faults.Source)); err != nil {
 		t.Skipf("R has no contract of the car's faults: %v", err)
@@ -105,8 +107,10 @@ type faultsRun struct {
 }
 
 // toldLate waits until what was owed is told, as her log has it: the question, and after it an answer.
+// (Late, her core tells how the car stands then, and not what the question said of it.)
 func (r *faultsRun) toldLate(question string) {
 	r.t.Helper()
+	said := regexp.MustCompile(` ?car\(\w+\)`)
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		n, asked := 0, false
 		for _, x := range rows(r.t, r.cb.home, "ontology", "crossing") {
@@ -118,7 +122,7 @@ func (r *faultsRun) toldLate(question string) {
 			if asked && c.From == "director" && !strings.HasPrefix(c.What, "busy") {
 				n++
 			}
-			asked = c.From == "link" && c.What == question
+			asked = c.From == "link" && said.ReplaceAllString(c.What, "") == said.ReplaceAllString(question, "")
 		}
 		if n >= r.owed[question] {
 			return
@@ -442,9 +446,13 @@ func TestWhatTheCarReportsIsToldByHerRules(t *testing.T) {
 // A contract that is not there: she starts without, and says so in her log. (The personality the pin has.)
 func TestNoContractNoFaults(t *testing.T) {
 	home := startHome(t)
-	runningWith(t, Options{Home: home, Rules: []string{shipped(t, true)}, Plugins: []string{t.TempDir()}}, func(c *Car) {
+	rules := shipped(t, true)
+	if err := os.Remove(filepath.Join(rules, "domains", faults.File)); err != nil {
+		t.Fatal(err)
+	}
+	runningWith(t, Options{Home: home, Rules: []string{rules}, Plugins: []string{t.TempDir()}}, func(c *Car) {
 		if c.faults != nil {
-			t.Skip("the pinned personality has the contract")
+			t.Error("faults with no contract of them")
 		}
 	})
 	if len(rows(t, home, "sys", "faults_none")) != 1 {

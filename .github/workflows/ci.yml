@@ -35,11 +35,11 @@ env:
   FSTTM_LIVE_REF: 15d0f9e6be1cf040b245a4c077d7ae1b43d91a1a
   QT_QPA_PLATFORM: offscreen
   # metis-lang's runtime (libmetis_rt, cgo) her core links: nina-core CI's pin
-  PIN_METIS_LANG: ff9f8af65408ac86c07d464e632c35f1d78cc15f
+  PIN_METIS_LANG: 42865afb075bf9dd043899c82e3f6df812c30583
   # her rules as the car's image ships them, the nina-narratives that image is built from (its domains/image.golden;
   # the plugin links its ontology beside it), and Live's, which the car refuses
-  PIN_CAR_PERSONALITY: 92a03ca1c1fd7822982c5fcf5406004bff6f964e
-  PIN_NARRATIVES: 19cd963564a4bf5ac5423ab4bd8f067b5384d46c
+  PIN_CAR_PERSONALITY: 882ac1a271e0ee78210e22b990e345e702a17540
+  PIN_NARRATIVES: becd9f43c01c8947e95cf2ddd9308df8b062f8d6
   PIN_LIVE_PERSONALITY: b1284c20908799ae7b0972356eb8c2f49caf391a
   # Nina Live's persons, the car's too: nina-plugins, its folder personas/ as it is (core/carcore/personas.go)
   PIN_NINA_PLUGINS: 169b1f0f93a3055a06e214272c8911c0de8c84a4

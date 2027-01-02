@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -173,7 +174,12 @@ func TestAThingsKindIsLearnedFromTheState(t *testing.T) {
 		n.mu.Lock()
 		n.sorts["fan"] = c.sort
 		n.mu.Unlock()
-		if got := on(); got != c.want {
+		// a state that was asked for before the fan changed may still come in after: what is learned last is what stands
+		got := on()
+		for end := time.Now().Add(5 * time.Second); got != c.want && time.Now().Before(end); got = on() {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if got != c.want {
 			t.Errorf("the fan as %s: %q, want %q", c.sort, got, c.want)
 		}
 	}
