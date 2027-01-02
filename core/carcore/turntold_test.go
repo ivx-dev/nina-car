@@ -123,6 +123,40 @@ func TestWhatIsConcludedOutsideATurnIsSaidWhenItsWeightMay(t *testing.T) {
 	})
 }
 
+// A PASSENGER SAYS THE DOOR IS AJAR WHILE THE CAR READS IT SHUT AND DRIVES: it is said at once on a busy road, as what it
+// is, who says so and how the car reads it; once, and no question comes after it when the road is calm. CONTROLS: in a
+// parked car the driver is asked; a window down is no danger, and is asked about.
+func TestAPassengersWordOfADangerIsSaidAtOnceAsTheirs(t *testing.T) {
+	stateRun(t, shipped(t, true), startHome(t), func(cb *cabinRun) {
+		notes := cb.notes()
+		calm(cb, true)
+		cb.parked("PARKED", "parked")
+		cb.all(frontDoors, "IsOpen", false)
+		cb.all(rearDoors, "IsOpen", false)
+		cb.quiet()
+		if _, text := cb.says(dialoguegate.FromElsewhere, stands("door", "here", "ajar")); !strings.Contains(text, "I ask the driver") || strings.Contains(text, "passenger says") {
+			t.Errorf("CONTROL: parked: %q", text)
+		}
+		notes(time.Second)
+		cb.parked("DRIVING", "driving")
+		calm(cb, false)
+		_, text := cb.says(dialoguegate.FromElsewhere, stands("door", "beside", "ajar"))
+		if !strings.Contains(text, "Your passenger says") || !strings.Contains(text, "the car reads it") || strings.Contains(text, "ask the driver") {
+			t.Errorf("driving, a busy road: %q", text)
+		}
+		if _, text := cb.says(dialoguegate.FromElsewhere, stands("door", "beside", "ajar")); text != turnNothing {
+			t.Errorf("said again: %q, want nothing new", text)
+		}
+		calm(cb, true)
+		cb.quiet()
+		for _, n := range notes(3 * time.Second) {
+			if strings.Contains(n, "door") {
+				t.Errorf("after it: %q", n)
+			}
+		}
+	})
+}
+
 func calm(cb *cabinRun, is bool) {
 	for _, p := range []string{"Vehicle.Body.Lights.DirectionIndicator.Left.IsSignaling", "Vehicle.Body.Lights.DirectionIndicator.Right.IsSignaling",
 		"Vehicle.ADAS.EBA.IsEngaged", "Vehicle.ADAS.ESC.IsEngaged"} {
