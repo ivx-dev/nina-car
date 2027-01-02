@@ -484,9 +484,9 @@ func TestAWordGoesWhenMomentLetsIt(t *testing.T) {
 	}
 }
 
-// A question her rules fail at is asked again, and given up after some tries; what changed is not lost by one failure.
+// What changed is told until her rules have it, for ten minutes of looks; it is not heaped up meanwhile.
 func TestABeatHerRulesFailedAtIsToldAgain(t *testing.T) {
-	for fails, want := range map[int]int{0: 1, 2: 1, 3: 0, 99: 0} {
+	for fails, want := range map[int]int{0: 1, 2: 1, 99: 1, faultHolds - 1: 1, faultHolds: 0} {
 		f, _ := faultUnit(t)
 		f.w = faults.New(f.c, nil, faults.On, func(sw.Event) {})
 		at, came := time.Unix(1000, 0), 0
@@ -509,7 +509,7 @@ func TestABeatHerRulesFailedAtIsToldAgain(t *testing.T) {
 			}
 			return []string{}, nil
 		}
-		for range 100 {
+		for range faultHolds + 10 {
 			f.beat(context.Background())
 			at = at.Add(time.Second)
 		}

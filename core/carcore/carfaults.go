@@ -28,8 +28,10 @@ const (
 	// faultsAgain: with a report open and nothing changed, her rules are asked again: what holds a calm word back may be
 	// more than the road and how the car stands.
 	faultsAgain = 30 * time.Second
-	// faultTries: a beat her rules failed at is told again, so often
+	// faultTries: a look over the open reports that her rules failed at is asked again so often: the next one says the same.
+	// faultHolds: what changed comes once, and may be "stop": it is told again for ten minutes of looks before it is given up.
 	faultTries = 3
+	faultHolds = 600
 )
 
 // faultBeats: how often the plugin's state is looked at. (A variable for her tests alone: theirs are their own.)
@@ -108,10 +110,16 @@ func (f *carFaults) beat(ctx context.Context) {
 	for len(f.owed) > 0 {
 		out, err := f.ask(f.owed[0]...)
 		if err != nil {
-			if f.tries++; f.tries < faultTries {
+			most := faultTries
+			if slices.ContainsFunc(f.owed[0], func(a string) bool { return !strings.HasPrefix(a, "fault_check(") }) {
+				most = faultHolds
+			}
+			if f.tries++; f.tries == faultTries || f.tries == most {
+				f.log("faults", map[string]any{"what": "not told", "atoms": f.owed[0], "err": err.Error(), "given_up": f.tries == most})
+			}
+			if f.tries < most {
 				return // the next beat
 			}
-			f.log("faults", map[string]any{"what": "not told", "atoms": f.owed[0], "err": err.Error()})
 		}
 		f.owed, f.tries, f.settled = f.owed[1:], 0, now
 		f.conclude(ctx, out...)
