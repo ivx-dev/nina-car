@@ -147,11 +147,7 @@ func startFaults(t *testing.T, rules, home string, at time.Time, keep bool, f fu
 		if c.faults == nil {
 			t.Fatal("nothing of the car's faults: ", rows(t, home, "sys", "faults_none"))
 		}
-		tb, err := readings.Read(filepath.Join(rules, "domains", "ontology", readings.File))
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := &faultsRun{t: t, cb: &cabinRun{t: t, c: c, sm: sm, home: home, f: readings.NewFold(tb)}, f: c.faults, at: at, st: map[string]any{}, out: make(chan string, 64), owed: map[string]int{}}
+		r := &faultsRun{t: t, cb: &cabinRun{t: t, c: c, sm: sm, home: home, f: c.heardOf}, f: c.faults, at: at, st: map[string]any{}, out: make(chan string, 64), owed: map[string]int{}}
 		r.f.now = func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.at }
 		r.f.state = func(context.Context) ([]byte, error) {
 			if r.st == nil {

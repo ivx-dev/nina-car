@@ -170,11 +170,7 @@ func startCabin(t *testing.T, clocked bool, roots []string, f func(cb *cabinRun)
 		for _, r := range roots {
 			t.Logf("plugins loaded: %v", loadPlugins(t, c.K, r, cb.carry))
 		}
-		tb, err := readings.Read(filepath.Join(os.Getenv("CAR_PERSONALITY"), "domains", "ontology", readings.File))
-		if err != nil {
-			t.Fatal(err)
-		}
-		cb.f = readings.NewFold(tb)
+		cb.f = c.heardOf
 		f(cb)
 	})
 }
@@ -183,6 +179,8 @@ func (cb *cabinRun) put(path string, v any) {
 	now := time.Now()
 	r := vss.Reading{Taken: now, Heard: now}
 	switch x := v.(type) {
+	case nil:
+		r.Absent = vss.Stale
 	case float64:
 		r.Value = &kuksa.Value{TypedValue: &kuksa.Value_Float{Float: float32(x)}}
 	case bool:
@@ -192,9 +190,7 @@ func (cb *cabinRun) put(path string, v any) {
 	}
 	for _, ev := range cb.f.Take(path, r) {
 		ev.At = cb.c.K.Cfg.Now()
-		if _, err := cb.c.K.World.Apply(ev); err != nil {
-			cb.t.Fatal(err)
-		}
+		cb.c.reads(ev)
 	}
 }
 

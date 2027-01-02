@@ -35,7 +35,7 @@ func table(t *testing.T) *Table {
 }
 
 // The table is read from its file, and what her world subscribes to is exactly what it names: signals of the
-// catalogue, the 23 the car's token may read, none of the driver's, no seat. Its levels are her core's carriers, one a quality in a sphere.
+// catalogue, the 40 her token is to read, none of the driver's, no seat. Its levels are her core's carriers, one a quality in a sphere.
 // CONTROLS: a table with a path of the driver's, or of a seat, or a level with one edge, is refused.
 func TestTheTableIsReadFromItsFileAndNamesWhatIsRead(t *testing.T) {
 	tb := table(t)
@@ -59,8 +59,8 @@ func TestTheTableIsReadFromItsFileAndNamesWhatIsRead(t *testing.T) {
 			t.Errorf("%s is read", p)
 		}
 	}
-	if len(paths) != 23 { // ivx-image's token reads these 23 (s-c1be9513 car-paths.txt): a change is told there
-		t.Errorf("%d paths, the token's scope is 23: %v", len(paths), paths)
+	if len(paths) != 40 { // the scope of the token ivx-image lays for her has these: a change is told there
+		t.Errorf("%d paths, her token's scope is 40: %v", len(paths), paths)
 	}
 	c := tb.Carriers()
 	if len(c) != len(tb.Levels) || c[0].Reads.Member != Member || c[0].Reads.High[Pred(c[0].Quality, c[0].Sphere)] != High {
@@ -105,7 +105,7 @@ func TestTheTableIsReadAloneAsACarHasIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the table alone: %v", err)
 	}
-	if len(tb.Paths()) != 23 || len(tb.Carriers()) != 3 {
+	if len(tb.Paths()) != 40 || len(tb.Carriers()) != 3 {
 		t.Errorf("the table alone: %d paths, %d carriers", len(tb.Paths()), len(tb.Carriers()))
 	}
 	var there []string

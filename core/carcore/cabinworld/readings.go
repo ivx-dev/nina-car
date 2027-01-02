@@ -29,6 +29,10 @@ func levelVar(key string) string   { return "level:" + key }
 func absentVar(key string) string  { return "absent:" + key }
 func goingVar(key string) string   { return "going:" + key }
 func surmiseVar(key string) string { return "surmise:" + key }
+func stateVar(name string) string  { return "state:" + name } // the last word read, kept through a spell not known
+func unheardVar(name string) string {
+	return "state_unheard:" + name
+}
 
 const roadVar = "road"
 
@@ -117,10 +121,56 @@ func (d *Domain) read(ev sw.Event) error {
 		return set(goingVar(ev.Var), goingValues, ev.Value)
 	case readings.OfRoad:
 		return set(roadVar, roadValues, ev.Value)
+	case readings.OfState:
+		return d.state(ev, set)
 	case readings.OfSurmise:
 		return set(surmiseVar(ev.Var), surmiseValues, ev.Value)
 	}
 	return fmt.Errorf("cabin: a reading of %q", ev.ID)
+}
+
+// state: a group's word. One that is not known leaves the last one read where it is, and says so beside it. Another
+// word than the last one read is news: the port's edges are owed for it (Moved). The world's lock is held.
+func (d *Domain) state(ev sw.Event, set func(name string, values []string, v string) error) error {
+	if d.table == nil {
+		return nil // a table of before, in the log: nothing reads it now
+	}
+	groups := d.table.Groups()
+	i := slices.IndexFunc(groups, func(g readings.Group) bool { return g.Name() == ev.Var })
+	if i < 0 {
+		return nil // the same
+	}
+	g, yesno := groups[i], []string{"yes", "no"}
+	if d.live {
+		d.heard[ev.Var] = true
+	}
+	if ev.Value == g.Port.Unknown {
+		return set(unheardVar(ev.Var), yesno, "yes")
+	}
+	was := ""
+	if v := d.W.Var(Car, stateVar(ev.Var)); v != nil {
+		was, _ = v.Top()
+	}
+	if err := set(stateVar(ev.Var), g.Port.Family, ev.Value); err != nil {
+		return err
+	}
+	if d.live && was != "" && was != ev.Value {
+		for _, e := range g.Edges {
+			if a := e.Atom(g.Key, ""); !contains(d.moved, a) {
+				d.moved = append(d.moved, a)
+			}
+		}
+	}
+	return set(unheardVar(ev.Var), yesno, "no")
+}
+
+// Moved: the edges of the readings that moved since it was last asked, for her director: each is told once.
+func (d *Domain) Moved() []string {
+	d.W.Lock()
+	defer d.W.Unlock()
+	out := d.moved
+	d.moved = nil
+	return out
 }
 
 func contains(values []string, v string) bool {
@@ -169,7 +219,9 @@ func (d *Domain) Sensed() (going []string, levels map[string]string) {
 // Readings: what her world reads of the car now, beside the levels, as her rules name it (nina-core
 // Config.HostReadings): level_by(Q,S,sensed) for a level read, unread(Q,S,why) for one that is not and for each
 // quality no signal reads, going_on(C,S) with at(C,S) while an occurrence goes on and still(C,S) while it does not,
-// road(R), and suspected(C,S) while it is worked out. Nothing for what was never read. No table: none.
+// road(R), the states (each group's one word, its port's unknown until it was heard in this run: a door may have been
+// opened while she was off), and suspected(C,S) while it is worked out. Nothing for the others that were never read. No
+// table: none.
 func (d *Domain) Readings() []string {
 	if d.table == nil {
 		return nil
@@ -212,6 +264,13 @@ func (d *Domain) Readings() []string {
 	}
 	if r := top(roadVar); r != "" {
 		out = append(out, "road("+r+")")
+	}
+	for _, g := range d.table.Groups() {
+		w := g.Port.Unknown
+		if name := g.Name(); d.heard[name] && top(unheardVar(name)) == "no" {
+			w = top(stateVar(name))
+		}
+		out = append(out, g.Port.Atom(g.Key, w))
 	}
 	for _, s := range d.table.Surmise {
 		if key := s.Class + "," + s.Sphere; top(surmiseVar(key)) == readings.Suspected {

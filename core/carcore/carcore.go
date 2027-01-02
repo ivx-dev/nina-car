@@ -43,6 +43,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/cabinworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carstate"
 	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
+	"github.com/nina-ai-dev/nina-car/core/carcore/contracts"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
 	"github.com/nina-ai-dev/nina-car/core/carcore/faults"
@@ -184,12 +185,16 @@ type Car struct {
 	// faults: what the car reports as wrong with itself, told to her rules; nil: no rules, no plugins, or no contract for it
 	faults *carFaults
 	says   *carSays // nil: her world reads nothing of the car
-	D      *dialogue.Dialogue
-	K      *core.Core
-	Log    *nlog.Log
-	opts   Options
-	who    *personaHost
-	port   *port.Agent // nil: no plugins given
+	// what is heard of the car in this run, and what an event of it goes through (carreadings.go); nil: nothing is read
+	heardOf *readings.Fold
+	reads   func(sw.Event)
+	dom     *cabinworld.Domain // her world's domain; nil: no world
+	D       *dialogue.Dialogue
+	K       *core.Core
+	Log     *nlog.Log
+	opts    Options
+	who     *personaHost
+	port    *port.Agent // nil: no plugins given
 	// switched: a plugin was switched off or on, and her prompt is to be given anew
 	switched chan struct{}
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
@@ -370,6 +375,17 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			L.Append(now(), "sys", "readings_none", "", "", map[string]any{"name": rules.Name, "err": err.Error()}, 1)
 		} else {
 			table = t
+			// the states' words, and which is told for several things, are the contracts' (package contracts)
+			if len(t.States) > 0 {
+				set, err := contracts.Read(filepath.Join(rules.Root, "domains", contracts.Dir))
+				if err == nil {
+					err = t.Bind(set)
+				}
+				if err != nil {
+					t.States = nil
+					L.Append(now(), "sys", "readings_none", "", "", map[string]any{"name": rules.Name, "of": "states", "err": err.Error()}, 1)
+				}
+			}
 			conf.Carriers = t.Carriers() // a car has no provides.yaml: these are her only levels
 			// An idea nobody asked for is her own talk. Ask moment before
 			// making a note, even when no plugin can carry the proposal.
@@ -610,8 +626,12 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	// what the car's own sensors say of here and now, a line of her context (carsays.go)
 	var says *carSays
 	var heard *readings.Fold // what is heard of the car in this run, on the link up now (carreadings.go)
+	var reads func(sw.Event) // what it makes, into her world and, where a reading moved, to her rules
 	if table != nil {
 		heard = readings.NewFold(table)
+		if dom := cabinDom.Load(); dom != nil && k.World != nil {
+			reads = takeReadings(k.World.Apply, dom.Moved, k.Tell, sysRow)
+		}
 		says = &carSays{car: watch.State, know: func(line string) { d.Context(carNote, line) }, heard: heard.Heard, madeUp: madeUpCar()}
 	}
 	// whatever plays, stopped through the audio service (soundstop.go), on the connection of her turns: the one of the
@@ -810,12 +830,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		go hearDayNight(ctx, to, look, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	// what her world reads of the car, from the same Databroker (carreadings.go)
-	if to, ok := vss.FromEnv(); ok && table != nil && k.World != nil {
-		go hearReadings(ctx, to, table, heard, func(ev sw.Event) {
-			if _, err := k.World.Apply(ev); err != nil {
-				L.Append(now(), "sys", "reading_refused", "", "", map[string]any{"of": ev.ID, "err": err.Error()}, 1)
-			}
-		}, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
+	if to, ok := vss.FromEnv(); ok && table != nil && reads != nil {
+		go hearReadings(ctx, to, table, heard, reads, func(kind string, data map[string]any) { L.Append(now(), "sys", kind, "", "", data, 1) })
 	}
 	serves := agent != nil && port.Serves(o.Plugins, settingsPageName, settingsPageID)
 	if serves || settingsDoor != nil {
@@ -861,7 +877,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), faults: wrong.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, wheel: wheel, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, steps: steps, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), faults: wrong.Load(), says: says, heardOf: heard, reads: reads, dom: cabinDom.Load(), D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, wheel: wheel, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, steps: steps, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {

@@ -4,6 +4,9 @@
 // occurrence going on, a sign that the road is busy, or a part of what is worked out (surmise), and which qualities
 // no signal reads at all.
 //
+// The states (how the things of a class are at a place) are words of a contract's port: with the contracts they are
+// bound to it (Bind), and without it they are not read.
+//
 // The fold (fold.go) turns the link's readings (vss.Readings: a value with its time, or why there is none) into her
 // world's events, one only when a level, a going on, the road or an absence changes; her world (cabinworld) keeps
 // them and offers the levels to her core's carriers (Carriers) and the rest as her readings.
@@ -22,6 +25,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/nina-ai-dev/nina-core/core"
+
+	"github.com/nina-ai-dev/nina-car/core/carcore/contracts"
 )
 
 // File is the table's name under her ontology.
@@ -38,12 +43,15 @@ type Table struct {
 	Unsensed     []Unsensed `yaml:"unsensed"`
 	Going        []Going    `yaml:"going"`
 	Road         []Road     `yaml:"road"`
+	States       []State    `yaml:"states"`
 	Surmise      []Surmise  `yaml:"surmise"`
 	NeverAnEvent []struct {
 		Path string `yaml:"path"`
 		Why  string `yaml:"why"`
 	} `yaml:"never_an_event"`
 	LeftOut []string `yaml:"left_out"`
+
+	groups []Group // the states, bound
 }
 
 // Level: a quality in a sphere read from one path; at or under the first edge low, at or over the second high,
@@ -85,6 +93,30 @@ type Road struct {
 	At   map[string][]string `yaml:"at"`
 	When When                `yaml:"when"`
 	Why  string              `yaml:"why"`
+}
+
+// State: what each value of a signal says of a thing of a class at a place, in the words of a contract's port.
+type State struct {
+	Port    string              `yaml:"port"` // CONTRACT/PORT
+	Class   string              `yaml:"class"`
+	Sphere  string              `yaml:"sphere"`
+	Path    string              `yaml:"path"`
+	At      map[string][]string `yaml:"at"`
+	Is      map[any]string      `yaml:"is"`      // a value, and the word it is
+	Between string              `yaml:"between"` // of a position: the word for a number between two that Is names
+}
+
+// Group: the things her rules have one word for: a port's, for a class at a place.
+type Group struct {
+	Port  contracts.Port
+	Key   string           // class,sphere
+	Edges []contracts.Port // told when its word moves
+	of    []pathState
+}
+
+type pathState struct {
+	path string
+	row  *State
 }
 
 // Surmise: an occurrence worked out while every one of its conditions holds.
@@ -165,6 +197,80 @@ func Read(path string) (*Table, error) {
 	return &t, nil
 }
 
+// Bind gives the states their ports of SET. A row her host cannot keep to takes all of them away, and says why: a port
+// that is not there, one that has no one word for several things, or a word that the port does not have.
+func (t *Table) Bind(set *contracts.Set) error {
+	t.groups = nil
+	var why []string
+	var groups []Group
+	for i := range t.States {
+		r := &t.States[i]
+		bad := func(format string, a ...any) {
+			why = append(why, fmt.Sprintf("state %s,%s at %q: ", r.Class, r.Sphere, r.Path)+fmt.Sprintf(format, a...))
+		}
+		if r.Class == "" || r.Sphere == "" || r.Path == "" || len(r.Is) == 0 {
+			bad("a class, a sphere, a path and is")
+			continue
+		}
+		p, ok := set.Port(r.Port)
+		if !ok || len(p.Gives) != 1 || len(p.Gives[0].Args) != 3 || len(p.Keys) != 2 || !p.Whole() {
+			bad("%q is no port with one word for a class at a place", r.Port)
+			continue
+		}
+		words := []string{}
+		for _, w := range r.Is {
+			words = append(words, w)
+		}
+		if r.Between != "" {
+			words = append(words, r.Between)
+		}
+		for _, w := range words {
+			if !slices.Contains(p.Family, w) {
+				bad("%q is no word of %s", w, r.Port)
+			}
+		}
+		key := r.Class + "," + r.Sphere
+		at := slices.IndexFunc(groups, func(g Group) bool { return g.Port.Name == r.Port && g.Key == key })
+		if at < 0 {
+			at = len(groups)
+			groups = append(groups, Group{Port: p, Key: key, Edges: set.Edges(r.Port)})
+		}
+		for _, path := range expand(r.Path, r.At) {
+			groups[at].of = append(groups[at].of, pathState{path, r})
+		}
+	}
+	if len(why) > 0 {
+		t.States = nil
+		return fmt.Errorf("the states: %s", strings.Join(why, "; "))
+	}
+	t.groups = groups
+	return nil
+}
+
+// Groups: the states as they are told; none before Bind.
+func (t *Table) Groups() []Group { return t.groups }
+
+// Name is the group's own, in her world and her log.
+func (g Group) Name() string { return g.Port.Name + ":" + g.Key }
+
+// word: what V says of the thing, "" when the row does not say.
+func (r *State) word(v any) string {
+	n, number := v.(float64)
+	below, above := false, false
+	for is, w := range r.Is {
+		if (When{Is: is}).holds(v) {
+			return w
+		}
+		if x, ok := is.(int); ok && number {
+			below, above = below || float64(x) < n, above || float64(x) > n
+		}
+	}
+	if below && above {
+		return r.Between
+	}
+	return ""
+}
+
 func (w When) set() bool { return w.Over != nil || w.Is != nil }
 
 // expand: a path with its parts ({row}, {side}) given every value AT names, in order.
@@ -212,6 +318,9 @@ func (t *Table) Paths() []string {
 	}
 	for _, r := range t.Road {
 		out = append(out, expand(r.Path, r.At)...)
+	}
+	for _, s := range t.States {
+		out = append(out, expand(s.Path, s.At)...)
 	}
 	for _, s := range t.Surmise {
 		for _, c := range s.All {

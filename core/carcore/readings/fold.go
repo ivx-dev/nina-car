@@ -18,6 +18,7 @@ const (
 	OfLevel   = "level"   // Var quality,sphere; Value low, fair, high, or unread with Attrs why
 	OfGoing   = "going"   // Var class,sphere; Value going, still, or unread
 	OfRoad    = "road"    // Value busy, calm, road_unknown
+	OfState   = "state"   // Var the group's name; Value a word of its port's family
 	OfSurmise = "surmise" // Var class,sphere; Value suspected or none
 )
 
@@ -59,7 +60,7 @@ func NewFold(t *Table) *Fold {
 	return &Fold{t: t, vals: map[string]any{}, absent: map[string]string{}, level: map[string]string{}, told: map[string]string{}}
 }
 
-// Take: a reading of PATH; the events of what changed with it, in the table's order (levels, going, road, surmise).
+// Take: a reading of PATH; the events of what changed with it, in the table's order (levels, going, road, states, surmise).
 func (f *Fold) Take(path string, r vss.Reading) []sw.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -143,6 +144,27 @@ func (f *Fold) Take(path string, r vss.Reading) []sw.Event {
 			tell(OfRoad, "", RoadUnknown, "", "")
 		default:
 			tell(OfRoad, "", Calm, "", "")
+		}
+	}
+	// states: a group's word once each of its paths was heard of in this run, a value or why there is none: until then
+	// it would be told as half of it stands. A path this car does not have is none of its things.
+	for _, g := range f.t.groups {
+		var words []string
+		whole := true
+		for _, p := range g.of {
+			v, ok := f.vals[p.path]
+			why, absent := f.absent[p.path]
+			switch {
+			case ok:
+				words = append(words, g.Port.Word(p.row.word(v)))
+			case !absent:
+				whole = false
+			case why != vss.UnknownPath:
+				words = append(words, g.Port.Unknown)
+			}
+		}
+		if whole {
+			tell(OfState, g.Name(), g.Port.One(words), "", "")
 		}
 	}
 	for _, s := range f.t.Surmise {

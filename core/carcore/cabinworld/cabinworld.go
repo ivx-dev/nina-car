@@ -43,6 +43,11 @@ type Domain struct {
 	B     *sw.Board
 	look  func() cabin.Look
 	table *readings.Table // what her world reads of the car (readings.go); nil: nothing
+	// of the states (readings.go), under the world's lock and never in its state: whether she runs (a replay is over),
+	// which were heard since, and the edges not taken yet
+	live  bool
+	heard map[string]bool
+	moved []string
 }
 
 // New is a cabin whose place is read from LOOK (the cabin's fold; nil: never known).
@@ -51,7 +56,7 @@ func New(look func() cabin.Look) *Domain { return NewWith(look, nil) }
 // NewWith is New with what her world reads of the car: TABLE's levels on the board, and its readings (readings.go).
 func NewWith(look func() cabin.Look, table *readings.Table) *Domain {
 	w := sw.New()
-	d := &Domain{W: w, B: sw.NewBoard(w), look: look}
+	d := &Domain{W: w, B: sw.NewBoard(w), look: look, heard: map[string]bool{}}
 	modes := []string{"present", "absent", "quiet"}
 	d.B.Offer(&sw.Port{Name: "place_mode", One: "M",
 		Keys: func() [][]string {
@@ -217,8 +222,12 @@ func (d *Domain) Board() *sw.Board { return d.B }
 // does reaches her through its plugins' parts.
 func (d *Domain) Lines(float64) []sw.Line { return nil }
 
-// Live: live time begins. Nothing here tells a replayed thing from a new one.
-func (d *Domain) Live(float64) {}
+// Live: live time begins: a state read from now on is heard in this run, and one that moved is news.
+func (d *Domain) Live(float64) {
+	d.W.Lock()
+	defer d.W.Unlock()
+	d.live = true
+}
 
 // Hash is a checkpoint: the world's own state (entries, the where document, surprises, the time, her taste, the
 // schedule, the watches). Not the board, and so nothing of a seat.
