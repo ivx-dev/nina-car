@@ -16,6 +16,7 @@ const aContract = `
 family: car_standing
 ports:
   standing_at: {keys: [class, sphere], gives: "stands_at(class, sphere, stands)", family: [opened, closed, ajar, stands_unknown], order: [opened, ajar, stands_unknown, closed], unknown: stands_unknown}
+  condition_of: {keys: [class], gives: "condition_of(class, condition)", family: [sound, defect, condition_unknown], several: alike, unknown: condition_unknown}
 `
 
 const aTable = `
@@ -112,5 +113,41 @@ func TestAStateTheContractHasNoWordForTakesThemAllAway(t *testing.T) {
 	}
 	if tb, err := bound(t, aTable); err != nil || len(tb.Groups()) != 2 || len(tb.Paths()) != 3 { // the control
 		t.Errorf("%v %v", err, tb.Paths())
+	}
+}
+
+// A CLASS WHEREVER ITS THINGS ARE: a row without a place, for a port with no sphere among its keys; a lamp this car has not
+// is left out. CONTROL: the same row with a place is refused.
+func TestTheStateOfAClassAlone(t *testing.T) {
+	const row = "\nstates:\n  - {port: car_standing/condition_of, class: lamps, path: \"{at}.IsDefect\", at: {at: [Low, High, Fog]}, is: {true: defect, false: sound}}\n"
+	tb, err := bound(t, row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, got := NewFold(tb), ""
+	take := func(path string, r vss.Reading) {
+		r.Heard = time.Now()
+		for _, e := range f.Take(path, r) {
+			got = e.Var + "=" + e.Value
+		}
+	}
+	yes := func(b bool) vss.Reading {
+		return vss.Reading{Value: &kuksa.Value{TypedValue: &kuksa.Value_Bool{Bool: b}}}
+	}
+	take("Low.IsDefect", yes(false))
+	take("High.IsDefect", yes(false))
+	if got != "" {
+		t.Errorf("one was not heard of: %s", got)
+	}
+	take("Fog.IsDefect", vss.Reading{Absent: vss.UnknownPath})
+	if got != "car_standing/condition_of:lamps=sound" {
+		t.Errorf("all that are there are sound: %s", got)
+	}
+	take("High.IsDefect", yes(true))
+	if got != "car_standing/condition_of:lamps=condition_unknown" {
+		t.Errorf("they differ: %s", got)
+	}
+	if _, err := bound(t, strings.Replace(row, "class: lamps,", "class: lamps, sphere: here,", 1)); err == nil {
+		t.Error("CONTROL: a place for a port that has none")
 	}
 }

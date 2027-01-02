@@ -120,7 +120,18 @@ func (d *Domain) read(ev sw.Event) error {
 	case readings.OfGoing:
 		return set(goingVar(ev.Var), goingValues, ev.Value)
 	case readings.OfRoad:
-		return set(roadVar, roadValues, ev.Value)
+		if err := set(roadVar, roadValues, ev.Value); err != nil || ev.Value == readings.RoadUnknown {
+			return err
+		}
+		if d.live && d.table != nil {
+			for _, e := range d.table.RoadEdges() {
+				if a := e.Atom("", ""); e.Becomes(d.road, ev.Value) && !contains(d.moved, a) {
+					d.moved = append(d.moved, a)
+				}
+			}
+			d.road = ev.Value
+		}
+		return nil
 	case readings.OfState:
 		return d.state(ev, set)
 	case readings.OfSurmise:
@@ -154,9 +165,9 @@ func (d *Domain) state(ev sw.Event, set func(name string, values []string, v str
 	if err := set(stateVar(ev.Var), g.Port.Family, ev.Value); err != nil {
 		return err
 	}
-	if d.live && was != "" && was != ev.Value {
+	if d.live {
 		for _, e := range g.Edges {
-			if a := e.Atom(g.Key, ""); !contains(d.moved, a) {
+			if a := e.Atom(g.Key, ""); e.Becomes(was, ev.Value) && !contains(d.moved, a) {
 				d.moved = append(d.moved, a)
 			}
 		}

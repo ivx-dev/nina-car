@@ -23,7 +23,7 @@ import (
 const turnNote = "told" // her notes' maker, and the head of their keys
 
 // how each weight is said as a note of hers; any other weight as her own talk is.
-var turnLevel = map[string]string{"grave": "urgent", "guidance": "important"}
+var turnLevel = map[string]string{"grave": "urgent", "guidance": "urgent"}
 
 type turnTold struct {
 	c   *contracts.Turn
@@ -37,6 +37,7 @@ type turnTold struct {
 	note     func(level, key, text string)
 	question func(key, text string) // a question of hers: she listens for the answer
 	back     func(atom string)      // a word is given back: for who else waits
+	stop     func() error           // her voice stops, in the middle of what she says
 	log      func(kind string, data map[string]any)
 
 	one sync.Mutex // one turn's telling at a time
@@ -47,6 +48,7 @@ type turnTold struct {
 	waiting map[string][]turnWord // by weight: concluded, and not let go yet
 	queue   []turnEvent
 	wake    chan struct{}
+	broke   bool // her talk was broken off, and is not offered back yet
 }
 
 // turnWord: something for a person to hear: what was concluded (its name), and the sentence.
@@ -57,6 +59,7 @@ type turnEvent struct {
 	weight string
 	word   *turnWord
 	back   bool
+	stop   bool // her own talk is broken off
 }
 
 func newTurnTold(set *contracts.Set) *turnTold {
@@ -83,6 +86,8 @@ func (t *turnTold) concluded(made []string, sentence string) {
 			t.queue = append(t.queue, turnEvent{weight: weight, word: &turnWord{name, sentence}})
 		case name == "word_waits" && t.turn != nil:
 			t.waits = sentence
+		case name == "break_off":
+			t.queue = append(t.queue, turnEvent{stop: true})
 		case name == "word_goes", name == "word_back":
 			t.queue = append(t.queue, turnEvent{weight: args[0], back: name == "word_back"})
 		}
@@ -116,12 +121,27 @@ func (t *turnTold) beat() {
 		}
 		ev := t.queue[0]
 		t.queue = t.queue[1:]
+		if ev.stop {
+			t.broke = true
+			t.mu.Unlock()
+			if err := t.stop(); err != nil {
+				t.log("turn_told", map[string]any{"what": "not broken off", "err": err.Error()})
+			}
+			continue
+		}
 		if ev.word == nil {
+			offer := ev.back && ev.weight == "talk" && t.broke
+			if offer {
+				t.broke = false
+			}
 			gone := t.waiting[ev.weight]
 			delete(t.waiting, ev.weight)
 			t.mu.Unlock()
 			for _, w := range gone {
 				t.say(ev.weight, w)
+			}
+			if offer {
+				t.note("important", turnNote+" go on", goOn)
 			}
 			if ev.back {
 				t.back("word_back(" + ev.weight + ")")
@@ -152,6 +172,10 @@ func (t *turnTold) say(weight string, w turnWord) {
 	}
 	t.note(level, key, "Your rules say: \""+w.sentence+"\" Tell them so now in one short sentence. Add nothing of your own, and call nothing for it.")
 }
+
+// goOn: what was broken off for the road is offered back, once.
+const goOn = "You stopped in the middle of what you were telling them, because the road asked for the driver's attention. It is calm again. " +
+	"Ask in one short sentence whether you shall go on. Do not go on by yourself."
 
 const (
 	turnNothing = "It was passed on, and your rules conclude nothing from it: change nothing, promise nothing."

@@ -35,7 +35,10 @@ type Port struct {
 	Family  []string // the words its last argument is one of; none: the atom is there or not
 	Unknown string   // of the family: the word for everything else
 	Order   []string // the whole family: of several things under one key, the first of these that one of them has
+	Alike   bool     // ... and without an order: their word where every one of them has the same, else its unknown
 	Moved   string   // CONTRACT/PORT: this is the edge of that port's reading
+	ToldFor []string // the keys it is told for with every question
+	To      []string // ... when its word becomes one of these; none: any other word
 	// of a port that a person's words tell (Turn)
 	Means string            // when it is told, for her voice's model
 	Words map[string][]Word // each key's words
@@ -95,7 +98,10 @@ func Read(dir string) (*Set, error) {
 				Family  []string `yaml:"family"`
 				Unknown string   `yaml:"unknown"`
 				Order   []string `yaml:"order"`
+				Several string   `yaml:"several"`
 				Moved   string   `yaml:"moved"`
+				To      []string `yaml:"to"`
+				ToldFor []string `yaml:"told_for"`
 				Means   string   `yaml:"means"`
 				Of      string   `yaml:"of"`
 				With    []string `yaml:"with"`
@@ -111,7 +117,7 @@ func Read(dir string) (*Set, error) {
 			continue
 		}
 		for name, v := range c.Ports {
-			p := Port{Name: c.Family + "/" + name, Keys: v.Keys, Family: v.Family, Unknown: v.Unknown, Order: v.Order, Means: v.Means, Of: v.Of, With: v.With}
+			p := Port{Name: c.Family + "/" + name, Keys: v.Keys, Family: v.Family, Unknown: v.Unknown, Order: v.Order, Alike: v.Several == "alike", To: v.To, ToldFor: v.ToldFor, Means: v.Means, Of: v.Of, With: v.With}
 			if c.Tool != "" {
 				p.Words, p.From = map[string][]Word{}, map[string]string{}
 				for key, n := range v.Words {
@@ -130,6 +136,8 @@ func Read(dir string) (*Set, error) {
 				p.Moved = c.Family + "/" + v.Moved
 				if of, is := c.Ports[v.Moved]; !is || !slices.Equal(of.Keys, v.Keys) || len(of.Family) == 0 {
 					why = append(why, fmt.Sprintf("%s is the edge of %q, which is no reading with its keys", p.Name, v.Moved))
+				} else if slices.ContainsFunc(v.To, func(w string) bool { return !slices.Contains(of.Family, w) || w == of.Unknown }) {
+					why = append(why, fmt.Sprintf("%s: %v are not words that %q becomes", p.Name, v.To, v.Moved))
 				}
 			}
 			for _, m := range atom.FindAllStringSubmatch(v.Gives, -1) {
@@ -138,6 +146,9 @@ func Read(dir string) (*Set, error) {
 					g.Args = append(g.Args, strings.TrimSpace(a))
 				}
 				p.Gives = append(p.Gives, g)
+			}
+			if word.MatchString(v.Gives) { // an atom that says it all by its name
+				p.Gives = []Gives{{Pred: v.Gives}}
 			}
 			for _, w := range v.Family {
 				if !word.MatchString(w) {
@@ -236,6 +247,11 @@ func (s *Set) Edges(name string) []Port {
 	return out
 }
 
+// Becomes: is it told when the reading is W now, and was WAS the last time it was known ("": never)?
+func (p Port) Becomes(was, w string) bool {
+	return was != "" && was != w && (len(p.To) == 0 || slices.Contains(p.To, w))
+}
+
 // Gives: the atom PRED as a port gives it, and whether one does.
 func (s *Set) Gives(pred string) (p Port, g Gives, ok bool) {
 	for _, n := range s.names {
@@ -261,6 +277,12 @@ func (p Port) Word(w string) string {
 
 // One: of the words that the things under one key have, the one that is told: the first of the order; none: unknown.
 func (p Port) One(words []string) string {
+	if p.Alike {
+		if len(words) == 0 || slices.ContainsFunc(words, func(w string) bool { return w != words[0] }) {
+			return p.Unknown
+		}
+		return p.Word(words[0])
+	}
 	for _, o := range p.Order {
 		for _, w := range words {
 			if p.Word(w) == o {
@@ -271,8 +293,11 @@ func (p Port) One(words []string) string {
 	return p.Unknown
 }
 
-// Whole: does the order have every word of the family? Only such a port has one word for several things.
+// Whole: has it one word for several things: an order with every word of the family, or the word they all have?
 func (p Port) Whole() bool {
+	if p.Alike {
+		return len(p.Order) == 0
+	}
 	a, b := slices.Clone(p.Order), slices.Clone(p.Family)
 	slices.Sort(a)
 	slices.Sort(b)
@@ -281,7 +306,12 @@ func (p Port) Whole() bool {
 
 // Atom: the port's one atom for KEY (its keys' words, with commas between) and W, a word of its family.
 func (p Port) Atom(key, w string) string {
-	if len(p.Family) == 0 {
+	switch {
+	case len(p.Family) > 0 && key == "":
+		return p.Gives[0].Pred + "(" + p.Word(w) + ")"
+	case len(p.Family) == 0 && key == "":
+		return p.Gives[0].Pred
+	case len(p.Family) == 0:
 		return p.Gives[0].Pred + "(" + key + ")"
 	}
 	return p.Gives[0].Pred + "(" + key + "," + p.Word(w) + ")"

@@ -48,6 +48,7 @@ type Domain struct {
 	live  bool
 	heard map[string]bool
 	moved []string
+	road  string // the road as it was last known ("": never), its unknown left out
 }
 
 // New is a cabin whose place is read from LOOK (the cabin's fold; nil: never known).
@@ -227,6 +228,11 @@ func (d *Domain) Live(float64) {
 	d.W.Lock()
 	defer d.W.Unlock()
 	d.live = true
+	if v := d.W.Var(Car, roadVar); v != nil {
+		if r, _ := v.Top(); r != readings.RoadUnknown {
+			d.road = r
+		}
+	}
 }
 
 // Hash is a checkpoint: the world's own state (entries, the where document, surprises, the time, her taste, the

@@ -52,6 +52,7 @@ type Table struct {
 	LeftOut []string `yaml:"left_out"`
 
 	groups []Group // the states, bound
+	road   []contracts.Port
 }
 
 // Level: a quality in a sphere read from one path; at or under the first edge low, at or over the second high,
@@ -109,7 +110,7 @@ type State struct {
 // Group: the things her rules have one word for: a port's, for a class at a place.
 type Group struct {
 	Port  contracts.Port
-	Key   string           // class,sphere
+	Key   string           // class,sphere, or a class alone
 	Edges []contracts.Port // told when its word moves
 	of    []pathState
 }
@@ -201,6 +202,10 @@ func Read(path string) (*Table, error) {
 // that is not there, one that has no one word for several things, or a word that the port does not have.
 func (t *Table) Bind(set *contracts.Set) error {
 	t.groups = nil
+	t.road = nil
+	if p, ok := set.Port(roadPort); ok && len(p.Keys) == 0 { // what the road's rows make (road)
+		t.road = set.Edges(p.Name)
+	}
 	var why []string
 	var groups []Group
 	for i := range t.States {
@@ -208,13 +213,13 @@ func (t *Table) Bind(set *contracts.Set) error {
 		bad := func(format string, a ...any) {
 			why = append(why, fmt.Sprintf("state %s,%s at %q: ", r.Class, r.Sphere, r.Path)+fmt.Sprintf(format, a...))
 		}
-		if r.Class == "" || r.Sphere == "" || r.Path == "" || len(r.Is) == 0 {
-			bad("a class, a sphere, a path and is")
+		if r.Class == "" || r.Path == "" || len(r.Is) == 0 {
+			bad("a class, a path and is")
 			continue
 		}
 		p, ok := set.Port(r.Port)
-		if !ok || len(p.Gives) != 1 || len(p.Gives[0].Args) != 3 || len(p.Keys) != 2 || !p.Whole() {
-			bad("%q is no port with one word for a class at a place", r.Port)
+		if !ok || len(p.Gives) != 1 || len(p.Gives[0].Args) != len(p.Keys)+1 || !p.Whole() || !slices.Equal(p.Keys, r.keys()) {
+			bad("%q is no port with one word for a class at a place, or for a class where the row has no place", r.Port)
 			continue
 		}
 		words := []string{}
@@ -229,7 +234,7 @@ func (t *Table) Bind(set *contracts.Set) error {
 				bad("%q is no word of %s", w, r.Port)
 			}
 		}
-		key := r.Class + "," + r.Sphere
+		key := strings.TrimSuffix(r.Class+","+r.Sphere, ",")
 		at := slices.IndexFunc(groups, func(g Group) bool { return g.Port.Name == r.Port && g.Key == key })
 		if at < 0 {
 			at = len(groups)
@@ -246,6 +251,20 @@ func (t *Table) Bind(set *contracts.Set) error {
 	t.groups = groups
 	return nil
 }
+
+// roadPort is the contract's port that the table's road is the reading of.
+const roadPort = "car_moment/road"
+
+// keys: what a port must be told by to have this row's word.
+func (r *State) keys() []string {
+	if r.Sphere == "" {
+		return []string{"class"}
+	}
+	return []string{"class", "sphere"}
+}
+
+// RoadEdges: what is told when the road becomes another; none before Bind.
+func (t *Table) RoadEdges() []contracts.Port { return t.road }
 
 // Groups: the states as they are told; none before Bind.
 func (t *Table) Groups() []Group { return t.groups }

@@ -281,3 +281,39 @@ func TestARefusedPathIsAloneWithoutAValue(t *testing.T) {
 		}
 	}
 }
+
+// HOW THE LAMPS OUTSIDE ARE, told with every question, once: a word only where it is true of each of them, so of whichever
+// was meant. What her rules make of it is the scenes' (nina-narratives V03-C03-S01): the class is one that only a plugin's
+// port brings, and with none of the lamps' installed her director here has no rule about it.
+func TestHowTheLampsAreIsToldWhereItIsTrueOfEachOne(t *testing.T) {
+	stateRun(t, shipped(t, true), startHome(t), func(cb *cabinRun) {
+		lamps := []string{"Backup", "Beam.High", "Beam.Low", "Brake", "DirectionIndicator.Left", "DirectionIndicator.Right", "Fog.Front", "Fog.Rear",
+			"Hazard", "LicensePlate", "Parking", "Running"}
+		for i, l := range lamps {
+			lamps[i] = "Vehicle.Body.Lights." + l + ".IsDefect"
+		}
+		told := func(when, want string) {
+			t.Helper()
+			var got []string
+			for _, a := range cb.c.K.Cfg.HostReadings() {
+				if strings.HasPrefix(a, "condition_of(") {
+					got = append(got, a)
+				}
+			}
+			if !slices.Equal(got, []string{"condition_of(exterior_lighting," + want + ")"}) {
+				t.Errorf("%s: %q, want %s alone", when, got, want)
+			}
+		}
+		told("nothing heard yet", "condition_unknown")
+		for _, p := range lamps {
+			cb.put(p, false)
+		}
+		told("all sound", "sound")
+		cb.put(lamps[3], true)
+		told("one of them is not", "condition_unknown")
+		for _, p := range lamps {
+			cb.put(p, true)
+		}
+		told("none is", "defect")
+	})
+}

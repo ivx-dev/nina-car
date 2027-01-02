@@ -184,6 +184,7 @@ type Car struct {
 	later *laters // nil: no rules, or no plugins
 	// faults: what the car reports as wrong with itself, told to her rules; nil: no rules, no plugins, or no contract for it
 	faults *carFaults
+	talk   *herTalk
 	turn   *turnTold // what a person's words tell her rules; nil: no contract of it
 	says   *carSays  // nil: her world reads nothing of the car
 	// what is heard of the car in this run, and what an event of it goes through (carreadings.go); nil: nothing is read
@@ -359,6 +360,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	composed := rules.Image != "" && shipsUnits(rules.Root)
 	var table *readings.Table                      // what her world reads of the car (nil: nothing)
 	var cabinDom atomic.Pointer[cabinworld.Domain] // her world's domain, once made
+	herself := &herTalk{}                          // whether she is heard saying what may wait (hertalk.go)
 	var turn *turnTold                             // what a person's words tell her rules (turntold.go; nil: no contract of it)
 	if composed {
 		mapPath, err := cabinCatalog(conf.Root, rules.Root)
@@ -375,6 +377,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		// what her rules may be told, and in which atoms: her world's contracts, installed with them (package contracts)
 		set, contractsErr := contracts.Read(filepath.Join(rules.Root, "domains", contracts.Dir))
 		if contractsErr == nil {
+			conf.TurnReadings = whoIsThere(set, fold.Look, o.LoneSeat)
+			herself.port, _ = set.Port(talkPort)
 			turn = newTurnTold(set) // what a person's words tell (turntold.go)
 		}
 		if turn != nil {
@@ -391,8 +395,8 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			L.Append(now(), "sys", "readings_none", "", "", map[string]any{"name": rules.Name, "err": err.Error()}, 1)
 		} else {
 			table = t
-			// the states' words, and which is told for several things, are the contracts'
-			if len(t.States) > 0 {
+			// the states' words, which is told for several things, and the road's edge are the contracts'
+			if contractsErr == nil || len(t.States) > 0 {
 				err := contractsErr
 				if err == nil {
 					err = t.Bind(set)
@@ -416,7 +420,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 			conf.HostReadings = func() []string {
 				if d := cabinDom.Load(); d != nil {
-					return d.Readings()
+					return append(d.Readings(), herself.reading()...)
 				}
 				return nil
 			}
@@ -645,6 +649,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			return table != nil && slices.ContainsFunc(table.Groups(), func(g readings.Group) bool { return g.Port.Name == port && g.Key == key })
 		}
 		turn.note = func(level, key, text string) { k.View.SayKey(turnNote, level, key, text, "") }
+		turn.stop = func() error { return d.Do("stop", "") }
 		turn.question = func(key, text string) {
 			askAwake(d, key, text, func(err error) { sysRow("turn_told", map[string]any{"what": "not asked", "err": err.Error()}) })
 		}
@@ -768,6 +773,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// a question of hers open (her card's, the held calls it asks for) keeps her awake past AwakeFor until it is
 	// answered or lapses (fsttm-live dialog.Config.Asking): she does not fall asleep over her own question
+	herself.heard.Store(func() bool { return d.Status().Speaking })
 	d.Asking = func() bool { return len(k.Asking()) > 0 }
 	// where a voice came from, asked of the car's audio service at an utterance's end (voicefrom), where the unit has a
 	// table of the wheel's place (wheelplace.go). Without one nobody is asked, and no turn has a direction
@@ -916,7 +922,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), faults: wrong.Load(), turn: turn, says: says, heardOf: heard, reads: reads, dom: cabinDom.Load(), D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, wheel: wheel, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, steps: steps, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), faults: wrong.Load(), turn: turn, talk: herself, says: says, heardOf: heard, reads: reads, dom: cabinDom.Load(), D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, wheel: wheel, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, steps: steps, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -1367,6 +1373,7 @@ func seatsOf(loneSeat bool) *core.Seats {
 func (c *Car) hears(e map[string]any) {
 	e = c.wheel.placed(e)
 	c.gate.Observe(e)
+	c.talk.hears(e)
 	if c.port != nil {
 		c.port.Heard(e) // when they spoke, for what her deeds bring onto the screen
 	}
