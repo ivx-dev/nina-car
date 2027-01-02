@@ -101,6 +101,24 @@ func (t *turnTold) concluded(made []string, sentence string) {
 	}
 }
 
+// A queued STOP belonged to the previous utterance. A new request also
+// supersedes the offer, while a warning still leaves it owed.
+func (t *turnTold) began(e map[string]any) {
+	if t == nil || e["ev"] != "turn" {
+		return
+	}
+	text, _ := e["text"].(string)
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.queue = slices.DeleteFunc(t.queue, func(ev turnEvent) bool { return ev.stop })
+	if note, _ := e["note"].(bool); !note {
+		t.broke, t.offers = false, false
+	}
+}
+
 // run says what was concluded outside a turn. What a word's own telling concludes comes by concluded again.
 func (t *turnTold) run(ctx context.Context) {
 	for {

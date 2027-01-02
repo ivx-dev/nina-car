@@ -1407,6 +1407,7 @@ func seatsOf(loneSeat bool) *core.Seats {
 func (c *Car) hears(e map[string]any) {
 	e = c.wheel.placed(e)
 	c.gate.Observe(e)
+	c.turn.began(e)
 	c.talk.hears(e)
 	if c.later != nil {
 		c.later.promised.hears(e)

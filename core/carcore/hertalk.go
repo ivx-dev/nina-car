@@ -37,11 +37,14 @@ func (h *herTalk) hears(e map[string]any) {
 
 // stops: her talk is broken off, by STOP; what is being said already of what broke it off is not.
 func (h *herTalk) stops(stop func() error) error {
-	if h.urgent.Load() {
+	if h.urgent.Load() || h.broken.Swap(true) {
 		return nil
 	}
-	h.broken.Store(true)
-	return stop()
+	if err := stop(); err != nil {
+		h.broken.Store(false)
+		return err
+	}
+	return nil
 }
 
 // reading: the atom, or nothing.
