@@ -127,3 +127,28 @@ func TestAStepWaitsForItsPlugin(t *testing.T) {
 		t.Errorf("asked %d times", n.made("RadioPlay"))
 	}
 }
+
+// A standing call can still be waiting for its effect when the driver
+// asks for the opposite. Only the newer call can own the next reading.
+func TestDriverOvertakesARunningRoutine(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		n := &fakeNode{phase: "RADIO_STOPPED", after: "RADIO_STARTING"}
+		l, h := radioLife(t, n)
+		if st, text := l.a.DoStep(context.Background(), "radio_play", map[string]any{"station": "jazz"}, time.Second, func() string { return "" }); st != "sent" {
+			t.Fatal(st, text)
+		}
+		want, stops := `"status":"confirmed"`, 0
+		if stop {
+			if st, text := l.a.Call(context.Background(), "radio_stop", nil); st != "done" {
+				t.Fatal(st, text)
+			}
+			want, stops = `"status":"unknown"`, 1
+		} else {
+			n.set("RADIO_PLAYING", "")
+			l.look()
+		}
+		if got := h.settled(t, time.Second); !strings.Contains(got, want) || n.made("RadioPlay") != 1 || n.made("RadioStop") != stops || h.aloud() != "" {
+			t.Errorf("driver stopped %v: settlement %s, plays %d stops %d, said %q", stop, got, n.made("RadioPlay"), n.made("RadioStop"), h.aloud())
+		}
+	}
+}
