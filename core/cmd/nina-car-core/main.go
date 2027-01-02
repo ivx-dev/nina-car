@@ -50,6 +50,7 @@ func main() {
 	toNotices := flag.Bool("notices", false, "what she had to tell and her voice did not say goes to the car's notices (the notices plugin's node); without it, to nobody")
 	logAge := flag.Duration("log-age", 0, "her log's history older than this goes, at her start and once a day (what was asked of her and what she answered is in it); 0: 720h, thirty days; negative: no bound by age")
 	logRows := flag.Int64("log-rows", 0, "her log's history beyond its newest this many rows goes; 0: 200000; negative: no bound by number")
+	rulesKeep := flag.Bool("rules-keep", false, "what her director keeps between two questions (its keeps.yaml) is kept, and rebuilt from her log at a start; not given: a question keeps nothing")
 	logValues := flag.Bool("log-values", false, "her logs have what a plugin was asked and answered, but for places and secrets (held), and what was said: for a test unit whose data are invented (the emulator); not given (the Pi, any car): a value is held unless its declared type is harmless, and what was said is held")
 	flag.String("tipc", "", "her port's address, as Theia's supervisor passes it (read by Theia's runtime)")
 	flag.Parse()
@@ -84,7 +85,7 @@ func main() {
 		}
 	}
 	car, err := carcore.Open(ctx, carcore.Options{Home: *home, Grpc: *grpcAddr, Pages: *pagesAddr, PagesGroup: *pagesGroup, Personas: roots, Rules: rules, Plugins: plugins, BenchJudges: benchJudges(), BenchHold: benchHold(),
-		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, BargeMargin: *bargeMargin, ArrayState: *arrayState, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, LoneSeat: *loneSeat})
+		Sound: *hears, WakeModels: *wakeModels, AudioPort: *audioPort, AudioCapture: *audioCapture, Duplex: *duplex, MicSource: *micSource, MicChannels: *micChannels, MicSpeech: *micSpeech, MicRef: *micRef, MicFloor: *micFloor, BargeMargin: *bargeMargin, ArrayState: *arrayState, Audio: *audioFile, MicTail: *micTail, QuestionPage: *questionPage, PanelGroup: *panelGroup, Temperament: *temperament, AgendaByVoice: *agendaByVoice, SentWait: *sentWait, LogAge: *logAge, LogRows: *logRows, LogValues: *logValues, Notices: *toNotices, LoneSeat: *loneSeat, RulesKeep: *rulesKeep})
 	if err != nil {
 		log.Fatal(err)
 	}

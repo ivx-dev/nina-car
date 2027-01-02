@@ -43,6 +43,7 @@ import (
 	"github.com/nina-ai-dev/nina-car/core/carcore/carworld"
 	"github.com/nina-ai-dev/nina-car/core/carcore/director"
 	"github.com/nina-ai-dev/nina-car/core/carcore/discreet"
+	"github.com/nina-ai-dev/nina-car/core/carcore/faults"
 	"github.com/nina-ai-dev/nina-car/core/carcore/notices"
 	"github.com/nina-ai-dev/nina-car/core/carcore/port"
 	"github.com/nina-ai-dev/nina-car/core/carcore/readings"
@@ -166,19 +167,25 @@ type Options struct {
 	// (port.Config.LogValues), and her events' file what was said. Not given (the Pi, any car): every value held that is
 	// not harmless by its type, and of the conversation the lengths alone.
 	LogValues bool
+	// RulesKeep: what her director keeps between two questions is what its keeps.yaml names, and is rebuilt from her log
+	// at a start (nina-core core.Config.RulesKeep). Not given: a question keeps nothing, and of the car's faults
+	// (carfaults.go) only what can be said at once is ever said.
+	RulesKeep bool
 }
 
 // Car is her composed core.
 type Car struct {
-	quiet *peace   // nil: no rules
-	later *laters  // nil: no rules, or no plugins
-	says  *carSays // nil: her world reads nothing of the car
-	D     *dialogue.Dialogue
-	K     *core.Core
-	Log   *nlog.Log
-	opts  Options
-	who   *personaHost
-	port  *port.Agent // nil: no plugins given
+	quiet *peace  // nil: no rules
+	later *laters // nil: no rules, or no plugins
+	// faults: what the car reports as wrong with itself, told to her rules; nil: no rules, no plugins, or no contract for it
+	faults *carFaults
+	says   *carSays // nil: her world reads nothing of the car
+	D      *dialogue.Dialogue
+	K      *core.Core
+	Log    *nlog.Log
+	opts   Options
+	who    *personaHost
+	port   *port.Agent // nil: no plugins given
 	// switched: a plugin was switched off or on, and her prompt is to be given anew
 	switched chan struct{}
 	own      []port.VoiceTool // her voice's tools that are this process's own (what is coming)
@@ -316,7 +323,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 		told = &notices.Publisher{Wire: askNotices(), Now: now,
 			Log: func(kind string, d map[string]any) { L.Append(now(), "sys", kind, fmt.Sprint(d["id"]), "", d, 1) }}
 	}
-	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(),
+	conf := core.Config{Log: L, NoHome: true, Root: CatalogPath(o.Home), Temperament: temperament, SentWait: o.sentWait(), RulesKeep: o.RulesKeep,
 		Car: watch.State, CarSource: carstate.SourceSM, Seats: seatsOf(o.LoneSeat),
 		// A question is answered yes or no in the car, for this deed and this moment: no standing yes, tapped or
 		// said, until the owner rules whose role a touch and a turn carry (today every one is the owner's).
@@ -378,9 +385,13 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 	}
 	// what they wished for later on this trip (later.go), made with her port below
 	var later atomic.Pointer[laters]
+	var wrong atomic.Pointer[carFaults] // the car's faults (carfaults.go), made there too
 	conf.Late = func(atom string) {
 		if l := later.Load(); l != nil {
 			l.concluded(atom)
+		}
+		if f := wrong.Load(); f != nil {
+			f.concluded(atom)
 		}
 	}
 	if told != nil {
@@ -482,6 +493,9 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 				if l := later.Load(); l != nil {
 					l.done(tool, args)
 				}
+				if f := wrong.Load(); f != nil {
+					f.done(tool, args)
+				}
 			},
 			Switched: func() {
 				select {
@@ -550,6 +564,20 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 				know: func(line string) { d.Context(laterNote, line) }, log: sysRow, now: time.Now}
 			later.Store(l)
 			own = append(own, l.tools()...)
+			// what the car reports as wrong with itself: the contract beside her ontology, in her rules' package
+			if c, err := faults.Read(filepath.Join(filepath.Dir(conf.Ontology), faults.File)); err != nil {
+				sysRow("faults_none", map[string]any{"name": rules.Name, "err": err.Error()})
+			} else if dom := cabinDom.Load(); dom != nil && k.World != nil {
+				kept, drive := dom.Faults()
+				wrong.Store(&carFaults{c: c, w: faults.New(c, kept, drive, func(ev sw.Event) {
+					if _, err := k.World.Apply(ev); err != nil {
+						sysRow("faults", map[string]any{"what": "not kept", "of": ev.ID, "err": err.Error()})
+					}
+				}), state: func(ctx context.Context) ([]byte, error) { return agent.StateOf(ctx, faultPlugin) }, explain: explainBy(agent.Look),
+					tell: k.Tell, car: watch.State, road: func() string { return roadOf(dom.Readings()) }, asker: unplacedAsker,
+					say: func(level, key, text, words string) { k.View.SayKey(faultNote, level, key, text, words) }, log: sysRow, now: time.Now})
+				sysRow("faults_on", map[string]any{"systems": len(c.Family), "stands": c.Stands.String(), "absent": c.Absent.String(), "keeps": o.RulesKeep})
+			}
 		}
 	}
 	// what the car's own sensors say of here and now, a line of her context (carsays.go)
@@ -773,7 +801,7 @@ func Open(ctx context.Context, o Options) (*Car, error) {
 			}
 		}
 	}
-	car := &Car{quiet: quiet, later: later.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
+	car := &Car{quiet: quiet, later: later.Load(), faults: wrong.Load(), says: says, D: d, K: k, Log: L, net: net, opts: o, out: out, who: who, port: agent, switched: switched, gate: gate, car: watch, seats: seats, world: world, pages: settingsDoor, own: own, told: told, deafFor: deafFor, board: board, shipped: shipped, setLevels: d.SetLevels, runDialogue: d.Run}
 	if o.Sound && o.Audio == "" {
 		record, play := sound.PipeWire()
 		if o.MicSource != "" {
@@ -935,6 +963,9 @@ func (c *Car) Run(ctx context.Context) error {
 	}
 	if c.later != nil {
 		start("what waits for later", func() { c.later.run(ctx, 2*time.Second) })
+	}
+	if c.faults != nil {
+		start("what the car reports as wrong", func() { c.faults.run(ctx, faultBeats) })
 	}
 	if c.says != nil {
 		start("what the car reads", func() { c.says.run(ctx, 2*time.Second) })

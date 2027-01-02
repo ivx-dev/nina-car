@@ -77,6 +77,9 @@ so she asks for it before her first word, and the music goes down while she spea
 - While a plugin sounds, she sleeps after each reply, and her name comes before each request: a song's words are not the
   person's.
 - `-panel-group` opens her panel's socket to her group (0660), for a view that runs as another user.
+- `-rules-keep` (off as a car ships): what her director keeps between two questions (its `keeps.yaml`) is kept, and rebuilt
+  from her log at a start. What the car reports as wrong with itself (`carcore/carfaults.go`) needs it: without, only what may
+  be said at once is ever said, and nothing waits for a calm road, for the car to stand or for the next drive.
 - `-heard-from-lone-seat` (off as a car ships): when exactly one seat is taken (the Vehicle Observer answers and every
   seat is known), a spoken turn is heard from that seat and has its role: driver owner, front seat member, rear seat
   guest. Two taken, nobody, a seat not known: as without it, every spoken word is the owner's. Turning it on in a car

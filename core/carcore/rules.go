@@ -55,10 +55,14 @@ func resolved(p string) string {
 
 func now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 
+// carDirector: what the car's director is. (A variable for her tests alone, as askCar is: one of rules that are newer than the
+// pin is built from their own sources.)
+var carDirector = director.Embedded
+
 // selectRules judges the plugins in roots and says so in her log: rules_refused for each refused (name and reasons),
 // rules_accepted for the one taken (name, version, image), rules_none when she does not start for want of one.
 func selectRules(L *nlog.Log, roots []string) (director.Found, error) {
-	e, err := director.Embedded()
+	e, err := carDirector()
 	if err != nil {
 		L.Append(now(), "sys", "rules_none", "", "", map[string]any{"err": err.Error()}, 1)
 		return director.Found{}, fmt.Errorf("she does not start: %w", err)
