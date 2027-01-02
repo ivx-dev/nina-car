@@ -170,8 +170,11 @@ func TestACarHasWordsForAQuestionHerMindGaveNothingTo(t *testing.T) {
 		if c.D.NoReply == nil {
 			t.Fatal("no words of the car's for a question given up: she stays silent")
 		}
-		if got := c.D.NoReply(); got != noReplyWords || got == "" {
+		if got := c.D.NoReply(false); got != noReplyWords || got == "" {
 			t.Fatalf("the car's words: %q", got)
+		}
+		if got := c.D.NoReply(true); got != noReplyCalledWords || got == noReplyWords { // never "say it again" after a call
+			t.Fatalf("after a call, the car's words: %q", got)
 		}
 	})
 }
